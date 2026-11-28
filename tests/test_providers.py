@@ -912,7 +912,7 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
             self.assertFalse(app._stop_event.is_set())
             app.quit_app.assert_not_called()
             app._recreate_main_window.assert_not_called()
-            app._reset_window_interaction_state.assert_called_once_with(app.window, hiding=False)
+            app._reset_window_interaction_state.assert_called_once_with(app.window, minimized=True)
 
             app._reset_window_interaction_state.reset_mock()
             with patch.object(mba, "_apply_window_chrome") as mock_chrome, \
@@ -2576,11 +2576,169 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 class TestV276TrayIconAndHoverPopup(unittest.TestCase):
     """v2.7.6 系统托盘极简动态图标、悬停紧凑电量浮层、定位兼容与防干扰回归门禁。"""
 
+    def test_charging_keeps_battery_outline_and_fill_on_each_native_grid(self):
+        from floating_widget import draw_battery_icon
+
+        for size in (16, 20, 24, 28, 32):
+            for light_bg in (False, True):
+                with self.subTest(size=size, light=light_bg):
+                    normal = draw_battery_icon(size, 75, light_bg=light_bg)
+                    charging = draw_battery_icon(size, 75, charging=True, light_bg=light_bg)
+                    self.assertEqual(normal.getbbox(), charging.getbbox())
+                    outline = normal.getpixel((0, size // 2))
+                    normal_pixels = [normal.getpixel((x, y)) for y in range(size) for x in range(size)]
+                    charging_pixels = [charging.getpixel((x, y)) for y in range(size) for x in range(size)]
+                    self.assertTrue(all(after == outline for before, after in zip(normal_pixels, charging_pixels) if before == outline))
+                    def green_count(pixels):
+                        return sum(g > max(r, b) + 40 and a >= 128 for r, g, b, a in pixels)
+
+                    self.assertGreaterEqual(green_count(charging_pixels), green_count(normal_pixels) * 0.45)
+                    mid = size // 2
+                    window = [(x, y) for y in range(mid - 2, mid + 2) for x in range(mid - 3, mid + 2)]
+                    self.assertTrue(any(max(charging.getpixel(pt)[:3]) < 40 and charging.getpixel(pt)[3] > 220 for pt in window))
+                    self.assertTrue(any(min(charging.getpixel(pt)[:3]) > 170 and charging.getpixel(pt)[3] > 155 for pt in window))
+
+    def test_charging_bolt_uses_more_interior_height_on_small_tray_grids(self):
+        from floating_widget import draw_battery_icon
+
+        for size, light, min_rows in ((16, False, 5), (20, True, 6), (24, False, 8), (32, True, 10)):
+            with self.subTest(size=size, light=light):
+                image = draw_battery_icon(size, 75, charging=True, light_bg=light)
+                ink_rows = 0
+                for y in range(size // 4 + 1, size * 3 // 4 - 1):
+                    for x in range(size // 4, size * 3 // 4):
+                        red, green, blue, alpha = image.getpixel((x, y))
+                        if alpha >= 200 and max(red, green, blue) < 75:
+                            ink_rows += 1
+                            break
+                self.assertGreaterEqual(ink_rows, min_rows)
+
+    def test_tray_fill_tracks_percent_on_each_grid_with_or_without_charging(self):
+        from floating_widget import draw_battery_icon
+
+        def filled_span(icon):
+            size = icon.width
+            return sum(
+                a / 255
+                for x in range(size)
+                if (r := icon.getpixel((x, size // 2)))[1] > max(r[0], r[2]) + 55
+                and (a := r[3]) > 0
+            )
+
+        for size in (16, 20, 24, 28, 32):
+            baseline = filled_span(draw_battery_icon(size, 100, low_t1=0, low_t2=0, low_t3=0))
+            for pct in (10, 25, 50, 75, 90, 100):
+                with self.subTest(size=size, pct=pct):
+                    plain = draw_battery_icon(size, pct, low_t1=0, low_t2=0, low_t3=0)
+                    self.assertAlmostEqual(filled_span(plain), baseline * pct / 100, delta=0.85)
+            charging = [filled_span(draw_battery_icon(size, pct, charging=True)) for pct in (10, 25, 50, 75, 90, 100)]
+            self.assertGreater(charging[-1], charging[3])
+            self.assertGreater(charging[3], charging[2])
+            self.assertGreater(charging[2], charging[0])
+
+    def test_hover_status_height_only_when_needed_in_single_and_mixed_rows(self):
+        from dataclasses import replace
+        from providers.base import DeviceBattery, KIND_MOUSE
+        from tray_hover_popup import build_tray_hover_rows, compute_popup_logical_size
+
+        normal = DeviceBattery(device_id="vgn", name="VGN Dragonfly F2 Pro Max", brand="VGN",
+                               kind=KIND_MOUSE, percent=65, connected=True, online=True)
+        charging = replace(normal, device_id="charge", name="Logitech G Pro X Superlight 2", brand="Logitech", charging=True, percent=25)
+        expired = replace(normal, device_id="expired", name="Razer Viper V3 Pro", brand="Razer", stale=True)
+        rows = build_tray_hover_rows([normal, charging, expired])
+        self.assertEqual(rows[0].name, normal.name)
+        self.assertEqual([r.status_text for r in rows], ["", "充电中", "数据过期"])
+        self.assertEqual([r.value_text for r in rows], ["65%", "25%", "—"])
+        default_height = compute_popup_logical_size(rows[:1])[1]
+        charging_height = compute_popup_logical_size(rows[1:2])[1]
+        self.assertGreater(charging_height, default_height)
+        normal_pair = compute_popup_logical_size(rows[:1] * 2)[1]
+        self.assertEqual(compute_popup_logical_size(rows[:2])[1] - normal_pair, charging_height - default_height)
+        # 滚动到两个特殊状态之后，普通行占满可见区域，浮层高度随窗口内容收紧。
+        long_rows = rows + rows[:1] * 7
+        self.assertGreater(compute_popup_logical_size(long_rows)[1],
+                           compute_popup_logical_size(long_rows, scroll_offset=3)[1])
+
+    @unittest.skipUnless(sys.platform == "win32", "需要 Windows GDI")
+    def test_hicon_edges_composite_correctly_with_native_drawiconex(self):
+        import ctypes
+        from ctypes import wintypes
+
+        from PIL import Image
+        from tray_icon import _BITMAPV5HEADER, _gdi32, destroy_hicon_safe, pil_image_to_hicon
+
+        gdi = ctypes.WinDLL("gdi32")
+        user = ctypes.WinDLL("user32")
+        gdi.CreateCompatibleDC.argtypes = [wintypes.HDC]
+        gdi.CreateCompatibleDC.restype = wintypes.HDC
+        gdi.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+        gdi.SelectObject.restype = wintypes.HGDIOBJ
+        gdi.DeleteDC.argtypes = [wintypes.HDC]
+        user.DrawIconEx.argtypes = [
+            wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.HICON,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT, wintypes.HBRUSH, wintypes.UINT,
+        ]
+        info = _BITMAPV5HEADER()
+        info.bV5Size, info.bV5Width, info.bV5Height = ctypes.sizeof(info), 16, -16
+        info.bV5Planes, info.bV5BitCount = 1, 32
+        bits = ctypes.c_void_p()
+        dc = gdi.CreateCompatibleDC(None)
+        bitmap = _gdi32.CreateDIBSection(dc, ctypes.byref(info), 0, ctypes.byref(bits), None, 0)
+        self.assertTrue(bitmap and bits.value)
+        previous = gdi.SelectObject(dc, bitmap)
+        icon = pil_image_to_hicon(Image.new("RGBA", (16, 16), (200, 100, 50, 128)))
+        try:
+            self.assertTrue(icon)
+            for background in (0, 120):
+                ctypes.memmove(bits.value, bytes((background, background, background, 255)) * 256, 1024)
+                self.assertTrue(user.DrawIconEx(dc, 0, 0, icon, 16, 16, 0, None, 3))
+                bgr = ctypes.string_at(bits.value, 3)
+                for actual, source in zip(bgr, (50, 100, 200)):
+                    self.assertAlmostEqual(actual, (source + background) / 2, delta=1)
+        finally:
+            destroy_hicon_safe(icon)
+            gdi.SelectObject(dc, previous)
+            _gdi32.DeleteObject(bitmap)
+            gdi.DeleteDC(dc)
+
+    def test_hover_shows_brand_model_and_explicit_charging_state(self):
+        from providers.base import DeviceBattery, KIND_HEADSET
+        from tray_hover_popup import build_tray_hover_rows
+
+        dev = DeviceBattery(
+            device_id="headset", name="SteelSeries Arctis Nova 7", brand="SteelSeries",
+            kind=KIND_HEADSET, percent=83, connected=True, online=True, charging=True,
+        )
+        row, = build_tray_hover_rows([dev])
+        self.assertEqual((row.name, row.status_text, row.value_text), ("SteelSeries Arctis Nova 7", "充电中", "83%"))
+        dev.charging = False
+        row, = build_tray_hover_rows([dev])
+        self.assertEqual((row.status_text, row.value_text), ("", "83%"))
+        dev.full, dev.percent = True, 100
+        row, = build_tray_hover_rows([dev])
+        self.assertEqual((row.status_text, row.value_text), ("已充满", "100%"))
+        dev.name, dev.brand = "AirPods Pro 2", "Apple"
+        row, = build_tray_hover_rows([dev])
+        self.assertEqual(row.name, "Apple AirPods Pro 2")
+
+    @unittest.skipUnless(sys.platform == "win32", "需要 Windows 显示器 API")
+    def test_hover_monitor_query_preserves_shared_point_signature(self):
+        import ctypes
+        from ctypes import wintypes
+
+        from tray_hover_popup import _query_monitor_metrics_for_point
+
+        monitor, work_area, scale = _query_monitor_metrics_for_point((0, 0))
+        self.assertGreater(monitor[2] - monitor[0], 0)
+        self.assertGreater(work_area[3] - work_area[1], 0)
+        self.assertGreaterEqual(scale, 1.0)
+        self.assertTrue(ctypes.windll.user32.MonitorFromPoint(wintypes.POINT(0, 0), 2))
+
     def test_minimal_tray_battery_icon_sizes_states_and_taskbar_themes(self):
         from floating_widget import draw_battery_icon
         from tray_icon import destroy_hicon_safe, pil_image_to_hicon
 
-        sizes = (16, 20, 24, 32, 64)
+        sizes = (16, 20, 24, 28, 32, 64)
         states = [
             (85, False, True, False),   # 正常绿色
             (25, False, True, False),   # 一级黄
@@ -2604,12 +2762,19 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
                     )
                     self.assertEqual(img.size, (sz, sz))
                     self.assertEqual(img.mode, "RGBA")
-                    # 必须含透明背景（非实心不透明方块）且含可见前景像素
+                    # 必须含透明背景（非实心不透明方块）且含满画布高占比前景像素
                     alpha = img.getchannel("A")
                     lo, hi = alpha.getextrema()
                     self.assertEqual(lo, 0)
-                    self.assertGreater(hi, 180)
-                    if sys.platform == "win32" and sz in (16, 24, 32):
+                    self.assertGreaterEqual(hi, 230)
+                    bbox = alpha.getbbox()
+                    self.assertIsNotNone(bbox)
+                    bw = bbox[2] - bbox[0]
+                    bh = bbox[3] - bbox[1]
+                    # 横向细框电池充分利用画布宽度，高度与参考图约为画布的一半。
+                    self.assertGreaterEqual(bw, int(sz * 0.90), f"width too small at {sz}px: {bw}")
+                    self.assertEqual(bh, round(sz * 0.50), f"height at {sz}px: {bh}")
+                    if sys.platform == "win32" and sz in (16, 20, 24, 28, 32):
                         hicon = pil_image_to_hicon(img)
                         self.assertGreater(hicon, 0)
                         destroy_hicon_safe(hicon)
@@ -2619,10 +2784,27 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         light_img = draw_battery_icon(size=32, percent=80, charging=False, connected=True, light_bg=True)
         self.assertNotEqual(dark_img.tobytes(), light_img.tobytes())
 
-        # 充电中与非充电同电量应存在闪电像素差异；已充满(full=True)不强行叠加充电闪电
-        chg_img = draw_battery_icon(size=32, percent=75, charging=True, connected=True, full=False)
-        norm_img = draw_battery_icon(size=32, percent=75, charging=False, connected=True, full=False)
+        # 实心填充像素面积应随真实电量单调递增（40% < 70% < 100%）
+        def _count_green(im):
+            raw = im.tobytes()
+            return sum(
+                1 for i in range(0, len(raw), 4)
+                if raw[i + 3] > 200 and raw[i + 1] > raw[i] + 40 and raw[i + 1] > raw[i + 2] + 30
+            )
+
+        g40 = _count_green(draw_battery_icon(size=24, percent=40, charging=False, connected=True))
+        g70 = _count_green(draw_battery_icon(size=24, percent=70, charging=False, connected=True))
+        g100 = _count_green(draw_battery_icon(size=24, percent=100, charging=False, connected=True))
+        self.assertGreater(g40, 0)
+        self.assertGreater(g70, g40)
+        self.assertGreater(g100, g70)
+
+        # 充电中与非充电同电量应存在闪电像素差异，且闪电不得遮挡过多绿色填充区
+        chg_img = draw_battery_icon(size=24, percent=75, charging=True, connected=True, full=False)
+        norm_img = draw_battery_icon(size=24, percent=75, charging=False, connected=True, full=False)
         self.assertNotEqual(chg_img.tobytes(), norm_img.tobytes())
+        self.assertGreater(_count_green(chg_img), _count_green(norm_img) * 0.55)
+
         full_chg = draw_battery_icon(size=32, percent=100, charging=True, connected=True, full=True)
         full_only = draw_battery_icon(size=32, percent=100, charging=False, connected=True, full=True)
         self.assertEqual(full_chg.tobytes(), full_only.tobytes())
@@ -2687,11 +2869,11 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         ]
         rows = build_tray_hover_rows(devs, hidden_ids={"d_hid"})
         self.assertEqual(len(rows), 5)
-        self.assertEqual((rows[0].name, rows[0].value_text, rows[0].show_bolt, rows[0].alert_level), ("VGN F2 Pro Max", "75%", True, "charging"))
-        self.assertEqual((rows[1].name, rows[1].value_text, rows[1].show_bolt, rows[1].alert_level), ("Arctis Nova 7", "82%", False, "normal"))
+        self.assertEqual((rows[0].name, rows[0].value_text, rows[0].show_bolt, rows[0].alert_level), ("VGN Dragonfly F2 Pro Max", "75%", True, "charging"))
+        self.assertEqual((rows[1].name, rows[1].value_text, rows[1].show_bolt, rows[1].alert_level), ("SteelSeries Arctis Nova 7", "82%", False, "normal"))
         self.assertEqual((rows[2].name, rows[2].value_text, rows[2].show_bolt, rows[2].alert_level), ("ATK68", "20%", False, "tier2"))
-        self.assertEqual((rows[3].value_text, rows[3].alert_level, rows[3].percent), ("—", "unknown", None))
-        self.assertEqual((rows[4].value_text, rows[4].alert_level, rows[4].percent), ("休眠", "sleep", None))
+        self.assertEqual((rows[3].value_text, rows[3].alert_level, rows[3].percent), ("—", "stale", None))
+        self.assertEqual((rows[4].value_text, rows[4].alert_level, rows[4].percent), ("—", "sleep", None))
 
         w_dip, h_dip, vis, scrollable = compute_popup_logical_size(rows)
         self.assertGreaterEqual(w_dip, POPUP_MIN_WIDTH_DIP)
@@ -2890,7 +3072,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         app.manager.poll = MagicMock()
         rows = app._build_tray_hover_rows()
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0].name, "VGN F2 Pro Max")
+        self.assertEqual(rows[0].name, "VGN Dragonfly F2 Pro Max")
         app.manager.poll.assert_not_called()
 
         # 设置页外观设置含「悬停显示设备电量」开关及规范说明文字
@@ -2898,6 +3080,88 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertIn("悬停显示设备电量", settings_html)
         self.assertIn("鼠标停留在系统托盘图标上时，快速查看已连接设备的电量。", settings_html)
         self.assertIn("tray_hover_popup_enabled", settings_html)
+
+    def test_v277_unified_floating_widget_multi_device_snap_and_popup_specs(self):
+        from app_config import FloatingWidgetConfig
+        from floating_widget import (
+            FLOATING_RADIUS_DIP,
+            FloatingDeviceItem,
+            compute_floating_logical_size,
+            render_floating_widget_pil,
+            snap_floating_position,
+        )
+        from mouse_battery_app import MouseBatteryApp
+        from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+        from tray_hover_popup import (
+            FADE_IN_MS,
+            FADE_OUT_MS,
+            POPUP_MIN_WIDTH_DIP,
+            POPUP_RADIUS_DIP,
+            POPUP_ROW_HEIGHT_DIP,
+            POPUP_SINGLE_MAX_WIDTH_DIP,
+            POPUP_STATUS_HEIGHT_DIP,
+            build_tray_hover_rows,
+            compute_popup_logical_size,
+        )
+
+        # 1. 悬停浮层与悬浮窗圆角及动画参数统一规范校验
+        self.assertEqual(POPUP_RADIUS_DIP, FLOATING_RADIUS_DIP)
+        self.assertGreaterEqual(POPUP_RADIUS_DIP, 10)
+        self.assertEqual(POPUP_ROW_HEIGHT_DIP, 32)
+        self.assertLessEqual(POPUP_ROW_HEIGHT_DIP + POPUP_STATUS_HEIGHT_DIP, 48)
+        self.assertGreaterEqual(FADE_IN_MS, 120)
+        self.assertLessEqual(FADE_IN_MS, 160)
+        self.assertGreaterEqual(FADE_OUT_MS, 100)
+        self.assertLessEqual(FADE_OUT_MS, 140)
+
+        devs = [
+            DeviceBattery(device_id="m1", name="VGN Dragonfly F2 Pro Max", brand="VGN", kind=KIND_MOUSE, percent=95, charging=True, connected=True, online=True, connection_mode="2.4GHz"),
+            DeviceBattery(device_id="h1", name="Logitech G Pro X 2 Lightspeed", brand="Logitech", kind=KIND_HEADSET, percent=82, connected=True, online=True, connection_mode="2.4GHz"),
+            DeviceBattery(device_id="k1", name="ATK68", brand="ATK", kind=KIND_KEYBOARD, percent=24, connected=True, online=True, connection_mode="2.4GHz"),
+        ]
+
+        # 单设备悬停浮层宽度落在 230~270 DIP
+        single_rows = build_tray_hover_rows([devs[0]])
+        sw, sh, svis, sscroll = compute_popup_logical_size(single_rows)
+        self.assertEqual(svis, 1)
+        self.assertFalse(sscroll)
+        self.assertGreaterEqual(sw, POPUP_MIN_WIDTH_DIP)
+        self.assertLessEqual(sw, POPUP_SINGLE_MAX_WIDTH_DIP)
+
+        # 2. 桌面悬浮窗单设备与多设备条目构建与高度自适应
+        app = MouseBatteryApp(start_hidden=False)
+        app.devices = devs
+        items_all = app._build_floating_device_items(FloatingWidgetConfig(enabled=True, device_id="auto"))
+        self.assertEqual(len(items_all), 3)
+        self.assertEqual(items_all[0].label, "VGN F2 Pro Max")
+        self.assertTrue(items_all[0].show_bolt)
+        self.assertEqual(items_all[2].value_text, "24%")
+
+        items_lowest = app._build_floating_device_items(FloatingWidgetConfig(enabled=True, device_id="lowest"))
+        self.assertEqual(len(items_lowest), 1)
+        self.assertEqual(items_lowest[0].device_id, "k1")
+
+        items_pinned = app._build_floating_device_items(FloatingWidgetConfig(enabled=True, device_id="m1", custom_label="主力鼠标"))
+        self.assertEqual(len(items_pinned), 1)
+        self.assertEqual(items_pinned[0].label, "主力鼠标")
+
+        w1, h1, _ = compute_floating_logical_size("medium", [items_all[0]])
+        w3, h3, _ = compute_floating_logical_size("medium", items_all)
+        self.assertGreater(h3, h1 * 2)
+        self.assertGreaterEqual(w1, 220)
+
+        # 3. 悬浮窗拖拽磁性吸附逻辑校验
+        sx, sy = snap_floating_position(10, 12, 240, 64, (0, 0, 1920, 1040), scale=1.0)
+        self.assertEqual((sx, sy), (16, 16))
+        rx, ry = snap_floating_position(1670, 965, 240, 64, (0, 0, 1920, 1040), scale=1.0)
+        self.assertEqual((rx, ry), (1920 - 240 - 16, 1040 - 64 - 16))
+
+        # 4. 离屏渲染支持单/多设备与 100%/150% DPI
+        for sc in (1.0, 1.5):
+            for dark in (False, True):
+                im_s = render_floating_widget_pil([items_all[0]], size_key="medium", is_dark=dark, scale=sc)
+                im_m = render_floating_widget_pil(items_all, size_key="medium", is_dark=dark, scale=sc)
+                self.assertGreater(im_m.height, im_s.height * 2)
 
 
 if __name__ == "__main__":

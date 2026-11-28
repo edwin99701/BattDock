@@ -20,7 +20,7 @@ from typing import Any, Optional
 import webview
 
 from tray_icon import TrayIconController, TrayMenuEntry, get_tray_icon_pixel_size
-from tray_hover_popup import TrayHoverPopup, TrayHoverRow, build_tray_hover_rows
+from tray_hover_popup import TrayHoverPopup, TrayHoverRow, build_tray_hover_rows, get_tray_live_percent
 
 from app_config import (
     APP_AUTHOR,
@@ -71,6 +71,7 @@ from device_icons import get_device_icons_svg_map, render_device_icon_pil
 from floating_widget import (
     DesktopFloatingWidget,
     EDGE_MARGIN,
+    FloatingDeviceItem,
     _try_win11_round_corners,
     apply_non_activating_tool_style,
     apply_window_rounded_corners,
@@ -99,6 +100,7 @@ from providers.device_naming import (
     format_connection_mode_cn,
     format_device_subtitle,
     resolve_compact_device_label,
+    resolve_tray_hover_device_names,
 )
 
 if sys.platform == "win32":
@@ -240,20 +242,22 @@ def _compute_centered_rect(
     return int(x), int(y), int(eff_w), int(eff_h)
 
 
-def _get_tray_work_area() -> tuple[int, int, int, int]:
-    """获取系统托盘所在显示器的工作区 (left, top, right, bottom)，供悬浮窗与低电量迷你弹窗使用。"""
+def _get_tray_monitor_metrics() -> tuple[tuple[int, int, int, int], float]:
+    """获取系统托盘所在显示器的物理工作区与缩放比。"""
     user32 = ctypes.windll.user32
     try:
         tray_hwnd = user32.FindWindowW("Shell_TrayWnd", None)
         if tray_hwnd:
             hmon = user32.MonitorFromWindow(wintypes.HWND(tray_hwnd), 2)
             if hmon:
-                work, _ = _get_monitor_work_area_and_scale(hmon)
-                return work
+                return _get_monitor_work_area_and_scale(hmon)
     except Exception:
         pass
-    work, _ = _get_monitor_work_area_and_scale(0)
-    return work
+    return _get_monitor_work_area_and_scale(0)
+
+
+def _get_tray_work_area() -> tuple[int, int, int, int]:
+    return _get_tray_monitor_metrics()[0]
 
 
 def _get_work_area_for_window(hwnd: int) -> tuple[int, int, int, int]:
@@ -1051,7 +1055,7 @@ class MouseBatteryApp:
         self.floating_widget = DesktopFloatingWidget(
             get_native_host=self._get_alive_native_host,
             get_work_area=_get_tray_work_area,
-            get_dpi_scale=lambda: _get_dpi_scale(self.hwnd) if self.hwnd else 1.0,
+            get_dpi_scale=lambda: _get_tray_monitor_metrics()[1],
             on_position_saved=self._on_floating_position_saved,
             on_double_click=self.show_main_window,
         )
@@ -1145,15 +1149,16 @@ class MouseBatteryApp:
             return "tier1"
         return "normal"
 
-    def _pick_floating_device(self) -> tuple[Optional[DeviceBattery], str]:
+    def _pick_floating_device(self, devices: Optional[list[DeviceBattery]] = None) -> tuple[Optional[DeviceBattery], str]:
         fcfg = get_floating_config(self.cfg)
+        current_devices = self.devices if devices is None else devices
         if fcfg.device_id and fcfg.device_id != "auto":
-            for d in self.devices:
+            for d in current_devices:
                 if d.device_id == fcfg.device_id:
                     pref = get_device_pref(self.cfg, d.device_id)
                     return d, (pref.alias or d.name)
         ordered_objs = sorted(
-            enumerate(self.devices),
+            enumerate(current_devices),
             key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
         )
         ordered_devices = [d for _, d in ordered_objs]
@@ -1264,6 +1269,83 @@ class MouseBatteryApp:
             return (1, "电量偏低")
         return (1, "电量偏低")
 
+    def _build_floating_device_items(self, fcfg: FloatingWidgetConfig) -> list[FloatingDeviceItem]:
+        """构建桌面悬浮窗设备条目列表（自动模式同时支持单设备与多设备展示，保留单设备钉选与最低电量模式）。"""
+        ordered_pairs = sorted(
+            enumerate(self.devices),
+            key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
+        )
+        ordered_devs = [d for _, d in ordered_pairs]
+        visible_devs = [d for d in ordered_devs if not get_device_pref(self.cfg, d.device_id).hidden] or ordered_devs
+
+        mode = (fcfg.device_id or "auto").strip()
+        if mode == "lowest":
+            picked, _ = self._pick_floating_device()
+            selected_devs = [picked] if picked is not None else []
+        elif mode not in ("auto", "all"):
+            selected_devs = [d for d in ordered_devs if d.device_id == mode]
+            if not selected_devs:
+                picked, _ = self._pick_floating_device()
+                selected_devs = [picked] if picked is not None else []
+        else:
+            selected_devs = visible_devs
+
+        if not selected_devs:
+            return []
+
+        aliases = {
+            d.device_id: get_device_pref(self.cfg, d.device_id).alias
+            for d in selected_devs
+            if get_device_pref(self.cfg, d.device_id).alias
+        }
+        if len(selected_devs) == 1 and (fcfg.custom_label or "").strip():
+            labels = [(fcfg.custom_label or "").strip()]
+        else:
+            labels = resolve_tray_hover_device_names(selected_devs, aliases=aliases)
+
+        items: list[FloatingDeviceItem] = []
+        for dev, lbl in zip(selected_devs, labels):
+            t1, t2, t3 = self._get_active_tier_thresholds(dev.device_id)
+            is_stale = bool(getattr(dev, "stale", False) or not dev.online)
+            live_pct = None if is_stale else dev.percent
+            sub = format_device_subtitle(
+                dev.connection_mode,
+                dev.connected,
+                dev.online,
+                dev.asleep,
+                False if is_stale else dev.charging,
+                False if is_stale else dev.full,
+                live_pct,
+            )
+            if is_stale and dev.percent is not None:
+                last_ts = getattr(dev, "last_success_ts", None) or dev.timestamp
+                ts_s = datetime.fromtimestamp(last_ts).strftime("%H:%M") if last_ts else ""
+                ref_s = f"上次 {dev.percent}% ({ts_s})" if ts_s else f"上次 {dev.percent}%"
+                detail = f"{dev.name} · {sub} · {ref_s}" if sub else f"{dev.name} · {ref_s}"
+            else:
+                pct_s = f"{live_pct}%" if live_pct is not None else "—"
+                detail = f"{dev.name} · {sub} · {pct_s}" if sub else f"{dev.name} · {pct_s}"
+
+            items.append(
+                FloatingDeviceItem(
+                    device_id=dev.device_id,
+                    kind=dev.kind,
+                    label=lbl,
+                    percent=live_pct,
+                    charging=(False if is_stale else bool(dev.charging)),
+                    full=(False if is_stale else bool(dev.full)),
+                    connected=bool(dev.connected),
+                    online=bool(dev.online),
+                    asleep=bool(dev.asleep),
+                    stale=is_stale,
+                    low_t1=t1,
+                    low_t2=t2,
+                    low_t3=t3,
+                    hover_detail=detail,
+                )
+            )
+        return items
+
     def _sync_floating_widget(self) -> None:
         fcfg = get_floating_config(self.cfg)
         dev, _full_name = self._pick_floating_device()
@@ -1275,22 +1357,8 @@ class MouseBatteryApp:
             alias=(pref.alias if pref else ""),
         )
         t1, t2, t3 = self._get_active_tier_thresholds(dev.device_id if dev else None)
-        hover_detail = ""
-        if dev is not None:
-            is_stale = bool(getattr(dev, "stale", False) or not dev.online)
-            live_pct = None if is_stale else dev.percent
-            sub = format_device_subtitle(
-                dev.connection_mode, dev.connected, dev.online,
-                dev.asleep, dev.charging if not is_stale else False, dev.full if not is_stale else False, live_pct,
-            )
-            if is_stale and dev.percent is not None:
-                last_ts = getattr(dev, "last_success_ts", None) or dev.timestamp
-                ts_s = datetime.fromtimestamp(last_ts).strftime("%H:%M") if last_ts else ""
-                ref_s = f"上次 {dev.percent}% ({ts_s})" if ts_s else f"上次 {dev.percent}%"
-                hover_detail = f"{dev.name}\n{sub} · {ref_s}" if sub else f"{dev.name}\n{ref_s}"
-            else:
-                pct_s = f"{live_pct}%" if live_pct is not None else "—"
-                hover_detail = f"{dev.name}\n{sub} · {pct_s}" if sub else f"{dev.name}\n{pct_s}"
+        floating_items = self._build_floating_device_items(fcfg)
+        hover_detail = "\n".join(it.hover_detail for it in floating_items if it.hover_detail)
         self.floating_widget.sync(
             fcfg,
             dev,
@@ -1301,6 +1369,7 @@ class MouseBatteryApp:
             low_t2=t2,
             low_t3=t3,
             animations_enabled=self._effective_animations(),
+            items=floating_items,
         )
         # 若低电量提醒窗正在显示，保证提醒窗始终维持独立最高优先级（高于悬浮窗且不抢焦点）
         self._keep_alert_above_other_windows()
@@ -1442,13 +1511,19 @@ class MouseBatteryApp:
         else:
             self._reveal_main_if_needed()
 
-    def _reset_window_interaction_state(self, win: Optional[webview.Window], hiding: bool = False) -> None:
+    def _reset_window_interaction_state(
+        self, win: Optional[webview.Window], hiding: bool = False, *, minimized: bool = False
+    ) -> None:
         """清除窗口残留焦点、悬停、按下与文本选中状态，保持键盘导航与数据完整。"""
         if not _is_window_alive(win):
             return
         _clear_native_pointer_state(win)
         flag = "true" if hiding else "false"
-        _safe_eval_js(win, f"window.resetInteractionState && resetInteractionState({flag});")
+        script = f"window.resetInteractionState && resetInteractionState({flag});"
+        if win is self.window:
+            status_hidden = "true" if hiding or minimized else "false"
+            script += f"window.setStatusWindowHidden && setStatusWindowHidden({status_hidden});"
+        _safe_eval_js(win, script)
 
     def _hook_os_session_ending(self) -> None:
         if self._session_hooked or sys.platform != "win32":
@@ -1519,6 +1594,7 @@ class MouseBatteryApp:
             apply_window_rounded_corners(self.hwnd, radius_dip=10, scale=scale)
             _attach_rounded_resize_hook(win, radius_dip=10)
             if not self._allow_show:
+                self._reset_window_interaction_state(win, hiding=True)
                 _set_form_visibility(win, visible=False, opacity=0.0)
 
         self._push_state_to_ui(force=True)
@@ -1530,7 +1606,7 @@ class MouseBatteryApp:
         """响应任务栏点击最小化或标题栏最小化：清理拖拽与悬停残留，绝不中断后台监控。"""
         self._drag_state.pop("main", None)
         if _is_window_alive(self.window, self.hwnd):
-            self._reset_window_interaction_state(self.window, hiding=False)
+            self._reset_window_interaction_state(self.window, minimized=True)
 
     def _on_main_window_restored(self) -> None:
         """响应任务栏点击恢复或系统还原：同步圆角/最大化状态、清除残留高亮并刷新最新电量。"""
@@ -3101,10 +3177,10 @@ class MouseBatteryApp:
             except Exception:
                 pass
 
-    def _build_tray_hover_rows(self) -> list[TrayHoverRow]:
+    def _build_tray_hover_rows(self, devices: Optional[list[DeviceBattery]] = None) -> list[TrayHoverRow]:
         """直接复用统一设备管理层最新快照生成悬停浮层紧凑行（零新增轮询与 HID 通信）。"""
         ordered_pairs = sorted(
-            enumerate(self.devices),
+            enumerate(self.devices if devices is None else devices),
             key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
         )
         ordered_devs = [d for _, d in ordered_pairs]
@@ -3130,7 +3206,7 @@ class MouseBatteryApp:
         self._update_tray_visual()
         if self.cfg.theme == "system":
             self._push_state_to_ui()
-            self._sync_floating_widget()
+        self._sync_floating_widget()
 
     def _update_tray_visual(self) -> None:
         """托盘栏始终使用极简动态矢量电池图标，串行更新、失败保留重试状态并在需要时自愈补注册。"""
@@ -3139,16 +3215,17 @@ class MouseBatteryApp:
             if tray is None or self._quitting:
                 return
             try:
-                td, _name = self._pick_floating_device()
+                devices = self.devices
+                td, _name = self._pick_floating_device(devices)
                 t1, t2, t3 = self._get_active_tier_thresholds(td.device_id if td is not None else None)
                 light_taskbar = detect_windows_light_taskbar()
                 icon_px = get_tray_icon_pixel_size()
                 if td is not None:
                     td_stale = bool(getattr(td, "stale", False) or not td.online)
-                    live_pct = None if td_stale else td.percent
-                    live_chg = False if td_stale else bool(td.charging)
-                    live_full = False if td_stale else bool(td.full)
-                    live_conn = bool(td.connected) and not td_stale
+                    live_pct = get_tray_live_percent(td)
+                    live_conn = live_pct is not None
+                    live_chg = live_conn and bool(td.charging)
+                    live_full = live_conn and bool(td.full)
                     icon_key = (live_pct, live_chg, live_conn, live_full, t1, t2, t3, light_taskbar, icon_px)
                 else:
                     td_stale = False
@@ -3181,22 +3258,22 @@ class MouseBatteryApp:
                 if self.cfg.tray_hover_popup_enabled:
                     # 开启自定义悬停浮层时清空原生 szTip，防止与 Windows 原生 Tooltip 重复弹出
                     next_title = ""
-                elif not self.devices:
+                elif not devices:
                     next_title = f"{APP_NAME}（未检测到外设）"
                 else:
                     lines = []
-                    for d in self.devices[:3]:
+                    for d in devices[:3]:
                         pref = get_device_pref(self.cfg, d.device_id)
                         nm = pref.alias or d.name
                         d_stale = bool(getattr(d, "stale", False) or not d.online)
-                        d_live_pct = None if d_stale else d.percent
+                        d_live_pct = get_tray_live_percent(d)
                         sub = format_device_subtitle(
                             d.connection_mode,
                             d.connected,
                             d.online,
                             d.asleep,
-                            False if d_stale else d.charging,
-                            False if d_stale else d.full,
+                            d_live_pct is not None and d.charging,
+                            d_live_pct is not None and d.full,
                             d_live_pct,
                         )
                         if d_live_pct is not None:
@@ -3205,8 +3282,8 @@ class MouseBatteryApp:
                             lines.append(f"{nm}: — ({sub}·上次{d.percent}%)" if sub else f"{nm}: — (上次{d.percent}%)")
                         else:
                             lines.append(f"{nm}: — ({sub})" if sub else f"{nm}: —")
-                    if len(self.devices) > 3:
-                        lines.append(f"…共 {len(self.devices)} 台外设")
+                    if len(devices) > 3:
+                        lines.append(f"…共 {len(devices)} 台外设")
                     next_title = "\n".join(lines)[:124]
 
                 if next_title != self._last_tray_title:
@@ -3216,7 +3293,7 @@ class MouseBatteryApp:
                 # 若悬停浮层当前处于显示状态，实时同步最新电量与充电状态
                 popup = getattr(self, "tray_hover_popup", None)
                 if popup is not None:
-                    popup.sync_if_visible()
+                    popup.sync_if_visible(lambda: self._build_tray_hover_rows(devices))
             except Exception:
                 pass
 
