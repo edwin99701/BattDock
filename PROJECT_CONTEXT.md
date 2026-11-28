@@ -88,6 +88,8 @@ BattDock/
 ├── docs/screenshots/            # README 展示截图（v2.4.0 实拍与演示截图）
 ├── .github/ISSUE_TEMPLATE/      # Bug 反馈与设备适配申请模板
 ├── build_release.ps1            # 一键单测 → 独立全新目录 PyInstaller → Inno Setup → ZIP 打包 → SHA256SUMS.txt（零递归删除）
+├── build_test.ps1               # 日常单测、独立测试包和 QA 入口
+├── cleanup_test_artifacts.ps1    # 受管理测试产物预览与回收
 ├── version_info.txt             # PyInstaller 嵌入的 Windows EXE 文件版本属性
 ├── requirements.txt             # 运行期 Python 依赖清单
 ├── 启动BattDock.vbs              # 源码模式无控制台启动脚本（规范名称）

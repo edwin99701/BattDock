@@ -84,10 +84,12 @@
 
 ```powershell
 pip install -r requirements.txt
-python -m unittest discover -s tests -v
+powershell -ExecutionPolicy Bypass -File .\build_test.ps1 -Version v2.7.8-test.1 -Package None
 python mouse_battery_app.py
-powershell -ExecutionPolicy Bypass -File .\build_release.ps1
+powershell -ExecutionPolicy Bypass -File .\build_test.ps1 -Version v2.7.8-test.1
 ```
+
+See [managed test builds and QA](./TEST_ARTIFACTS.md) for artifact retention and cleanup.
 
 ## License
 

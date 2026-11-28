@@ -146,14 +146,14 @@
 # 1. 安装依赖（Python 3.12+）
 pip install -r requirements.txt
 
-# 2. 运行全部自动化单元测试（71 项）
-python -m unittest discover -s tests -v
+# 2. 运行全量单测并自动回收临时文件
+powershell -ExecutionPolicy Bypass -File .\build_test.ps1 -Version v2.7.8-test.1 -Package None
 
 # 3. 源码启动 BattDock
 python mouse_battery_app.py
 
-# 4. 一键测试并构建安装程序、便携版与 SHA256SUMS.txt
-powershell -ExecutionPolicy Bypass -File .\build_release.ps1
+# 4. 构建独立测试安装包、便携包与校验记录
+powershell -ExecutionPolicy Bypass -File .\build_test.ps1 -Version v2.7.8-test.1
 ```
 
 ### 项目维护文档
@@ -162,6 +162,7 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 - 开发进度看板：[`PROGRESS.md`](./PROGRESS.md)
 - 支持设备清单：[`SUPPORTED_DEVICES.md`](./SUPPORTED_DEVICES.md)
 - 发布检查清单：[`RELEASE_CHECKLIST.md`](./RELEASE_CHECKLIST.md)
+- 日常测试、QA 与产物清理：[`TEST_ARTIFACTS.md`](./TEST_ARTIFACTS.md)
 - 版本更新日志：[`CHANGELOG.md`](./CHANGELOG.md)
 
 ### 参与贡献
