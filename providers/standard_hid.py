@@ -269,7 +269,7 @@ class StandardHidBatteryProvider(BatteryProvider):
         now_mono = time.monotonic()
         if not force and self._last_poll_mono > 0 and (now_mono - self._last_poll_mono) < self.THROTTLE_SEC:
             return [
-                make_cached_device(
+                d if d.stale else make_cached_device(
                     d,
                     connected=True,
                     online=True,
@@ -333,6 +333,11 @@ class StandardHidBatteryProvider(BatteryProvider):
                     stale=False,
                 )
             )
+        # HID 接口仍在场但鼠标未回传时，保留明确标注为过期的读数供托盘显示。
+        for previous in self._cached:
+            vp = (int(previous.vid or 0), int(previous.pid or 0))
+            if previous.kind == KIND_MOUSE and vp in present_vps and vp not in seen_vp and vp not in excluded:
+                out.append(make_cached_device(previous, asleep=False, now_ts=now_ts))
         self._last_poll_mono = now_mono
         self._cached = out
         return out

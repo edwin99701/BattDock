@@ -2576,6 +2576,78 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 class TestV276TrayIconAndHoverPopup(unittest.TestCase):
     """v2.7.6 系统托盘极简动态图标、悬停紧凑电量浮层、定位兼容与防干扰回归门禁。"""
 
+    def test_tray_keeps_mouse_percentage_for_ten_minutes_of_missed_reads(self):
+        from dataclasses import replace
+        from unittest.mock import MagicMock, patch
+
+        from app_config import AppConfig
+        import mouse_battery_app as mba
+        from providers.base import make_cached_device
+
+        with patch.object(mba, "load_config", return_value=AppConfig()):
+            app = mba.MouseBatteryApp(start_hidden=True)
+        app.cfg.tray_hover_popup_enabled = False
+        app._tray = MagicMock()
+        app._tray.set_icon.return_value = True
+        app._tray.set_title.return_value = True
+        live = DeviceBattery("vgn:idle", "VGN Dragonfly F2 Pro Max", "VGN",
+                             online=True, percent=16, charging=True, last_success_ts=1700000000.0)
+        missed = make_cached_device(live, asleep=False)
+        asleep = replace(missed, asleep=True)
+        recovered = replace(live, percent=62, charging=False, last_success_ts=1700000630.0)
+        snapshots = [[live], [missed], [asleep], [asleep], [asleep], [recovered],
+                     [replace(asleep, connected=False)], [], [asleep]]
+
+        with patch.object(app.manager, "poll", side_effect=snapshots), \
+             patch.object(app.manager, "get_poll_seq", side_effect=range(1, 10)), \
+             patch.object(mba.time, "monotonic") as mono:
+            for tick, pct, status in (
+                (100, 16, "充电中"),
+                (110, 16, "上次电量"),
+                (145, 16, "休眠中 · 上次电量"),
+                (709.99, 16, "休眠中 · 上次电量"),
+                (710, None, "休眠中"),
+                (730, 62, ""),
+                (731, None, "离线"),
+                (732, None, ""),
+                (733, None, "休眠中"),
+            ):
+                with self.subTest(tick=tick):
+                    mono.return_value = tick
+                    self.assertTrue(app._poll_once())
+                    self.assertEqual(app._last_tray_icon_key[0], pct)
+                    if tick != 100:
+                        self.assertFalse(app._last_tray_icon_key[1])
+                    if tick == 732:
+                        self.assertEqual(app._build_tray_hover_rows(), [])
+                        continue
+                    row, = app._build_tray_hover_rows()
+                    self.assertEqual((row.percent, row.status_text), (pct, status))
+                    if "上次电量" in status:
+                        self.assertIn("上次 16%", app._last_tray_title)
+                        self.assertTrue(row.stale)
+                        self.assertFalse(row.show_bolt)
+                        self.assertIsNone(app._sorted_devices()[0]["live_percent"])
+                        self.assertEqual(mba.evaluate_tiered_alerts(app.devices, app.cfg, {}), [])
+
+    def test_standard_hid_mouse_preserves_stale_reading_only_while_present(self):
+        from unittest.mock import patch
+
+        from providers.standard_hid import StandardHidBatteryProvider
+
+        provider = StandardHidBatteryProvider()
+        snapshot = [{"vendor_id": 0x1234, "product_id": 0x5678, "path": b"std-mouse",
+                     "product_string": "Test Mouse", "usage_page": 1, "usage": 2}]
+        with patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
+             patch("providers.standard_hid.read_standard_hid_battery_strength", side_effect=[70, None, None]):
+            first, = provider.poll(snapshot, force=True)
+            missed = provider.poll(snapshot, force=True)
+            self.assertEqual([(d.percent, d.online, d.stale) for d in missed], [(70, False, True)])
+            self.assertEqual(missed[0].last_success_ts, first.last_success_ts)
+            self.assertEqual(provider.poll(snapshot), missed)
+            self.assertEqual(provider.poll([], force=True), [])
+            self.assertEqual(provider.poll(snapshot, force=True), [])
+
     def test_charging_keeps_battery_outline_and_fill_on_each_native_grid(self):
         from floating_widget import draw_battery_icon
 

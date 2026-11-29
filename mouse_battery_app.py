@@ -128,6 +128,7 @@ MAIN_DEFAULT_SIZE = (760, 480)
 SETTINGS_DEFAULT_SIZE = (840, 742)
 ALERT_SIZE = (324, 68)
 ALERT_DURATION_SEC = 5.0
+TRAY_MOUSE_HOLD_SEC = 10 * 60
 
 
 # ================= Windows 10 / 11 通用窗口辅助（不依赖 Win11 专属特效） =================
@@ -1026,6 +1027,8 @@ class MouseBatteryApp:
         self._last_update_check_mono: float = 0.0
         self._last_tray_icon_key: Optional[tuple[Any, ...]] = None
         self._last_tray_title: Optional[str] = None
+        self._tray_mouse_missing_since: dict[str, float] = {}
+        self._tray_held_mouse_percents: dict[str, int] = {}
         self._update_state: dict[str, Any] = {
             "status": "idle",  # idle | checking | up_to_date | available | downloading | verifying | preparing | restarting | error
             "current_version": APP_VERSION,
@@ -1149,7 +1152,9 @@ class MouseBatteryApp:
             return "tier1"
         return "normal"
 
-    def _pick_floating_device(self, devices: Optional[list[DeviceBattery]] = None) -> tuple[Optional[DeviceBattery], str]:
+    def _pick_floating_device(
+        self, devices: Optional[list[DeviceBattery]] = None, *, held_mouse_percents: Optional[dict[str, int]] = None
+    ) -> tuple[Optional[DeviceBattery], str]:
         fcfg = get_floating_config(self.cfg)
         current_devices = self.devices if devices is None else devices
         if fcfg.device_id and fcfg.device_id != "auto":
@@ -1171,6 +1176,11 @@ class MouseBatteryApp:
         if live_with_pct:
             best = min(live_with_pct, key=lambda d: (int(d.percent or 100), pool.index(d)))
             return best, (get_device_pref(self.cfg, best.device_id).alias or best.name)
+        if held_mouse_percents:
+            held = [d for d in pool if d.device_id in held_mouse_percents]
+            if held:
+                best = min(held, key=lambda d: held_mouse_percents[d.device_id])
+                return best, (get_device_pref(self.cfg, best.device_id).alias or best.name)
         if pool:
             return pool[0], (get_device_pref(self.cfg, pool[0].device_id).alias or pool[0].name)
         return None, "未连接外设"
@@ -2875,7 +2885,9 @@ class MouseBatteryApp:
             if charging_changed:
                 self._charging_boost_until_mono = time.monotonic() + 30.0
 
-            self.devices = devices
+            with self._tray_lock:
+                self._track_tray_mouse_misses(devices)
+                self.devices = devices
             for d in devices:
                 self._known_devices[d.device_id] = d
             self._last_poll_ts = time.time()
@@ -3177,10 +3189,41 @@ class MouseBatteryApp:
             except Exception:
                 pass
 
-    def _build_tray_hover_rows(self, devices: Optional[list[DeviceBattery]] = None) -> list[TrayHoverRow]:
+    def _track_tray_mouse_misses(self, devices: list[DeviceBattery]) -> None:
+        """按连续读取失败计时，仅更新托盘显示用的历史电量。调用方持有 _tray_lock。"""
+        now = time.monotonic()
+        previously_readable = {
+            d.device_id for d in self.devices if d.kind == KIND_MOUSE and get_tray_live_percent(d) is not None
+        }
+        missing_since = {}
+        held_percents = {}
+        for d in devices:
+            if (d.kind != KIND_MOUSE or not d.connected or get_tray_live_percent(d) is not None
+                    or not d.from_cache or d.last_success_ts is None or d.percent is None):
+                continue
+            since = self._tray_mouse_missing_since.get(d.device_id)
+            if since is None:
+                if d.device_id not in previously_readable:
+                    continue
+                since = now
+            missing_since[d.device_id] = since
+            if now - since < TRAY_MOUSE_HOLD_SEC:
+                held_percents[d.device_id] = d.percent
+        self._tray_mouse_missing_since = missing_since
+        self._tray_held_mouse_percents = held_percents
+
+    def _build_tray_hover_rows(self) -> list[TrayHoverRow]:
         """直接复用统一设备管理层最新快照生成悬停浮层紧凑行（零新增轮询与 HID 通信）。"""
+        with self._tray_lock:
+            devices = self.devices
+            held_mouse_percents = self._tray_held_mouse_percents
+        return self._tray_hover_rows_from_snapshot(devices, held_mouse_percents)
+
+    def _tray_hover_rows_from_snapshot(
+        self, devices: list[DeviceBattery], held_mouse_percents: dict[str, int]
+    ) -> list[TrayHoverRow]:
         ordered_pairs = sorted(
-            enumerate(self.devices if devices is None else devices),
+            enumerate(devices),
             key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
         )
         ordered_devs = [d for _, d in ordered_pairs]
@@ -3197,6 +3240,7 @@ class MouseBatteryApp:
             aliases=aliases,
             tier_lookup=self._get_active_tier_thresholds,
             hidden_ids=hidden_ids,
+            held_mouse_percents=held_mouse_percents,
         )
 
     def _on_tray_environment_change(self) -> None:
@@ -3216,17 +3260,19 @@ class MouseBatteryApp:
                 return
             try:
                 devices = self.devices
-                td, _name = self._pick_floating_device(devices)
+                held_mouse_percents = self._tray_held_mouse_percents
+                td, _name = self._pick_floating_device(devices, held_mouse_percents=held_mouse_percents)
                 t1, t2, t3 = self._get_active_tier_thresholds(td.device_id if td is not None else None)
                 light_taskbar = detect_windows_light_taskbar()
                 icon_px = get_tray_icon_pixel_size()
                 if td is not None:
                     td_stale = bool(getattr(td, "stale", False) or not td.online)
                     live_pct = get_tray_live_percent(td)
-                    live_conn = live_pct is not None
-                    live_chg = live_conn and bool(td.charging)
-                    live_full = live_conn and bool(td.full)
-                    icon_key = (live_pct, live_chg, live_conn, live_full, t1, t2, t3, light_taskbar, icon_px)
+                    display_pct = live_pct if live_pct is not None else held_mouse_percents.get(td.device_id)
+                    live_chg = live_pct is not None and bool(td.charging)
+                    live_full = live_pct is not None and bool(td.full)
+                    icon_key = (display_pct, live_chg, display_pct is not None, live_full,
+                                t1, t2, t3, light_taskbar, icon_px)
                 else:
                     td_stale = False
                     icon_key = (None, False, False, False, t1, t2, t3, light_taskbar, icon_px)
@@ -3267,6 +3313,7 @@ class MouseBatteryApp:
                         nm = pref.alias or d.name
                         d_stale = bool(getattr(d, "stale", False) or not d.online)
                         d_live_pct = get_tray_live_percent(d)
+                        held_pct = held_mouse_percents.get(d.device_id)
                         sub = format_device_subtitle(
                             d.connection_mode,
                             d.connected,
@@ -3278,6 +3325,8 @@ class MouseBatteryApp:
                         )
                         if d_live_pct is not None:
                             lines.append(f"{nm}: {d_live_pct}% ({sub})" if sub else f"{nm}: {d_live_pct}%")
+                        elif held_pct is not None:
+                            lines.append(f"{nm}: 上次 {held_pct}% ({sub})" if sub else f"{nm}: 上次 {held_pct}%")
                         elif d_stale and d.percent is not None:
                             lines.append(f"{nm}: — ({sub}·上次{d.percent}%)" if sub else f"{nm}: — (上次{d.percent}%)")
                         else:
@@ -3293,7 +3342,7 @@ class MouseBatteryApp:
                 # 若悬停浮层当前处于显示状态，实时同步最新电量与充电状态
                 popup = getattr(self, "tray_hover_popup", None)
                 if popup is not None:
-                    popup.sync_if_visible(lambda: self._build_tray_hover_rows(devices))
+                    popup.sync_if_visible(lambda: self._tray_hover_rows_from_snapshot(devices, held_mouse_percents))
             except Exception:
                 pass
 

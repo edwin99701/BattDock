@@ -89,7 +89,7 @@ class TrayHoverRow:
     online: bool
     asleep: bool
     stale: bool
-    alert_level: str  # normal | tier1 | tier2 | tier3 | charging | full | offline | sleep | unknown
+    alert_level: str  # 图标颜色及状态文字对应的显示级别
     value_text: str   # 如 "75%"、"100%"、"休眠"、"离线"、"—"
     show_bolt: bool
     low_tier: str = ""
@@ -101,6 +101,8 @@ class TrayHoverRow:
             "full": "已充满",
             "offline": "离线",
             "sleep": "休眠中",
+            "held": "上次电量",
+            "held_sleep": "休眠中 · 上次电量",
             "stale": "数据过期",
             "unknown": "电量未知",
         }.get(self.alert_level, "")
@@ -128,11 +130,13 @@ def build_tray_hover_rows(
     aliases: Optional[dict[str, str]] = None,
     tier_lookup: Optional[Callable[[str], tuple[int, int, int]]] = None,
     hidden_ids: Optional[set[str]] = None,
+    held_mouse_percents: Optional[dict[str, int]] = None,
 ) -> list[TrayHoverRow]:
     """将统一设备管理层的 DeviceBattery 列表转换为紧凑悬停浮层行列表（绝不伪造实时电量）。"""
     from providers.device_naming import resolve_tray_hover_device_names
 
     hidden = hidden_ids or set()
+    held_percents = held_mouse_percents or {}
     visible_devs = [d for d in (devices or []) if str(getattr(d, "device_id", "")) not in hidden]
     if not visible_devs:
         return []
@@ -145,9 +149,11 @@ def build_tray_hover_rows(
         online = bool(dev.online)
         asleep = bool(dev.asleep)
         stale = bool(getattr(dev, "stale", False))
-        pct = get_tray_live_percent(dev)
-        charging = pct is not None and bool(dev.charging)
-        full = pct is not None and bool(dev.full)
+        live_pct = get_tray_live_percent(dev)
+        held_pct = held_percents.get(did) if connected and live_pct is None else None
+        pct = live_pct if live_pct is not None else held_pct
+        charging = live_pct is not None and bool(dev.charging)
+        full = live_pct is not None and bool(dev.full)
         low_tier = ""
 
         if pct is None:
@@ -167,7 +173,10 @@ def build_tray_hover_rows(
                 low_tier = "tier2"
             elif pct <= t1:
                 low_tier = "tier1"
-            level = "full" if full else "charging" if charging else low_tier or "normal"
+            if held_pct is not None:
+                level = "held_sleep" if asleep else "held"
+            else:
+                level = "full" if full else "charging" if charging else low_tier or "normal"
 
         rows.append(TrayHoverRow(
             device_id=did, kind=canonical_device_icon_kind(getattr(dev, "kind", KIND_OTHER)),
