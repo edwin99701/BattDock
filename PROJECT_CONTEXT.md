@@ -217,7 +217,7 @@ BattDock/
 
 - 实现于 `updater.py`（零第三方网络依赖，兼容系统代理）：
   - **版本检查**：默认国内加速通道优先（通过 `CN_GITHUB_MIRRORS` 4 节点读取 `releases/latest/download/update-summary.json`），失败静默回退 GitHub 官方 API（`LATEST_RELEASE_API`），严格过滤 `draft` 与 `prerelease`。
-  - **资产选择与安全校验**：`select_release_asset()` 强制匹配含 `battdock` 与 `portable` 且排除 `bridge` 的 HTTPS `.zip` 资产；下载前并发测速择优（`rank_candidate_urls()`）并支持节点故障无缝切换；下载后校验 `SHA256SUMS.txt` 与 ZIP 防路径遍历（Zip Slip）及主程序 `BattDock.exe` 存在性。
+  - **更新包下载与校验**。选择 HTTPS 便携 ZIP。并发读取各线路最多 128 KiB 的更新包样本，按实际到达字节数和耗时排序。持续 10 秒低于 128 KiB/s 且备用线路预计可节省至少三分之一剩余时间时，切换线路。备用线路均失败时可重试暂缓的线路。下载后校验 `SHA256SUMS.txt`、ZIP 路径与 `BattDock.exe`。
   - **原地替换、同盘回滚与自动重启**：生成 UTF-8 BOM PowerShell 脚本并以 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` + `DEVNULL` 启动；主进程同步 `NIM_DELETE` 注销托盘并 `os._exit(0)` 释放锁；脚本在目标程序**同盘目录**建立 `._battdock_rollback_<pid>` 仅移出旧 `BattDock.exe` 与 `_internal`（绝不触碰用户无关文件），复制新版失败自动完整回滚，成功后顺手清理旧 `VGNMouseBattery.exe` 与旧自启项、自动重启新版 `BattDock.exe` 并核验 PID 存活、清理全部临时文件。
 
 ---

@@ -30,7 +30,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
+import http.client
 import time
 from urllib.parse import urlparse
 
@@ -57,6 +58,9 @@ UPDATE_SOURCE_AUTO = "auto"      # 自动优选：优先国内加速节点，失
 UPDATE_SOURCE_CN = "cn"          # 仅使用国内加速节点
 UPDATE_SOURCE_GITHUB = "github"  # 始终直连 GitHub 官方
 UPDATE_SOURCE_CUSTOM = "custom"  # 使用用户自定义的国内 HTTPS 加速前缀
+DOWNLOAD_PROBE_BYTES = 128 * 1024
+SLOW_DOWNLOAD_WINDOW_SEC = 10.0
+SLOW_DOWNLOAD_MIN_BPS = 128 * 1024
 
 
 def normalize_mirror_prefix(raw: str) -> str:
@@ -112,39 +116,45 @@ def rank_candidate_urls(
     candidates: list[tuple[str, str]],
     probe_timeout: float = 3.5,
 ) -> list[tuple[str, str]]:
-    """对多个候选加速节点并发做轻量 HEAD 探测，将最快响应的健康节点排在前面。"""
-    if len(candidates) <= 1:
-        return list(candidates)
+    """按更新包样本吞吐量对候选节点排序。"""
+    return [item for _, item in _measure_candidate_urls(candidates, probe_timeout)]
 
-    def _probe(idx_item: tuple[int, tuple[str, str]]) -> tuple[int, float, tuple[str, str]]:
-        idx, (label, target_url) = idx_item
-        t0 = time.perf_counter()
+
+def _measure_candidate_urls(
+    candidates: list[tuple[str, str]], probe_timeout: float
+) -> list[tuple[float, tuple[str, str]]]:
+    if len(candidates) <= 1:
+        return [(0.0, item) for item in candidates]
+
+    def _probe(item: tuple[str, str]) -> tuple[float, tuple[str, str]]:
+        started = time.perf_counter()
         req = urllib.request.Request(
-            target_url,
-            method="HEAD",
-            headers={"User-Agent": f"{APP_NAME}-Updater/1.0"},
+            item[1],
+            headers={
+                "User-Agent": f"{APP_NAME}-Updater/1.0",
+                "Range": f"bytes=0-{DOWNLOAD_PROBE_BYTES - 1}",
+            },
         )
+        sample = bytearray()
         try:
             with urllib.request.urlopen(req, timeout=probe_timeout) as resp:
-                status = getattr(resp, "status", 200)
-                if 200 <= status < 400:
-                    return (0, time.perf_counter() - t0, (label, target_url))
-        except Exception:
-            pass
-        return (1, 999.0 + idx, (label, target_url))
+                if resp.status not in (200, 206):
+                    return 0.0, item
+                while len(sample) < DOWNLOAD_PROBE_BYTES and time.perf_counter() - started < probe_timeout:
+                    chunk = resp.read1(min(65536, DOWNLOAD_PROBE_BYTES - len(sample)))
+                    if not chunk:
+                        break
+                    sample.extend(chunk)
+                    if len(sample) >= 4 and not sample.startswith(b"PK\x03\x04"):
+                        return 0.0, item
+        except (OSError, ValueError, http.client.HTTPException):
+            pass  # 仍可使用超时前已收到的更新包样本估算吞吐。
+        if sample.startswith(b"PK\x03\x04"):
+            return len(sample) / max(time.perf_counter() - started, 0.001), item
+        return 0.0, item
 
-    results: list[tuple[int, float, tuple[str, str]]] = []
     with ThreadPoolExecutor(max_workers=min(5, len(candidates))) as pool:
-        futs = [pool.submit(_probe, (i, item)) for i, item in enumerate(candidates)]
-        for fut in as_completed(futs):
-            try:
-                results.append(fut.result())
-            except Exception:
-                pass
-    if not results:
-        return list(candidates)
-    results.sort(key=lambda x: (x[0], x[1]))
-    return [item for _, _, item in results]
+        return sorted(pool.map(_probe, candidates), key=lambda result: result[0], reverse=True)
 
 
 @dataclass
@@ -553,6 +563,10 @@ def check_for_update(
     return UpdateCheckResult(ok=False, current_version=cur, error=api_err or "检查更新失败。")
 
 
+class _SlowUpdateDownload(RuntimeError):
+    """备用节点预计更快时，结束当前低速下载。"""
+
+
 def _download_single_url(
     url: str,
     part_path: Path,
@@ -560,6 +574,7 @@ def _download_single_url(
     on_progress: Optional[Callable[[int, int], None]],
     cancel_event: Optional[threading.Event],
     timeout: float,
+    fallback_rate: float = 0.0,
 ) -> int:
     req = urllib.request.Request(
         url,
@@ -569,18 +584,31 @@ def _download_single_url(
     with urllib.request.urlopen(req, timeout=timeout) as resp, part_path.open("wb") as f:
         total_hdr = resp.headers.get("Content-Length")
         total = int(total_hdr) if (total_hdr and total_hdr.isdigit()) else int(expected_size or 0)
+        package_size = expected_size or total
+        window_started = time.monotonic()
+        window_bytes = 0
         if on_progress:
             on_progress(0, total)
         while True:
             if cancel_event is not None and cancel_event.is_set():
                 raise RuntimeError("更新下载已取消")
-            chunk = resp.read(65536)
+            chunk = resp.read1(65536)
             if not chunk:
                 break
             f.write(chunk)
             downloaded += len(chunk)
             if on_progress:
                 on_progress(downloaded, total)
+            if fallback_rate > 0 and 0 < downloaded < package_size:
+                now = time.monotonic()
+                elapsed = now - window_started
+                if elapsed >= SLOW_DOWNLOAD_WINDOW_SEC:
+                    rate = (downloaded - window_bytes) / elapsed
+                    remaining = package_size - downloaded
+                    # 重下整包预计至少节省三分之一时间才切换。
+                    if rate < SLOW_DOWNLOAD_MIN_BPS and 1.5 * rate * package_size < remaining * fallback_rate:
+                        raise _SlowUpdateDownload("更新下载持续低速，切换备用节点")
+                    window_started, window_bytes = now, downloaded
     if downloaded <= 0 or (expected_size > 0 and downloaded < int(expected_size * 0.9)):
         raise RuntimeError("更新包下载不完整，请重试")
     return downloaded
@@ -605,18 +633,21 @@ def download_update_asset(
     candidates = build_candidate_urls(asset_url, update_source=update_source, custom_mirror=custom_mirror)
     if not candidates:
         raise ValueError("未找到可用的 HTTPS 下载地址")
-    if probe_mirrors and len(candidates) > 1:
-        candidates = rank_candidate_urls(candidates, probe_timeout=3.5)
+    ranked = (
+        _measure_candidate_urls(candidates, probe_timeout=3.5)
+        if probe_mirrors else [(0.0, item) for item in candidates]
+    )
 
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
     part_path = dest_zip.with_suffix(".zip.part")
     last_error: Optional[Exception] = None
 
-    for label, url in candidates:
+    for index, (rate, (label, url)) in enumerate(ranked):
         if cancel_event is not None and cancel_event.is_set():
             raise RuntimeError("更新下载已取消")
         if on_source_change:
             on_source_change(label)
+        fallback_rate = ranked[index + 1][0] if rate > 0 and index + 1 < len(ranked) else 0.0
         try:
             _download_single_url(
                 url=url,
@@ -625,6 +656,7 @@ def download_update_asset(
                 on_progress=on_progress,
                 cancel_event=cancel_event,
                 timeout=timeout,
+                fallback_rate=fallback_rate,
             )
             if dest_zip.exists():
                 dest_zip.unlink()
@@ -638,6 +670,9 @@ def download_update_asset(
                 pass
             if cancel_event is not None and cancel_event.is_set():
                 raise RuntimeError("更新下载已取消") from exc
+            if isinstance(exc, _SlowUpdateDownload):
+                # 备用节点均失败时，允许该节点完成下载。
+                ranked.append((0.0, (label, url)))
             last_error = exc
             continue
 

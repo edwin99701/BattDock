@@ -1229,7 +1229,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
         # 3. 节点故障自动切换验证：首节点失败自动切到第二节点并成功落盘
         tried_urls = []
 
-        def fake_single(url, part_path, expected_size, on_progress, cancel_event, timeout):
+        def fake_single(url, part_path, expected_size, on_progress, cancel_event, timeout, fallback_rate=0.0):
             tried_urls.append(url)
             if len(tried_urls) == 1:
                 raise OSError("simulated mirror timeout")

@@ -62,6 +62,7 @@ python -m unittest discover -s tests -v
 - [ ] GitHub Release 正常（正式版标记为 `Latest`，非草稿/非预发布，全部 5 个资产上传完整且直链 HTTP 200）。
 - [ ] 软件内更新摘要简洁（`update-summary.json` 含 3–5 条简明中文要点，零 Markdown/源码名/HTML 噪音）。
 - [ ] 下载文件完整性校验正常（仅 HTTPS 下载，`SHA256SUMS.txt` 校验通过，防 Zip Slip 校验通过）。
+- [ ] 下载选路按更新包样本吞吐排序。持续低速且备用线路预计更快时切换，备用线路失败时仍可完成下载。
 - [ ] 自动替换旧版本正常（国内多节点加速优先且静默回退 GitHub；目标同盘回滚目录 `._battdock_rollback_<pid>` 正常，不误删无关文件）。
 - [ ] 自动重启正常（退出释放文件锁后自动拉起新版 `BattDock.exe` 并清理全部临时文件）。
 - [ ] 用户配置保留（提醒阈值、悬浮窗位置、设备设置及开机自启项无丢失）。
