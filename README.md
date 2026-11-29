@@ -16,7 +16,7 @@
 <br />
 
 <a href="https://github.com/edwin99701/BattDock/releases/latest">
-  <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-BattDock%20v2.7.7-111827?style=for-the-badge" alt="下载最新版本 BattDock" />
+  <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-BattDock%20v2.7.8-111827?style=for-the-badge" alt="下载最新版本 BattDock" />
 </a>
 
 </div>
@@ -118,13 +118,13 @@
 ### 发布产物说明
 前往 [GitHub Releases（最新版本）](https://github.com/edwin99701/BattDock/releases/latest) 下载（国内用户可直接点击下方国内加速直链）：
 
-- **`BattDock-v2.7.7-Setup.exe`**（**推荐，Windows 标准安装程序**）：双击下一步即可安装（支持任意盘符与自定义路径），自动配置目录读写权限、创建桌面与开始菜单快捷方式，支持 Windows「应用与功能」一键标准卸载及后续软件内免 UAC 一键自动更新。
-  - 国内高速下载：[国内加速节点 1](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v2.7.7/BattDock-v2.7.7-Setup.exe) ｜ [国内加速节点 2](https://ghfast.top/https://github.com/edwin99701/BattDock/releases/download/v2.7.7/BattDock-v2.7.7-Setup.exe)
-- **`BattDock-v2.7.7-Windows-x64-Portable.zip`**（**绿色便携版**）：免安装，解压至任意本地目录后双击 `BattDock.exe` 即可运行。
-  - 国内高速下载：[国内加速节点 1](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v2.7.7/BattDock-v2.7.7-Windows-x64-Portable.zip) ｜ [国内加速节点 2](https://ghfast.top/https://github.com/edwin99701/BattDock/releases/download/v2.7.7/BattDock-v2.7.7-Windows-x64-Portable.zip)
+- **`BattDock-v2.7.8-Setup.exe`**（**推荐，Windows 标准安装程序**）：双击下一步即可安装（支持任意盘符与自定义路径），自动配置目录读写权限、创建桌面与开始菜单快捷方式，支持 Windows「应用与功能」一键标准卸载及后续软件内免 UAC 一键自动更新。
+  - 国内高速下载：[国内加速节点 1](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v2.7.8/BattDock-v2.7.8-Setup.exe) ｜ [国内加速节点 2](https://ghfast.top/https://github.com/edwin99701/BattDock/releases/download/v2.7.8/BattDock-v2.7.8-Setup.exe)
+- **`BattDock-v2.7.8-Windows-x64-Portable.zip`**（**绿色便携版**）：免安装，解压至任意本地目录后双击 `BattDock.exe` 即可运行。
+  - 国内高速下载：[国内加速节点 1](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v2.7.8/BattDock-v2.7.8-Windows-x64-Portable.zip) ｜ [国内加速节点 2](https://ghfast.top/https://github.com/edwin99701/BattDock/releases/download/v2.7.8/BattDock-v2.7.8-Windows-x64-Portable.zip)
 - **`SHA256SUMS.txt`**：所有发布文件的 SHA-256 校验值清单，用于核对文件完整性。
 - **`update-summary.json`**：供软件内部直接读取的简明中文更新摘要。
-- **`VGNMouseBattery-v2.7.7-win64-UpgradeBridge.zip`**：仅供早期 `v2.2.0` 旧版平滑升级迁移使用，新用户无需手动下载。
+- **`VGNMouseBattery-v2.7.8-win64-UpgradeBridge.zip`**：仅供早期 `v2.2.0` 旧版平滑升级迁移使用，新用户无需手动下载。
 
 ### 首次启动与在线更新
 1. **开机静默自启**：在安装向导或「设置 → 常规设置」中开启开机自启，默认以 `--background` 静默驻留系统托盘，不弹出窗口。
