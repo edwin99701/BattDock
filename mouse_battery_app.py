@@ -129,6 +129,7 @@ SETTINGS_DEFAULT_SIZE = (840, 742)
 ALERT_SIZE = (324, 68)
 ALERT_DURATION_SEC = 5.0
 TRAY_MOUSE_HOLD_SEC = 10 * 60
+UPDATE_INSTALL_STATUSES = ("downloading", "verifying", "preparing", "restarting")
 
 
 # ================= Windows 10 / 11 通用窗口辅助（不依赖 Win11 专属特效） =================
@@ -2219,8 +2220,10 @@ class MouseBatteryApp:
         except Exception:
             return False
 
-    def _set_update_state(self, **kwargs: Any) -> dict[str, Any]:
+    def _set_update_state(self, *, skip_if_installing: bool = False, **kwargs: Any) -> dict[str, Any]:
         with self._update_lock:
+            if skip_if_installing and self._update_state["status"] in UPDATE_INSTALL_STATUSES:
+                return dict(self._update_state)
             self._update_state.update(kwargs)
             snap = dict(self._update_state)
         self._push_state_to_ui()
@@ -2230,7 +2233,7 @@ class MouseBatteryApp:
         """后台异步检查 GitHub Releases 最新稳定版本（含轻量防高频请求冷却）。"""
         now_mono = time.monotonic()
         with self._update_lock:
-            if self._update_state["status"] in ("checking", "downloading", "verifying", "preparing", "restarting"):
+            if self._update_state["status"] in ("checking", *UPDATE_INSTALL_STATUSES):
                 return dict(self._update_state)
             if not silent and self._last_update_check_mono > 0 and (now_mono - self._last_update_check_mono) < 4.0 and self._update_state["status"] in ("up_to_date", "available"):
                 self._update_state["dismissed"] = False
@@ -2261,6 +2264,7 @@ class MouseBatteryApp:
                             self._update_state["status"] = "idle"
                     return
                 self._set_update_state(
+                    skip_if_installing=True,
                     status="error",
                     message=res.error or "更新失败，请重试",
                     checked_at=now_str,
@@ -2269,6 +2273,7 @@ class MouseBatteryApp:
 
             if res.has_update:
                 self._set_update_state(
+                    skip_if_installing=True,
                     status="available",
                     latest_version=res.latest_version,
                     has_update=True,
@@ -2287,6 +2292,7 @@ class MouseBatteryApp:
                 )
             else:
                 self._set_update_state(
+                    skip_if_installing=True,
                     status="up_to_date",
                     latest_version=res.latest_version or APP_VERSION,
                     has_update=False,
@@ -2316,16 +2322,28 @@ class MouseBatteryApp:
         """完整在线更新链路：下载 -> 校验 SHA-256 与 ZIP -> 准备安装 -> 安全退出并自动覆盖重启新版。"""
         with self._update_lock:
             st = dict(self._update_state)
-            if st["status"] in ("downloading", "verifying", "preparing", "restarting"):
+            if st["status"] in UPDATE_INSTALL_STATUSES:
                 return st
             asset_url = str(st.get("asset_url") or "")
             asset_name = str(st.get("asset_name") or "BattDock-update.zip")
             asset_size = int(st.get("asset_size") or 0)
             sha256_url = str(st.get("sha256_url") or "")
             release_url = str(st.get("release_url") or RELEASES_PAGE_URL)
+            if asset_url and IS_FROZEN:
+                # 检查状态和占用更新入口必须在同一把锁内完成。
+                self._update_cancel.clear()
+                self._update_state.update(
+                    status="downloading",
+                    dismissed=False,
+                    progress=0,
+                    downloaded_mb=0.0,
+                    total_mb=round(asset_size / (1024 * 1024), 2) if asset_size else 0.0,
+                    message="正在下载更新…",
+                )
 
         if not asset_url:
             return self._set_update_state(
+                skip_if_installing=True,
                 status="error",
                 progress=0,
                 message="未找到可用的 Windows 更新包，请前往下载页手动更新",
@@ -2338,15 +2356,7 @@ class MouseBatteryApp:
                 message="当前为源码开发模式，已在浏览器打开 Release 页面",
             )
 
-        self._update_cancel.clear()
-        self._set_update_state(
-            status="downloading",
-            dismissed=False,
-            progress=0,
-            downloaded_mb=0.0,
-            total_mb=round(asset_size / (1024 * 1024), 2) if asset_size else 0.0,
-            message="正在下载更新…",
-        )
+        self._push_state_to_ui()
 
         def _worker() -> None:
             work_root = Path(tempfile.gettempdir()) / f"BattDockUpdate_{os.getpid()}"
