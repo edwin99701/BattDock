@@ -5,37 +5,42 @@
   的 2.4G 无线接收器（键盘、耳机、鼠标等），Windows 系统界面本身不展示该字段。
 - 仅使用零读写权限句柄（`CreateFileW(..., 0, FILE_SHARE_READ | FILE_SHARE_WRITE, ...)`）执行纯只读
   `HidD_GetFeature` + `HidP_GetUsageValue`，绝不写入设备、不占用键鼠输入通道、不触发副作用。
-- 自动跳过已由专用品牌适配器接管的厂商 VID 及 BLE GATT 设备（`{00001812-}` 交由蓝牙适配器处理）。
+- 按物理设备排除已由专用品牌适配器认领的接口。蓝牙设备交由蓝牙适配器处理。
 """
 
 from __future__ import annotations
 
 import ctypes
+from dataclasses import replace
 import struct
 import sys
 import time
 from ctypes import wintypes
-from typing import Optional
+from typing import Callable, Optional
 
 from .base import (
     BatteryProvider,
     DeviceBattery,
+    KIND_GAMEPAD,
     KIND_HEADSET,
     KIND_KEYBOARD,
     KIND_MOUSE,
     KIND_OTHER,
     STATUS_PROTOCOL,
+    STATUS_UNSUPPORTED,
     get_hid_report_lengths,
     make_cached_device,
     round_half_up,
 )
+from .hid_topology import hid_physical_groups, is_bluetooth_hid, is_virtual_hid_device
+from .xinput_provider import XInputGamepadProvider, is_xinput_hid_row
 
 GENERIC_DEVICE_PAGE = 0x0006
 BATTERY_STRENGTH_USAGE = 0x0020
 HIDP_FEATURE = 2
 HIDP_STATUS_SUCCESS = 0x00110000
 
-# 保留常量仅作向后兼容参考；v2.7.1 起不再按 VID 一刀切拦截，改由 DeviceManager 按精确 (vid, pid) 跳过专用适配器已接管（含在线与休眠占位）的设备
+# 保留常量供旧调用方兼容。管理层按物理设备认领。
 DEDICATED_VENDOR_IDS: set[int] = set()
 
 _BRAND_KEYWORDS: tuple[tuple[str, str], ...] = (
@@ -84,7 +89,33 @@ _BRAND_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("huawei", "HUAWEI"),
     ("dell", "Dell"),
     ("hp ", "HP"),
+    ("xbox", "Xbox"),
+    ("microsoft", "Microsoft"),
+    ("nintendo", "Nintendo"),
+    ("dualsense", "Sony"),
+    ("dualshock", "Sony"),
+    ("8bitdo", "8BitDo"),
+    ("flydigi", "Flydigi"),
+    ("gamesir", "GameSir"),
+    ("betop", "BETOP"),
+    ("wooting", "Wooting"),
+    ("hhkb", "HHKB"),
+    ("leopold", "Leopold"),
+    ("filco", "FILCO"),
+    ("ducky", "Ducky"),
+    ("varmilo", "Varmilo"),
 )
+
+_GAMEPAD_NAME_TOKENS = (
+    "gamepad", "controller", "joystick", "dualsense", "dualshock",
+    "xbox", "pro controller", "8bitdo", "flydigi", "gamesir", "betop", "手柄",
+)
+_KEYBOARD_NAME_TOKENS = (
+    "keyboard", "keypad", "keychron", "nuphy", "royal kludge", "akko",
+    "lofree", "melgeek", "wobkey", "cidoo", "leobog", "wooting", "hhkb",
+    "leopold", "filco", "ducky", "varmilo", "键盘",
+)
+_MOUSE_NAME_TOKENS = ("mouse", "鼠标")
 
 
 def scale_hid_battery_value(raw: int, logical_min: int, logical_max: int) -> Optional[int]:
@@ -111,23 +142,119 @@ def infer_standard_hid_brand_and_kind(
             break
 
     kind = KIND_OTHER
-    if any(k in low for k in ("ikf", "headset", "headphone", "audio", "earbud", "buds", "hecate", "moondrop", "耳机", "耳麦")):
+    if any(k in low for k in _GAMEPAD_NAME_TOKENS):
+        kind = KIND_GAMEPAD
+    elif any(k in low for k in ("ikf", "headset", "headphone", "audio", "earbud", "buds", "hecate", "moondrop", "耳机", "耳麦")):
         kind = KIND_HEADSET
-    elif any(k in low for k in ("keyboard", "keychron", "nuphy", "royal kludge", "akko", "lofree", "melgeek", "wobkey", "cidoo", "leobog", "键盘")):
+    elif any(k in low for k in _KEYBOARD_NAME_TOKENS):
         kind = KIND_KEYBOARD
-    elif any(k in low for k in ("mouse", "鼠标")):
+    elif any(k in low for k in _MOUSE_NAME_TOKENS):
         kind = KIND_MOUSE
     elif usage_page == 0x0001:
         if usage == 0x0002:
             kind = KIND_MOUSE
-        elif usage == 0x0006:
+        elif usage in (0x0006, 0x0007):
             kind = KIND_KEYBOARD
+        elif usage in (0x0004, 0x0005, 0x0008):
+            kind = KIND_GAMEPAD
+    elif usage_page == 0x0005:
+        kind = KIND_GAMEPAD
     elif usage_page == 0x000C:
         kind = KIND_HEADSET
     return brand, kind
 
 
-def read_standard_hid_battery_strength(path: bytes, feature_len: int) -> Optional[int]:
+_HEADSET_NAME_TOKENS = (
+    "headset", "headphone", "earbud", "buds", "audio", "wireless audio",
+    "ikf", "hecate", "moondrop", "arctis", "cloud", "void", "virtuoso",
+    "hs70", "hs80", "quantum", "blackshark", "kraken", "barracuda", "inzone",
+    "pulse 3d", "耳机", "耳麦",
+)
+
+
+def input_collection_kind(row: dict) -> Optional[str]:
+    """接受鼠标、键盘、小键盘、游戏控制器与无线耳麦顶层集合，过滤供应商私有和系统噪声集合。"""
+    up = row.get("usage_page")
+    u = row.get("usage")
+    if up == 0x0001:
+        return {
+            0x0002: KIND_MOUSE,
+            0x0004: KIND_GAMEPAD,
+            0x0005: KIND_GAMEPAD,
+            0x0006: KIND_KEYBOARD,
+            0x0007: KIND_KEYBOARD,
+            0x0008: KIND_GAMEPAD,
+        }.get(u)
+    if up == 0x0005 and u:
+        return KIND_GAMEPAD
+    if up == 0x000B and u:
+        return KIND_HEADSET
+    if up == 0x000C and u == 0x0001:
+        prod = str(row.get("product_string") or "").strip().lower()
+        if any(tok in prod for tok in _HEADSET_NAME_TOKENS):
+            return KIND_HEADSET
+    return None
+
+
+def probe_standard_hid_group_battery(rows: list[dict]) -> tuple[bool, Optional[int], Optional[bytes]]:
+    """纯只读探测指定物理设备 HID 集合列表是否支持标准 0x06:0x20 电池字段及其实时电量。"""
+    supported = False
+
+    def mark_supported() -> None:
+        nonlocal supported
+        supported = True
+
+    paths = sorted({
+        r["path"] if isinstance(r["path"], bytes) else str(r["path"]).encode("utf-8")
+        for r in rows if r.get("path")
+    })
+    for path in paths:
+        _, _, feat_len = get_hid_report_lengths(path)
+        if feat_len:
+            pct = read_standard_hid_battery_strength(path, feat_len, on_supported=mark_supported)
+            if pct is not None:
+                return True, pct, path
+    return supported, None, (paths[0] if paths else None)
+
+
+def _select_group_product_name(rows: list[dict], vid: int, pid: int) -> str:
+    """跨同物理设备全部 HID 集合选择最完整的产品名，避免主集合空串丢失型号。"""
+    for row in rows:
+        prod = str(row.get("product_string") or "").strip()
+        if prod:
+            return prod
+    for row in rows:
+        mfg = str(row.get("manufacturer_string") or "").strip()
+        if mfg:
+            return f"{mfg} HID {vid:04X}:{pid:04X}"
+    return f"HID {vid:04X}:{pid:04X}"
+
+
+def _resolve_group_kind(prod: str, recognized: list[dict], fallback_kind: str) -> str:
+    """结合产品名语义与同物理设备所有输入集合 Usage 综合判定设备类型（防止带虚拟鼠标集合的键盘被误标为鼠标）。"""
+    low = (prod or "").strip().lower()
+    if any(k in low for k in _GAMEPAD_NAME_TOKENS):
+        return KIND_GAMEPAD
+    if any(k in low for k in _KEYBOARD_NAME_TOKENS):
+        return KIND_KEYBOARD
+    if any(k in low for k in _MOUSE_NAME_TOKENS):
+        return KIND_MOUSE
+
+    kinds = {input_collection_kind(r) for r in recognized if input_collection_kind(r)}
+    if KIND_GAMEPAD in kinds:
+        return KIND_GAMEPAD
+    if KIND_KEYBOARD in kinds and KIND_MOUSE not in kinds:
+        return KIND_KEYBOARD
+    if KIND_MOUSE in kinds and KIND_KEYBOARD not in kinds:
+        return KIND_MOUSE
+    if KIND_KEYBOARD in kinds:
+        return KIND_KEYBOARD
+    return fallback_kind
+
+
+def read_standard_hid_battery_strength(
+    path: bytes, feature_len: int, *, on_supported: Optional[Callable[[], None]] = None,
+) -> Optional[int]:
     """Windows 纯只读查询标准 HID Feature Report Battery Strength (0x06:0x20)。"""
     if sys.platform != "win32" or not path or feature_len <= 0:
         return None
@@ -201,6 +328,8 @@ def read_standard_hid_battery_strength(path: bytes, feature_len: int) -> Optiona
                 )
                 if st != HIDP_STATUS_SUCCESS or count.value == 0:
                     return None
+                if on_supported is not None:
+                    on_supported()
 
                 raw_cap = bytes(caps_buf[:72])
                 report_id = raw_cap[2]
@@ -241,33 +370,63 @@ class StandardHidBatteryProvider(BatteryProvider):
     name = "standard_hid"
     brand = "Standard HID"
     THROTTLE_SEC = 120.0
+    FAILED_RETRY_SEC = 15.0
 
     def __init__(self) -> None:
         self._last_poll_mono: float = 0.0
         self._cached: list[DeviceBattery] = []
+        self._cached_by_group: dict[tuple[int, int, str], DeviceBattery] = {}
+        self._probe_paths: dict[tuple[int, int, str], frozenset[bytes]] = {}
+        self._last_probe_mono: dict[tuple[int, int, str], float] = {}
+        self._legacy_group: dict[tuple[int, int], str] = {}
+        self._xinput = XInputGamepadProvider()
 
     def on_device_change(self) -> None:
         self._last_poll_mono = 0.0
-        self._cached.clear()
 
     def on_power_resume(self) -> None:
-        self._last_poll_mono = 0.0
-        self._cached.clear()
+        self.on_device_change()
+
+    @staticmethod
+    def _matches_bluetooth_device(prod: str, kind: str, bluetooth_devices: list[DeviceBattery]) -> bool:
+        if not bluetooth_devices:
+            return False
+        low = (prod or "").strip().lower()
+        for bdev in bluetooth_devices:
+            if not bdev.connected:
+                continue
+            bname = (bdev.name or "").strip().lower()
+            braw = (bdev.raw_name or "").strip().lower()
+            if low and ((low in bname or bname in low) or (braw and (low in braw or braw in low))):
+                return True
+        return False
 
     def poll(
         self,
         hid_snapshot: list[dict],
         force: bool = False,
         exclude_vps: Optional[set[tuple[int, int]]] = None,
+        exclude_groups: Optional[set[tuple[int, int, str]]] = None,
+        bluetooth_devices: Optional[list[DeviceBattery]] = None,
+        include_unsupported: bool = False,
     ) -> list[DeviceBattery]:
-        excluded = set(exclude_vps or ())
-        present_vps = {
-            (int(d.get("vendor_id", 0)), int(d.get("product_id", 0)))
-            for d in hid_snapshot
-            if int(d.get("vendor_id", 0)) and int(d.get("product_id", 0))
-        }
+        excluded = exclude_vps or set()
+        claimed = set(exclude_groups or ())
+        bt_devices = list(bluetooth_devices or ())
         now_mono = time.monotonic()
-        if not force and self._last_poll_mono > 0 and (now_mono - self._last_poll_mono) < self.THROTTLE_SEC:
+        now_ts = time.time()
+        due = force or self._last_poll_mono == 0 or now_mono - self._last_poll_mono >= self.THROTTLE_SEC
+        filtered_snapshot = [row for row in hid_snapshot if not is_virtual_hid_device(row)]
+        groups = hid_physical_groups(filtered_snapshot)
+        self._cached_by_group = {key: dev for key, dev in self._cached_by_group.items() if key in groups}
+        self._probe_paths = {key: paths for key, paths in self._probe_paths.items() if key in groups}
+        self._last_probe_mono = {key: ts for key, ts in self._last_probe_mono.items() if key in groups}
+        # 兼容外部直接注入 _cached 的旧节流路径：在节流窗口内仅返回仍在场的已缓存设备
+        if not due and not include_unsupported and self._cached and not self._cached_by_group:
+            present_vps = {
+                (int(r.get("vendor_id") or 0), int(r.get("product_id") or 0))
+                for r in filtered_snapshot
+            }
             return [
                 d if d.stale else make_cached_device(
                     d,
@@ -276,68 +435,148 @@ class StandardHidBatteryProvider(BatteryProvider):
                     asleep=False,
                     stale=False,
                     failure_reason="throttled",
-                    preserve_charging=True,
                 )
                 for d in self._cached
-                if (int(d.vid or 0), int(d.pid or 0)) not in excluded
-                and (int(d.vid or 0), int(d.pid or 0)) in present_vps
+                if (int(d.vid or 0), int(d.pid or 0)) in present_vps
+                and (int(d.vid or 0), int(d.pid or 0)) not in excluded
             ]
 
         out: list[DeviceBattery] = []
-        seen_vp: set[tuple[int, int]] = set()
-        now_ts = time.time()
-        for d in hid_snapshot:
-            vid = int(d.get("vendor_id", 0))
-            pid = int(d.get("product_id", 0))
-            if vid == 0 or (vid, pid) in excluded or (vid, pid) in seen_vp:
+
+        # 先执行纯只读 XInput 手柄检测（主列表仅自动展示无线手柄，手动识别候选可含全部）
+        xinput_devices = self._xinput.poll(
+            filtered_snapshot,
+            existing_devices=bt_devices,
+            include_wired=include_unsupported,
+        )
+        if xinput_devices:
+            out.extend(xinput_devices)
+            xinput_paths = {d.hid_path for d in xinput_devices if d.hid_path}
+            for gkey, grows in groups.items():
+                if any(r.get("path") in xinput_paths or is_xinput_hid_row(r) for r in grows):
+                    claimed.add(gkey)
+
+        for key, raw_rows in sorted(groups.items()):
+            vid, pid, identity = key
+            if (vid, pid) in excluded or key in claimed:
                 continue
-            path = d.get("path")
-            if not path:
+            non_bt_rows = [row for row in raw_rows if not is_bluetooth_hid(row)]
+            bt_rows = [row for row in raw_rows if is_bluetooth_hid(row)]
+            is_bt_fallback = False
+            if non_bt_rows:
+                rows = non_bt_rows
+            elif bt_rows:
+                # 仅在手动识别模式或存在标准 HID 电池字段探测需求时检查蓝牙 HID，避免与蓝牙适配器重复
+                bt_recognized = [row for row in bt_rows if input_collection_kind(row)]
+                if not bt_recognized:
+                    continue
+                bt_prod = _select_group_product_name(bt_rows, vid, pid)
+                bt_kind = _resolve_group_kind(bt_prod, bt_recognized, KIND_OTHER)
+                if bt_devices and self._matches_bluetooth_device(bt_prod, bt_kind, bt_devices):
+                    continue
+                if not include_unsupported and bluetooth_devices is None:
+                    continue
+                rows = bt_rows
+                is_bt_fallback = True
+            else:
                 continue
-            path_bytes = path if isinstance(path, (bytes, bytearray)) else str(path).encode("utf-8", "ignore")
-            # 跳过 BLE HID（Windows 蓝牙服务已由 BluetoothBatteryProvider 处理）
-            if b"{00001812-" in path_bytes.lower():
-                continue
-            _, _, feat_len = get_hid_report_lengths(path_bytes)
-            if feat_len <= 0:
-                continue
-            pct = read_standard_hid_battery_strength(path_bytes, feat_len)
-            if pct is None:
-                continue
-            seen_vp.add((vid, pid))
-            prod = str(d.get("product_string") or "").strip() or f"HID {vid:04X}:{pid:04X}"
-            brand, kind = infer_standard_hid_brand_and_kind(
-                prod,
-                int(d.get("usage_page", 0)),
-                int(d.get("usage", 0)),
+
+            paths = frozenset(row["path"] if isinstance(row["path"], bytes)
+                              else str(row["path"]).encode("utf-8") for row in rows)
+            previous = self._cached_by_group.get(key)
+            prev_failed_retry_due = (
+                previous is not None
+                and previous.stale
+                and previous.support_status == STATUS_PROTOCOL
+                and (now_mono - self._last_probe_mono.get(key, 0.0)) >= self.FAILED_RETRY_SEC
             )
-            out.append(
-                DeviceBattery(
-                    device_id=f"stdhid:{vid:04x}:{pid:04x}",
-                    name=prod,
-                    brand=brand,
-                    kind=kind,
-                    connection_mode="2.4G",
-                    vid=vid,
-                    pid=pid,
+            if not due and not prev_failed_retry_due and not include_unsupported and self._probe_paths.get(key) == paths:
+                if previous is not None:
+                    if previous.support_status == STATUS_PROTOCOL:
+                        cached = (
+                            previous
+                            if previous.stale
+                            else (
+                                make_cached_device(
+                                    previous,
+                                    online=True,
+                                    asleep=False,
+                                    stale=False,
+                                    failure_reason="throttled",
+                                )
+                                if previous.percent is not None
+                                else previous
+                            )
+                        )
+                        out.append(cached)
+                continue
+
+            recognized = sorted(
+                (row for row in rows if input_collection_kind(row)),
+                key=lambda row: (input_collection_kind(row) != KIND_GAMEPAD,
+                                 input_collection_kind(row) != KIND_KEYBOARD,
+                                 input_collection_kind(row) != KIND_MOUSE, str(row["path"])),
+            )
+            supported = previous is not None and previous.support_status == STATUS_PROTOCOL
+
+            def mark_supported() -> None:
+                nonlocal supported
+                supported = True
+
+            pct = None
+            matched_path = recognized[0]["path"] if recognized else rows[0]["path"]
+            for path in sorted(paths):
+                _, _, feat_len = get_hid_report_lengths(path)
+                if feat_len:
+                    pct = read_standard_hid_battery_strength(path, feat_len, on_supported=mark_supported)
+                    if pct is not None:
+                        supported = True
+                        matched_path = path
+                        break
+            self._probe_paths[key] = paths
+            self._last_probe_mono[key] = now_mono
+            if not supported and not (include_unsupported and recognized):
+                continue
+
+            row = recognized[0] if recognized else rows[0]
+            prod = _select_group_product_name(rows, vid, pid)
+            brand, inferred_kind = infer_standard_hid_brand_and_kind(prod, row.get("usage_page", 0), row.get("usage", 0))
+            final_kind = _resolve_group_kind(prod, recognized, inferred_kind) if recognized else inferred_kind
+            base_id = f"stdhid:{vid:04x}:{pid:04x}"
+            legacy = self._legacy_group.setdefault((vid, pid), identity)
+            device_id = base_id if identity == legacy else f"{base_id}:{identity}"
+            wireless = any(token in prod.lower() for token in ("2.4g", "wireless", "receiver", "无线", "接收器"))
+            conn_mode = "蓝牙" if is_bt_fallback else ("2.4G" if wireless or (supported and not recognized) else "有线")
+            failed = supported and pct is None
+            if failed and previous is not None and previous.kind == KIND_MOUSE and previous.percent is not None:
+                # 兼容 v2.7.8：支持电量的鼠标仍在场但暂时未回报时，保留过期缓存供托盘 10 分钟内延迟变灰，主界面仍显示 —
+                dev = make_cached_device(
+                    previous,
                     connected=True,
-                    online=True,
+                    online=False,
                     asleep=False,
-                    percent=pct,
-                    charging=False,
-                    support_status=STATUS_PROTOCOL,
-                    provider_name=self.name,
-                    timestamp=now_ts,
-                    last_success_ts=now_ts,
-                    from_cache=False,
-                    stale=False,
+                    status_detail="读取失败",
+                    stale=True,
+                    failure_reason="read_failed",
+                    now_ts=now_ts,
                 )
-            )
-        # HID 接口仍在场但鼠标未回传时，保留明确标注为过期的读数供托盘显示。
-        for previous in self._cached:
-            vp = (int(previous.vid or 0), int(previous.pid or 0))
-            if previous.kind == KIND_MOUSE and vp in present_vps and vp not in seen_vp and vp not in excluded:
-                out.append(make_cached_device(previous, asleep=False, now_ts=now_ts))
-        self._last_poll_mono = now_mono
-        self._cached = out
+            else:
+                dev = DeviceBattery(
+                    device_id=device_id, name=prod, brand=brand, kind=final_kind,
+                    connection_mode=conn_mode,
+                    vid=vid, pid=pid, online=not failed, percent=pct,
+                    support_status=STATUS_PROTOCOL if supported else STATUS_UNSUPPORTED,
+                    status_detail="读取失败" if failed else ("暂不支持读取电量" if not supported else ""),
+                    provider_name=self.name, stale=failed, hid_path=matched_path,
+                )
+                if failed:
+                    dev = replace(dev, last_success_ts=previous.last_success_ts if previous else None,
+                                  diagnostic={"failure_reason": "read_failed"})
+                elif pct is not None:
+                    dev.last_success_ts = dev.timestamp
+            if supported:
+                self._cached_by_group[key] = dev
+            out.append(dev)
+        if due:
+            self._last_poll_mono = now_mono
         return out

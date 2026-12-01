@@ -58,33 +58,38 @@ BattDock/
 ├── providers/                   # 11 大模块化外设适配器与统一设备管理层
 │   ├── __init__.py
 │   ├── base.py                  # DeviceBattery / SubBattery / BatteryProvider / Win32 只读 HidP_GetCaps 工具
-│   ├── manager.py               # DeviceManager（HID 快照缓存、串行锁、去重、专用认领表、脱敏诊断导出）
+│   ├── manager.py               # DeviceManager（HID 快照缓存、串行锁、去重、专用认领表、手动识别、脱敏诊断导出）
+│   ├── hid_topology.py          # Win10/11 物理拓扑容器归组与虚拟 HID 驱动过滤
 │   ├── device_naming.py         # 官方标准名称规范化、中文连接副标题、悬浮窗品牌标签与弹窗完整名
 │   ├── vgn_provider.py          # VGN（封装 vgn_battery）/ VXE / ATK / CompX / MCHOSE / Rapoo
+│   ├── rapoo_hid.py             # Rapoo 指定型号被动状态报告读取
 │   ├── logitech_hidpp.py        # Logitech HID++ 2.0 (0x1004/0x1000/0x1001/0x1F20 + 0x0005) & G 耳机
 │   ├── razer_hid.py             # Razer 91 字节 Feature Report（鼠标 / 键盘）
 │   ├── steelseries_hid.py       # SteelSeries 鼠标 & Arctis / Nova / GameBuds 耳机
 │   ├── corsair_hid.py           # Corsair SLIPSTREAM Bragi (FF42:0001) 鼠键 & Void / HS70 / Virtuoso / HS80 耳机
 │   ├── hyperx_hid.py            # HyperX Cloud 耳机 & Pulsefire 鼠标
-│   ├── extra_brands.py          # ASUS ROG / TUF 鼠键/Omni/SpeedNova/耳机 & Sony INZONE 系列
+│   ├── extra_brands.py          # ASUS ROG / TUF、Sony、独立手柄与零写入 HID 调度
+│   ├── controller_hid.py        # Sony 手柄被动输入及 GameSir / 8BitDo / Flydigi 只读电量查询
+│   ├── passive_hid.py           # 按集合和描述符读取被动 Input 或已知 GET_FEATURE
 │   ├── wireless_headsets.py     # Razer Audio / Logitech Centurion / ASTRO / JBL / EPOS / Airoha RACE / Alienware / Poly / Jabra / Fractal / 水月雨 / Sony PULSE 3D / MCHOSE / VGN OMNISOUND / FIFINE / Lenovo
 │   ├── wireless_keyboards.py    # CompX BY / SONiX(隔离 QMK) / Evision / Semico / 荣元 2.4G / URX Core75 / MCHOSE K87 V3 / Alienware / Apple Magic Keyboard
 │   ├── standard_hid.py          # 标准 USB HID Battery Strength (0x06:0x20) 零写操作通用兜底适配器
+│   ├── xinput_provider.py       # Windows 原生只读 XInput 游戏手柄检测与电量等级适配器
 │   └── bluetooth_provider.py    # Windows SetupAPI DEVPKEY_Device_BatteryLevel MAC 聚合 + AirPods Continuity BLE 解析
 ├── ui/
 │   ├── common.css               # 设计令牌、浅/深双主题、配色方案、--ui-zoom 圆角补偿、Win10 边框对齐与轻量动效
 │   ├── index.html               # 主窗口（多设备卡片、低电量高亮卡、分体耳塞三列卡、空状态、底栏更新胶囊）
-│   ├── settings.html            # 独立设置中心（6 分类导航、设备拖拽排序卡片、支持设备子页、关于与一键复制/导出诊断）
+│   ├── settings.html            # 独立设置中心（6 分类导航、设备拖拽排序卡片、手动识别、支持设备子页、关于与一键复制/导出诊断）
 │   └── alert.html               # v1.x 遗留静态提醒模板（当前运行时由原生 WinForms 弹窗替代，保留未删）
 ├── assets/
 │   ├── app_logo.png             # 512x512 纯黑圆角底 + 白色无线外设主 Logo（透明背景）
 │   ├── app_icon.ico             # 9 规格多分辨率 Windows ICO（16–256px）
-│   └── icons/*.svg              # mouse.svg / headset.svg / keyboard.svg / other.svg 统一实心矢量图标
+│   └── icons/*.svg              # mouse.svg / headset.svg / keyboard.svg / gamepad.svg / other.svg 统一实心矢量图标
 ├── installer/
 │   ├── BattDock.iss             # Inno Setup 6 安装脚本（UTF-8 BOM，管理员安装 + users-modify + runasoriginaluser）
 │   └── ChineseSimplified.isl    # 简体中文安装向导语言包（UTF-8 BOM，Microsoft YaHei UI）
 ├── tests/
-│   └── test_providers.py        # 核心生命周期、电量准确性、充电响应、托盘悬停和状态动效回归门禁
+│   └── test_*.py                # 全量回归门禁（核心协议、三轮外设、设备发现、手动识别、拖拽排序、悬浮窗拖动/贴边、窗口隔离与更新提速）
 ├── docs/screenshots/            # README 展示截图（v2.4.0 实拍与演示截图）
 ├── .github/ISSUE_TEMPLATE/      # Bug 反馈与设备适配申请模板
 ├── build_release.ps1            # 一键单测 → 独立全新目录 PyInstaller → Inno Setup → ZIP 打包 → SHA256SUMS.txt（零递归删除）
@@ -157,13 +162,13 @@ BattDock/
 ## 7. HID / 蓝牙设备识别与电量读取架构
 
 - **统一调度层（`providers/manager.py`）**：按顺序调度 11 个只读适配器：
-  1. `VgnCompxProvider`（封装已真机验证的 `vgn_battery.py`）
+  1. `VgnCompxProvider`（封装已真机验证的 `vgn_battery.py`，由 `rapoo_hid.py` 单独读取已确认的 Rapoo 被动状态报告）
   2. `LogitechHidppProvider`
   3. `RazerHidProvider`
   4. `SteelSeriesHidProvider`
   5. `CorsairHidProvider`
   6. `HyperXHidProvider`
-  7. `ExtraBrandsProvider`（ASUS ROG / TUF、Sony INZONE）
+  7. `ExtraBrandsProvider`（ASUS ROG / TUF、Sony INZONE、`controller_hid.py` 手柄协议与 `passive_hid.py` 零写入电量读取。被动 Input 按 HID 路径保留句柄，GET_FEATURE 使用零访问权限句柄，断连清理缓存与句柄）
   8. `WirelessHeadsetsProvider`（多品牌 2.4G/有线无线耳机，含迈从受控探测与 Sony PULSE 3D 常驻只读句柄）
   9. `WirelessKeyboardsProvider`（多品牌 2.4G/蓝牙键盘，180s 低打扰节流）
   10. `StandardHidBatteryProvider`（标准 USB HID `0x06:0x20` 通用只读兜底）

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import replace
+from inspect import signature
 import json
+import logging
 import os
 from pathlib import Path
 import platform
@@ -25,18 +28,22 @@ from .base import (
     clear_hid_caps_cache,
     redact_diagnostics_data,
 )
-from .bluetooth_provider import BluetoothBatteryProvider
+from .bluetooth_provider import BluetoothBatteryProvider, query_windows_bluetooth_pnp_batteries
 from .corsair_hid import CorsairHidProvider
 from .device_naming import normalize_device_display_name
 from .extra_brands import ExtraBrandsProvider
 from .hyperx_hid import HyperXHidProvider
+from .hid_topology import annotate_hid_snapshot, hid_physical_groups, is_bluetooth_hid, is_virtual_hid_device
 from .logitech_hidpp import LogitechHidppProvider
 from .razer_hid import RazerHidProvider
-from .standard_hid import StandardHidBatteryProvider
+from .standard_hid import StandardHidBatteryProvider, probe_standard_hid_group_battery
 from .steelseries_hid import SteelSeriesHidProvider
 from .vgn_provider import VgnCompxProvider
 from .wireless_headsets import WirelessHeadsetsProvider
 from .wireless_keyboards import WirelessKeyboardsProvider
+from .xinput_provider import XInputGamepadProvider, is_xinput_hid_row
+
+_logger = logging.getLogger(__name__)
 
 
 def _device_score(dev: DeviceBattery) -> tuple[int, int, int, int, int]:
@@ -54,12 +61,13 @@ def sanitize_device_reading(dev: DeviceBattery) -> DeviceBattery:
     """强制数据一致性与标准显示名称规范：保留原始硬件名，离线/未知绝不伪造 0% 与 timestamp。"""
     if not dev.raw_name:
         dev.raw_name = dev.name
-    dev.name = normalize_device_display_name(
-        dev.raw_name,
-        vid=dev.vid,
-        pid=dev.pid,
-        brand=dev.brand,
-    )
+    if dev.provider_name != "manual_binding" or not (dev.name or "").strip():
+        dev.name = normalize_device_display_name(
+            dev.raw_name,
+            vid=dev.vid,
+            pid=dev.pid,
+            brand=dev.brand,
+        )
     if not dev.connected or (not dev.online and not dev.asleep):
         if dev.percent == 0:
             dev.percent = None
@@ -67,7 +75,8 @@ def sanitize_device_reading(dev: DeviceBattery) -> DeviceBattery:
         dev.percent = max(0, min(100, int(dev.percent)))
         if dev.online and not dev.stale and dev.charging and dev.percent >= 100:
             dev.full = True
-    if dev.online and not dev.stale and not dev.from_cache and dev.last_success_ts is None:
+    if (dev.online and not dev.stale and not dev.from_cache and dev.last_success_ts is None
+            and (dev.percent is not None or dev.sub_batteries is not None)):
         dev.last_success_ts = dev.timestamp
     if dev.stale and dev.last_success_ts is not None:
         # 过期/缓存数据绝不伪造为当前时间，严格对齐最后一次真实采样时间
@@ -78,9 +87,9 @@ def sanitize_device_reading(dev: DeviceBattery) -> DeviceBattery:
 class DeviceManager:
     """统一多品牌无线外设电量管理层（串行防并发、事件驱动 HID 缓存与轻量诊断记录）。"""
 
-    # 仅在硬件热插拔、手动刷新、IO 异常恢复或兜底长周期时执行全量 hid.enumerate(0, 0)
-    RESCAN_INTERVAL_WITH_DEVICES_SEC = 300.0
-    RESCAN_INTERVAL_EMPTY_SEC = 60.0
+    # 仅在硬件热插拔、手动刷新、IO 异常恢复或定期全量状态校准（60s 兜底通知遗漏）时执行全量 hid.enumerate(0, 0)
+    RESCAN_INTERVAL_WITH_DEVICES_SEC = 60.0
+    RESCAN_INTERVAL_EMPTY_SEC = 30.0
     DEBUG_LOG_MAX_BYTES = 512 * 1024
 
     def __init__(
@@ -98,8 +107,8 @@ class DeviceManager:
             ExtraBrandsProvider(),
             WirelessHeadsetsProvider(),
             WirelessKeyboardsProvider(),
-            StandardHidBatteryProvider(),
             BluetoothBatteryProvider(),
+            StandardHidBatteryProvider(),
         ]
         self._poll_lock = threading.RLock()
         self._last_devices: list[DeviceBattery] = []
@@ -110,7 +119,7 @@ class DeviceManager:
         # 事件驱动 HID 拓扑缓存（消除每 25s 无故全总线 USB 描述符扫描）
         self._cached_hid_snapshot: Optional[list[dict]] = None
         self._last_hid_scan_mono: float = 0.0
-        self._hid_dirty: bool = True
+        self._hid_dirty_lock = threading.Lock()
         self._hid_dirty_reason: str = "startup"
 
         # 轻量内存诊断环形缓冲（默认零持续磁盘写入；仅显式开启调试模式时才写本地日志）
@@ -123,10 +132,15 @@ class DeviceManager:
         self._total_full_scans: int = 0
         self._total_timeouts: int = 0
         self._total_retries: int = 0
-        # 记录已由专用适配器接管（含在线与休眠占位）的 (vid, pid)，供 standard_hid 兜底精确跳过防重复卡片
-        self._dedicated_claimed_vps: set[tuple[int, int]] = set()
+        self._device_hid_groups: dict[str, tuple[int, int, str]] = {}
+        self._manual_rules: list[dict[str, Any]] = []
         self._debug_logging: bool = os.environ.get("BATTDOCK_DEBUG_LOG", "").strip().lower() in ("1", "true", "yes")
         self._debug_log_path: Optional[Path] = debug_log_path
+
+    def set_manual_rules(self, rules: Optional[list[dict[str, Any]]]) -> None:
+        """同步用户通过「手动识别设备」持久化的外设绑定规则。"""
+        with self._poll_lock:
+            self._manual_rules = [dict(r) for r in (rules or ()) if isinstance(r, dict) and r.get("rule_id")]
 
     def set_debug_logging(self, enabled: bool, log_path: Optional[Path] = None) -> None:
         with self._poll_lock:
@@ -137,22 +151,15 @@ class DeviceManager:
                 self._debug_log_path = log_path
 
     def mark_hid_dirty(self, reason: str = "device_change") -> None:
-        """标记 HID 拓扑已变化（由 Windows WM_DEVICECHANGE 或 IO 异常恢复触发），并通知适配器重置旧句柄。"""
-        with self._poll_lock:
-            self._hid_dirty = True
-            self._hid_dirty_reason = str(reason or "device_change")
-            clear_hid_caps_cache()
-            for provider in self.providers:
-                try:
-                    provider.on_device_change()
-                except Exception:
-                    pass
+        """请求下轮扫描。实际接口变化后才通知适配器，避免广播误清电量缓存。"""
+        with self._hid_dirty_lock:
+            if self._hid_dirty_reason != "interface_change":
+                self._hid_dirty_reason = str(reason or "device_change")
 
     def notify_power_event(self, event: str = "resume") -> None:
         """系统进入休眠或从休眠唤醒时通知全部适配器释放常驻句柄并刷新拓扑缓存。"""
         with self._poll_lock:
-            self._hid_dirty = True
-            self._hid_dirty_reason = f"power_{event}"
+            self.mark_hid_dirty(f"power_{event}")
             clear_hid_caps_cache()
             for provider in self.providers:
                 try:
@@ -165,8 +172,9 @@ class DeviceManager:
             return True, "startup"
         if force_rescan:
             return True, reason or "manual_refresh"
-        if self._hid_dirty:
-            return True, self._hid_dirty_reason or "device_change"
+        with self._hid_dirty_lock:
+            if self._hid_dirty_reason:
+                return True, self._hid_dirty_reason
         limit = (
             self.RESCAN_INTERVAL_WITH_DEVICES_SEC
             if self._last_devices
@@ -196,29 +204,53 @@ class DeviceManager:
         hid_snapshot: list[dict],
         force_query: bool,
         *,
-        exclude_vps: Optional[set[tuple[int, int]]] = None,
+        exclude_groups: Optional[set[tuple[int, int, str]]] = None,
+        existing_devices: Optional[list[DeviceBattery]] = None,
+        bluetooth_devices: Optional[list[DeviceBattery]] = None,
     ) -> list[DeviceBattery]:
+        params = signature(provider.poll).parameters
         kwargs: dict[str, Any] = {}
-        if force_query:
+        if force_query and "force" in params:
             kwargs["force"] = True
-        if exclude_vps is not None and provider.name == "standard_hid":
-            kwargs["exclude_vps"] = exclude_vps
-        if kwargs:
-            try:
-                return provider.poll(hid_snapshot, **kwargs)  # type: ignore[call-arg]
-            except TypeError:
-                if "exclude_vps" in kwargs:
-                    try:
-                        return provider.poll(hid_snapshot, exclude_vps=exclude_vps)  # type: ignore[call-arg]
-                    except TypeError:
-                        pass
-                if force_query:
-                    try:
-                        return provider.poll(hid_snapshot, force=True)  # type: ignore[call-arg]
-                    except TypeError:
-                        pass
-                return provider.poll(hid_snapshot)
-        return provider.poll(hid_snapshot)
+        if exclude_groups is not None and "exclude_groups" in params:
+            kwargs["exclude_groups"] = exclude_groups
+        if existing_devices is not None and "existing_devices" in params:
+            kwargs["existing_devices"] = existing_devices
+        if bluetooth_devices is not None and "bluetooth_devices" in params:
+            kwargs["bluetooth_devices"] = bluetooth_devices
+        return provider.poll(hid_snapshot, **kwargs)
+
+    def _scan_hid(self) -> tuple[list[dict], Optional[str]]:
+        """枚举失败时保留最近一次成功的接口集合，下次正常轮询重试。"""
+        with self._hid_dirty_lock:
+            dirty_reason = self._hid_dirty_reason
+            self._hid_dirty_reason = ""
+        try:
+            rows = list(hid.enumerate(0, 0))
+        except Exception as exc:
+            _logger.warning("HID 全量枚举失败，将沿用最近成功快照并在下轮重试: %s", exc)
+            self.mark_hid_dirty("enumeration_retry")
+            return self._cached_hid_snapshot or [], type(exc).__name__
+
+        try:
+            rows = annotate_hid_snapshot(rows)
+            error = None
+        except OSError as exc:
+            _logger.warning("HID 物理容器拓扑标注失败，降级使用接口路径归并: %s", exc)
+            error = type(exc).__name__
+        old_paths = {r.get("path") for r in self._cached_hid_snapshot or ()}
+        if self._cached_hid_snapshot is not None and (
+            dirty_reason == "interface_change" or {r.get("path") for r in rows} != old_paths
+        ):
+            clear_hid_caps_cache()
+            for provider in self.providers:
+                try:
+                    provider.on_device_change()
+                except Exception as exc:
+                    self._provider_errors[provider.name] = f"on_device_change: {type(exc).__name__}"
+        self._cached_hid_snapshot = rows
+        self._last_hid_scan_mono = time.monotonic()
+        return rows, error
 
     def poll(
         self,
@@ -238,44 +270,37 @@ class DeviceManager:
             hid_scanned = False
             scan_reason = "external_snapshot"
             hid_enum_ms = 0.0
+            hid_scan_error = None
+            self._provider_errors.clear()
 
             if hid_snapshot is None:
                 need_scan, scan_reason = self._should_rescan_hid(now_mono, force_rescan, reason)
                 if need_scan:
                     te0 = time.perf_counter()
-                    try:
-                        hid_snapshot = list(hid.enumerate(0, 0))
-                    except Exception:
-                        hid_snapshot = []
+                    hid_snapshot, hid_scan_error = self._scan_hid()
                     hid_enum_ms = round((time.perf_counter() - te0) * 1000.0, 2)
-                    self._cached_hid_snapshot = hid_snapshot
-                    self._last_hid_scan_mono = time.monotonic()
-                    self._hid_dirty = False
-                    self._hid_dirty_reason = ""
                     hid_scanned = True
                     self._total_full_scans += 1
                 else:
                     hid_snapshot = list(self._cached_hid_snapshot or [])
 
+            hid_snapshot = [row for row in hid_snapshot if not is_virtual_hid_device(row)]
             self._last_hid_count = len(hid_snapshot)
             self._last_poll_ts = time.time()
             raw_devices: list[DeviceBattery] = []
-            self._provider_errors.clear()
-
-            # 清理已拔出设备的历史专用认领记录，保留当前在场硬件
-            present_vps: set[tuple[int, int]] = {
-                (int(item.get("vendor_id", 0)), int(item.get("product_id", 0)))
-                for item in hid_snapshot
-                if int(item.get("vendor_id", 0)) and int(item.get("product_id", 0))
-            }
-            self._dedicated_claimed_vps &= present_vps
+            groups = hid_physical_groups(hid_snapshot)
+            groups_by_vp: dict[tuple[int, int], list[tuple[int, int, str]]] = {}
+            groups_by_path = {}
+            for key, rows in groups.items():
+                groups_by_vp.setdefault(key[:2], []).append(key)
+                groups_by_path.update((row["path"], key) for row in rows)
 
             round_timeouts = 0
             round_retries = 0
             round_io_error = False
             round_skipped_backoff = False
 
-            # 先执行所有专用适配器（及蓝牙），再将全部已接管（含在线与休眠占位）的 (vid, pid) 传给 standard_hid 防重复卡片
+            # 先查专用与蓝牙适配器，再按已认领的物理设备运行通用 HID / XInput 兜底适配器。
             dedicated_providers = [p for p in self.providers if p.name != "standard_hid"]
             fallback_providers = [p for p in self.providers if p.name == "standard_hid"]
 
@@ -284,9 +309,6 @@ class DeviceManager:
                     found = self._invoke_provider(provider, hid_snapshot, force_query)
                     if found:
                         raw_devices.extend(found)
-                        for dev in found:
-                            if dev.vid and dev.pid:
-                                self._dedicated_claimed_vps.add((int(dev.vid), int(dev.pid)))
                     get_stats = getattr(provider, "get_last_query_stats", None)
                     if callable(get_stats):
                         pstats = get_stats() or {}
@@ -298,28 +320,75 @@ class DeviceManager:
                             round_skipped_backoff = True
                 except Exception as exc:
                     self._provider_errors[provider.name] = f"{type(exc).__name__}: {exc}"
+                    _logger.warning("适配器 %s 轮询异常: %s", provider.name, exc)
                     if isinstance(exc, OSError):
                         round_io_error = True
 
-            claimed_snapshot = set(self._dedicated_claimed_vps)
+            assigned = {}
+            for dev in raw_devices:
+                if not dev.connected or not dev.vid or not dev.pid:
+                    continue
+                key = groups_by_path.get(dev.hid_path)
+                candidates = groups_by_vp.get((dev.vid, dev.pid), ())
+                if key is None and len(candidates) == 1:
+                    key = candidates[0]
+                if key is not None:
+                    assigned[dev.device_id] = key
+
+            reported = {dev.device_id for dev in raw_devices}
+            disconnected = set().union(*(getattr(p, "disconnected_device_ids", ()) for p in dedicated_providers))
+            for prev in self._last_devices:
+                if not prev.connected or prev.device_id in reported or prev.provider_name in ("standard_hid", "xinput_gamepad"):
+                    continue
+                key = self._device_hid_groups.get(prev.device_id)
+                bluetooth_error = prev.provider_name == "bluetooth" and "bluetooth" in self._provider_errors
+                if (key not in groups and not bluetooth_error) or prev.device_id in disconnected:
+                    continue
+                if key in groups:
+                    assigned[prev.device_id] = key
+                if prev.support_status == STATUS_UNSUPPORTED:
+                    raw_devices.append(replace(
+                        prev, online=True, asleep=False, percent=None, sub_batteries=None,
+                        charging=False, full=False, voltage_mv=None, stale=False,
+                        status_detail="暂不支持读取电量", from_cache=False,
+                    ))
+                else:
+                    raw_devices.append(replace(
+                        prev, online=False, asleep=False, percent=None, sub_batteries=None,
+                        charging=False, full=False, voltage_mv=None, stale=True,
+                        status_detail="读取失败", from_cache=False,
+                        diagnostic={"failure_reason": "read_failed"},
+                    ))
+            self._device_hid_groups = assigned
+            claimed_snapshot = set(assigned.values())
+            bt_found = [d for d in raw_devices if d.provider_name == "bluetooth" and d.connected]
             for provider in fallback_providers:
                 try:
                     found = self._invoke_provider(
                         provider,
                         hid_snapshot,
                         force_query,
-                        exclude_vps=claimed_snapshot,
+                        exclude_groups=claimed_snapshot,
+                        bluetooth_devices=bt_found,
                     )
                     if found:
                         raw_devices.extend(found)
                 except Exception as exc:
                     self._provider_errors[provider.name] = f"{type(exc).__name__}: {exc}"
+                    _logger.warning("适配器 %s 轮询异常: %s", provider.name, exc)
                     if isinstance(exc, OSError):
                         round_io_error = True
 
             if round_io_error:
-                self._hid_dirty = True
-                self._hid_dirty_reason = "io_error_recovery"
+                with self._hid_dirty_lock:
+                    if not self._hid_dirty_reason:
+                        self._hid_dirty_reason = "io_error_recovery"
+
+            # 融合用户已确认绑定的手动识别规则（仅在线时呈现，不重复已自动识别设备）
+            if self._manual_rules:
+                manual_found = self._poll_manual_rules(hid_snapshot, groups, raw_devices)
+                if manual_found:
+                    raw_devices.extend(manual_found)
 
             # 按 device_id 智能去重（如同时检测到有线与接收器，保留在线/充电的读数）
             dedup: dict[str, DeviceBattery] = {}
@@ -342,6 +411,8 @@ class DeviceManager:
             self._poll_seq += 1
             poll_now_ts = time.time()
             self._enrich_device_diagnostics(ordered, poll_now_ts=poll_now_ts, reason=reason)
+            previous_ids = {d.device_id for d in self._last_devices}
+            current_ids = set(dedup)
             self._last_devices = ordered
 
             duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -359,15 +430,37 @@ class DeviceManager:
                 "hid_scanned": hid_scanned,
                 "scan_reason": scan_reason,
                 "hid_enum_ms": hid_enum_ms,
-                "ok": len(self._provider_errors) == 0 and not round_io_error,
+                "ok": not self._provider_errors and not round_io_error and not hid_scan_error,
                 "timeouts": round_timeouts,
                 "retries": round_retries,
                 "skipped_backoff": round_skipped_backoff,
                 "device_count": len(ordered),
                 "active_monitor_tasks": int(active_monitor_tasks),
+                "hid_interface_count": len(hid_snapshot),
+                "hid_unclaimed_groups": len(groups) - len(claimed_snapshot),
+                "device_added": len(current_ids - previous_ids),
+                "device_removed": len(previous_ids - current_ids),
+                "battery_read_failures": sum(
+                    d.connected and d.stale and not d.asleep and d.support_status != STATUS_UNSUPPORTED
+                    for d in ordered
+                ),
             }
+            if hid_scan_error:
+                record["hid_scan_error"] = hid_scan_error
             if self._provider_errors:
                 record["provider_errors"] = dict(self._provider_errors)
+            added_ids = sorted(current_ids - previous_ids)
+            removed_ids = sorted(previous_ids - current_ids)
+            if added_ids or removed_ids:
+                _logger.info(
+                    "设备列表变更 reason=%s added=%s removed=%s total=%d",
+                    reason, added_ids, removed_ids, len(ordered),
+                )
+            if record["battery_read_failures"]:
+                _logger.debug(
+                    "本轮存在 %d 台设备电量读取失败（已保留连接状态） reason=%s",
+                    record["battery_read_failures"], reason,
+                )
             self._poll_history.append(record)
             self._append_debug_log(record)
 
@@ -465,7 +558,7 @@ class DeviceManager:
                     }
                 )
 
-            if d.online and not d.stale and not d.from_cache:
+            if d.online and not d.stale and not d.from_cache and last_ok is not None:
                 self._device_history[d.device_id] = {
                     "charging": cur_chg,
                     "percent": cur_pct,
@@ -524,11 +617,459 @@ class DeviceManager:
             }
 
     def stop(self) -> None:
-        for provider in self.providers:
+        with self._poll_lock:
+            for provider in self.providers:
+                try:
+                    provider.stop()
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _normalize_manual_kind(kind: str) -> str:
+        k = (kind or "other").strip().lower()
+        if k in ("mouse", "keyboard", "headset", "earbuds", "gamepad"):
+            return k
+        return "other"
+
+    @staticmethod
+    def _build_candidate_fingerprint(
+        *,
+        source: str,
+        name: str,
+        brand: str,
+        connection_mode: str,
+        vid: Optional[int],
+        pid: Optional[int],
+        rows: Optional[list[dict]] = None,
+    ) -> str:
+        """生成面向社区适配的脱敏设备指纹 JSON（绝不包含原始路径、序列号或明文 MAC）。"""
+        collections: list[dict[str, Any]] = []
+        for item in (rows or ()):
+            col = {
+                "interface": int(item.get("interface_number", -1)),
+                "usage_page": f"0x{int(item.get('usage_page', 0)):04X}",
+                "usage": f"0x{int(item.get('usage', 0)):04X}",
+            }
+            if col not in collections:
+                collections.append(col)
+        payload = {
+            "source": source,
+            "name": name,
+            "brand": brand,
+            "connection_mode": connection_mode,
+            "vid": f"0x{int(vid):04X}" if vid else "",
+            "pid": f"0x{int(pid):04X}" if pid is not None else "",
+            "collections": collections,
+        }
+        return json.dumps(redact_diagnostics_data(payload), ensure_ascii=False, indent=2)
+
+    def _poll_manual_rules(
+        self,
+        hid_snapshot: list[dict],
+        groups: dict[tuple[int, int, str], list[dict]],
+        existing_devices: list[DeviceBattery],
+    ) -> list[DeviceBattery]:
+        """按已持久化的手动绑定规则匹配在线设备，仅执行纯只读电量探测。"""
+        out: list[DeviceBattery] = []
+        now_ts = time.time()
+        existing_ids = {d.device_id for d in existing_devices}
+        existing_groups = set(self._device_hid_groups.values())
+        bt_all: Optional[list[DeviceBattery]] = None
+        xinput_all: Optional[list[DeviceBattery]] = None
+
+        for rule in self._manual_rules:
+            rule_id = str(rule.get("rule_id") or "")
+            source = str(rule.get("source") or "")
+            kind = self._normalize_manual_kind(str(rule.get("kind") or "other"))
+            custom_name = str(rule.get("name") or rule.get("raw_name") or "未命名外设").strip()
+            brand = str(rule.get("brand") or "Wireless").strip()
+            conn_mode = str(rule.get("connection_mode") or "2.4G").strip()
+            vid = rule.get("vid")
+            pid = rule.get("pid")
+            ident = str(rule.get("identity") or "").strip().lower()
+
+            if source == "hid":
+                matched_key = None
+                matched_rows: list[dict] = []
+                for gkey, grows in groups.items():
+                    gvid, gpid, gdig = gkey
+                    if ident and gdig == ident and (vid is None or gvid == vid) and (pid is None or gpid == pid):
+                        matched_key, matched_rows = gkey, grows
+                        break
+                if matched_key is None and vid is not None and pid is not None:
+                    cands = [(k, v) for k, v in groups.items() if k[0] == vid and k[1] == pid]
+                    if len(cands) == 1:
+                        matched_key, matched_rows = cands[0]
+                if matched_key is None:
+                    continue
+                if matched_key in existing_groups or rule_id in existing_ids:
+                    continue
+                supported, pct, mpath = probe_standard_hid_group_battery(matched_rows)
+                has_pct = pct is not None
+                out.append(DeviceBattery(
+                    device_id=rule_id,
+                    name=custom_name,
+                    brand=brand,
+                    kind=kind,
+                    connection_mode=conn_mode,
+                    vid=matched_key[0],
+                    pid=matched_key[1],
+                    connected=True,
+                    online=True if (has_pct or not supported) else False,
+                    asleep=False,
+                    percent=pct,
+                    charging=False,
+                    support_status=STATUS_PROTOCOL if supported else STATUS_UNSUPPORTED,
+                    status_detail="" if has_pct else ("读取失败" if supported else "暂不支持读取电量"),
+                    provider_name="manual_binding",
+                    raw_name=str(rule.get("raw_name") or custom_name),
+                    timestamp=now_ts,
+                    last_success_ts=now_ts if has_pct else None,
+                    from_cache=False,
+                    stale=bool(supported and not has_pct),
+                    hid_path=mpath,
+                ))
+            elif source == "bluetooth":
+                if bt_all is None:
+                    try:
+                        bt_all = query_windows_bluetooth_pnp_batteries(provider_name="bluetooth", include_unsupported=True)
+                    except Exception:
+                        bt_all = []
+                target_bt_id = f"bt:{ident}" if ident else rule_id
+                if target_bt_id in existing_ids or rule_id in existing_ids:
+                    continue
+                matched_bt = next((d for d in bt_all if d.device_id.lower() == target_bt_id), None)
+                if matched_bt is None:
+                    continue
+                has_pct = matched_bt.percent is not None
+                out.append(DeviceBattery(
+                    device_id=rule_id,
+                    name=custom_name or matched_bt.name,
+                    brand=brand or matched_bt.brand,
+                    kind=kind,
+                    connection_mode="蓝牙",
+                    connected=True,
+                    online=True,
+                    asleep=False,
+                    percent=matched_bt.percent,
+                    charging=matched_bt.charging,
+                    support_status=STATUS_PROTOCOL if has_pct else STATUS_UNSUPPORTED,
+                    status_detail="Windows 蓝牙电量服务" if has_pct else "暂不支持读取电量",
+                    provider_name="manual_binding",
+                    raw_name=str(rule.get("raw_name") or matched_bt.name),
+                    timestamp=now_ts,
+                    last_success_ts=now_ts if has_pct else None,
+                    from_cache=False,
+                    stale=False,
+                ))
+            elif source == "xinput":
+                if xinput_all is None:
+                    try:
+                        xinput_all = XInputGamepadProvider().poll(hid_snapshot, include_wired=True)
+                    except Exception:
+                        xinput_all = []
+                target_xi_id = f"xinput:{ident}" if ident else rule_id
+                if target_xi_id in existing_ids or rule_id in existing_ids:
+                    continue
+                matched_xi = next((d for d in xinput_all if d.device_id == target_xi_id), None)
+                if matched_xi is None:
+                    continue
+                has_pct = matched_xi.percent is not None
+                out.append(DeviceBattery(
+                    device_id=rule_id,
+                    name=custom_name or matched_xi.name,
+                    brand=brand or matched_xi.brand,
+                    kind=kind,
+                    connection_mode=matched_xi.connection_mode,
+                    vid=matched_xi.vid,
+                    pid=matched_xi.pid,
+                    connected=True,
+                    online=True,
+                    asleep=False,
+                    percent=matched_xi.percent,
+                    charging=False,
+                    support_status=STATUS_PROTOCOL if has_pct else STATUS_UNSUPPORTED,
+                    status_detail=matched_xi.status_detail,
+                    provider_name="manual_binding",
+                    raw_name=str(rule.get("raw_name") or matched_xi.name),
+                    timestamp=now_ts,
+                    last_success_ts=now_ts if has_pct else None,
+                    from_cache=False,
+                    stale=False,
+                    hid_path=matched_xi.hid_path,
+                ))
+        return out
+
+    def scan_manual_candidates(self, hid_snapshot: Optional[list[dict]] = None) -> list[dict[str, Any]]:
+        """绕过缓存执行一次后台深度只读枚举，返回当前在线且尚未出现在主列表中的真实物理外设候选。"""
+        with self._poll_lock:
+            if hid_snapshot is None:
+                devices = self.poll(reason="manual_scan", force_rescan=True, force_query=True)
+                snapshot = list(self._cached_hid_snapshot or [])
+            else:
+                devices = self.poll(hid_snapshot, reason="manual_scan", force_query=True)
+                snapshot = list(hid_snapshot)
+
+            snapshot = [row for row in snapshot if not is_virtual_hid_device(row)]
+            groups = hid_physical_groups(snapshot)
+            claimed_groups = set(self._device_hid_groups.values())
+            existing_ids = {d.device_id.lower() for d in devices if d.connected}
+            existing_manual_ids = {str(r.get("rule_id") or "").lower() for r in self._manual_rules}
+
+            candidates: list[dict[str, Any]] = []
+            seen_cids: set[str] = set()
+
+            # 1. Windows 在线蓝牙外设（尚未出现在主列表中）
+            bt_all: list[DeviceBattery] = []
             try:
-                provider.stop()
-            except Exception:
-                pass
+                bt_all = query_windows_bluetooth_pnp_batteries(provider_name="bluetooth", include_unsupported=True)
+            except Exception as exc:
+                _logger.warning("手动识别枚举蓝牙设备失败: %s", exc)
+            for bdev in bt_all:
+                if not bdev.connected or bdev.device_id.lower() in existing_ids:
+                    continue
+                mac = bdev.device_id.split(":", 1)[-1].lower()
+                rule_id = f"manual:bt:{mac}"
+                if rule_id in existing_manual_ids or rule_id in seen_cids:
+                    continue
+                seen_cids.add(rule_id)
+                candidates.append({
+                    "candidate_id": rule_id,
+                    "source": "bluetooth",
+                    "name": bdev.name,
+                    "raw_name": bdev.raw_name or bdev.name,
+                    "brand": bdev.brand,
+                    "suggested_kind": bdev.kind,
+                    "connection_mode": "蓝牙",
+                    "vid": None,
+                    "pid": None,
+                    "vid_pid_text": "蓝牙外设",
+                    "identity": mac,
+                    "fingerprint": self._build_candidate_fingerprint(
+                        source="bluetooth",
+                        name=bdev.name,
+                        brand=bdev.brand,
+                        connection_mode="蓝牙",
+                        vid=None,
+                        pid=None,
+                    ),
+                })
+
+            # 2. XInput 手柄（含尚未自动入表的有线/未知电量手柄）
+            xinput_all: list[DeviceBattery] = []
+            try:
+                xinput_all = XInputGamepadProvider().poll(
+                    snapshot,
+                    existing_devices=[*bt_all, *devices],
+                    include_wired=True,
+                )
+            except Exception as exc:
+                _logger.warning("手动识别枚举 XInput 手柄失败: %s", exc)
+            xinput_claimed_groups = set(claimed_groups)
+            for xdev in xinput_all:
+                slot = xdev.device_id.split(":", 1)[-1]
+                for gkey, grows in groups.items():
+                    if any(r.get("path") == xdev.hid_path or is_xinput_hid_row(r) for r in grows):
+                        xinput_claimed_groups.add(gkey)
+                if xdev.device_id.lower() in existing_ids:
+                    continue
+                rule_id = f"manual:xinput:{slot}"
+                if rule_id in existing_manual_ids or rule_id in seen_cids:
+                    continue
+                seen_cids.add(rule_id)
+                vp_txt = f"{xdev.vid:04X}:{xdev.pid:04X}" if (xdev.vid and xdev.pid is not None) else f"XInput #{int(slot) + 1}"
+                candidates.append({
+                    "candidate_id": rule_id,
+                    "source": "xinput",
+                    "name": xdev.name,
+                    "raw_name": xdev.raw_name or xdev.name,
+                    "brand": xdev.brand,
+                    "suggested_kind": "gamepad",
+                    "connection_mode": xdev.connection_mode,
+                    "vid": xdev.vid,
+                    "pid": xdev.pid,
+                    "vid_pid_text": vp_txt,
+                    "identity": slot,
+                    "fingerprint": self._build_candidate_fingerprint(
+                        source="xinput",
+                        name=xdev.name,
+                        brand=xdev.brand,
+                        connection_mode=xdev.connection_mode,
+                        vid=xdev.vid,
+                        pid=xdev.pid,
+                    ),
+                })
+
+            # 3. 通用 HID 真实物理外设（排除虚拟驱动、已认领物理组与已匹配蓝牙设备）
+            std_provider = next((p for p in self.providers if isinstance(p, StandardHidBatteryProvider)), None)
+            if std_provider is None:
+                std_provider = StandardHidBatteryProvider()
+            hid_cands = std_provider.poll(
+                snapshot,
+                force=True,
+                exclude_groups=xinput_claimed_groups,
+                bluetooth_devices=bt_all,
+                include_unsupported=True,
+            )
+            groups_by_path = {row["path"]: gkey for gkey, grows in groups.items() for row in grows if row.get("path")}
+            for hdev in hid_cands:
+                if hdev.provider_name == "xinput_gamepad" or hdev.device_id.lower() in existing_ids:
+                    continue
+                gkey = groups_by_path.get(hdev.hid_path)
+                ident = gkey[2] if gkey else hdev.device_id.split(":")[-1]
+                vid = int(hdev.vid or 0)
+                pid = int(hdev.pid or 0)
+                rule_id = f"manual:hid:{vid:04x}:{pid:04x}:{ident}"
+                if rule_id in existing_manual_ids or rule_id in seen_cids:
+                    continue
+                seen_cids.add(rule_id)
+                grows = groups.get(gkey, []) if gkey else []
+                sugg_kind = "gamepad" if (
+                    hdev.kind == "other"
+                    and any(tok in hdev.name.lower() for tok in ("gamepad", "controller", "joystick", "xbox", "dualsense", "dualshock", "手柄"))
+                ) else hdev.kind
+                candidates.append({
+                    "candidate_id": rule_id,
+                    "source": "hid",
+                    "name": hdev.name,
+                    "raw_name": hdev.raw_name or hdev.name,
+                    "brand": hdev.brand,
+                    "suggested_kind": sugg_kind,
+                    "connection_mode": hdev.connection_mode,
+                    "vid": vid or None,
+                    "pid": pid if vid else None,
+                    "vid_pid_text": f"{vid:04X}:{pid:04X}" if vid else "USB HID",
+                    "identity": ident,
+                    "fingerprint": self._build_candidate_fingerprint(
+                        source="hid",
+                        name=hdev.name,
+                        brand=hdev.brand,
+                        connection_mode=hdev.connection_mode,
+                        vid=vid or None,
+                        pid=pid if vid else None,
+                        rows=grows,
+                    ),
+                })
+            return candidates
+
+    def probe_manual_candidate(
+        self,
+        candidate: dict[str, Any],
+        *,
+        kind: str = "other",
+        custom_name: str = "",
+        hid_snapshot: Optional[list[dict]] = None,
+    ) -> dict[str, Any]:
+        """对用户选中的候选外设执行一次严格只读电量探测，绝不向未知设备发送盲写报文。"""
+        with self._poll_lock:
+            source = str(candidate.get("source") or "").strip().lower()
+            raw_name = str(candidate.get("raw_name") or candidate.get("name") or "未命名外设").strip()
+            final_name = (custom_name or "").strip() or str(candidate.get("name") or raw_name).strip()
+            brand = str(candidate.get("brand") or "Wireless").strip()
+            conn_mode = str(candidate.get("connection_mode") or "2.4G").strip()
+            vid = candidate.get("vid")
+            pid = candidate.get("pid")
+            ident = str(candidate.get("identity") or "").strip().lower()
+            rule_id = str(candidate.get("candidate_id") or "").strip()
+            if not rule_id:
+                rule_id = f"manual:{source}:{ident or 'dev'}"
+
+            battery_found = False
+            percent: Optional[int] = None
+            provider_hint = ""
+            matched_rows: list[dict] = []
+
+            if source == "bluetooth":
+                try:
+                    bt_all = query_windows_bluetooth_pnp_batteries(provider_name="bluetooth", include_unsupported=True)
+                    target = next((d for d in bt_all if d.device_id.lower() == f"bt:{ident}"), None)
+                    if target is not None and target.percent is not None:
+                        battery_found = True
+                        percent = int(target.percent)
+                        provider_hint = "bluetooth"
+                except Exception as exc:
+                    _logger.warning("手动只读探测蓝牙设备失败: %s", exc)
+            elif source == "xinput":
+                try:
+                    snap = list(hid_snapshot if hid_snapshot is not None else (self._cached_hid_snapshot or []))
+                    xi_all = XInputGamepadProvider().poll(snap, include_wired=True)
+                    target = next((d for d in xi_all if d.device_id == f"xinput:{ident}"), None)
+                    if target is not None and target.percent is not None:
+                        battery_found = True
+                        percent = int(target.percent)
+                        provider_hint = "xinput"
+                except Exception as exc:
+                    _logger.warning("手动只读探测 XInput 手柄失败: %s", exc)
+            elif source == "hid":
+                if hid_snapshot is None:
+                    snap, _err = self._scan_hid()
+                else:
+                    snap = list(hid_snapshot)
+                snap = [row for row in snap if not is_virtual_hid_device(row)]
+                groups = hid_physical_groups(snap)
+                for gkey, grows in groups.items():
+                    if (ident and gkey[2] == ident) or (vid is not None and pid is not None and gkey[0] == vid and gkey[1] == pid):
+                        matched_rows = grows
+                        break
+                if matched_rows:
+                    # 1. 标准 USB HID Battery Strength (0x06:0x20) 零写操作只读探测
+                    supported, pct, _path = probe_standard_hid_group_battery(matched_rows)
+                    if supported and pct is not None:
+                        battery_found = True
+                        percent = int(pct)
+                        provider_hint = "standard_hid"
+                    else:
+                        # 2. 复用已注册品牌只读适配器安全探测该物理设备切片
+                        for provider in self.providers:
+                            if provider.name in ("standard_hid", "bluetooth"):
+                                continue
+                            try:
+                                found = self._invoke_provider(provider, matched_rows, True)
+                                live = next((d for d in found if d.connected and d.percent is not None), None)
+                                if live is not None:
+                                    battery_found = True
+                                    percent = int(live.percent)
+                                    provider_hint = provider.name
+                                    break
+                            except Exception:
+                                continue
+
+            fingerprint = str(candidate.get("fingerprint") or "").strip() or self._build_candidate_fingerprint(
+                source=source or "hid",
+                name=raw_name,
+                brand=brand,
+                connection_mode=conn_mode,
+                vid=vid,
+                pid=pid,
+                rows=matched_rows,
+            )
+            rule = {
+                "rule_id": rule_id,
+                "source": source or "hid",
+                "vid": int(vid) if isinstance(vid, int) and vid > 0 else None,
+                "pid": int(pid) if isinstance(pid, int) and pid >= 0 else None,
+                "identity": ident,
+                "name": final_name,
+                "raw_name": raw_name,
+                "brand": brand,
+                "kind": kind if kind in ("mouse", "keyboard", "headset", "earbuds", "gamepad", "other") else "other",
+                "connection_mode": conn_mode,
+                "battery_detected": battery_found,
+                "provider_hint": provider_hint,
+            }
+            return {
+                "ok": True,
+                "battery_found": battery_found,
+                "percent": percent,
+                "provider_hint": provider_hint,
+                "rule": rule,
+                "fingerprint": fingerprint,
+                "message": (
+                    f"已识别并读取到实时电量 {percent}%"
+                    if battery_found
+                    else "暂未检测到该设备的公开只读电量通道，可选择作为「电量显示 —」加入列表，或复制脱敏设备指纹反馈适配"
+                ),
+            }
 
     def export_diagnostics(
         self,
@@ -538,14 +1079,12 @@ class DeviceManager:
         """生成脱敏设备诊断报告字典（不包含敏感用户路径或序列号原文）。"""
         with self._poll_lock:
             if hid_snapshot is None:
-                try:
-                    hid_snapshot = list(hid.enumerate(0, 0))
-                except Exception:
-                    hid_snapshot = []
-                self._cached_hid_snapshot = hid_snapshot
-                self._last_hid_scan_mono = time.monotonic()
-                self._hid_dirty = False
-                self._hid_dirty_reason = ""
+                devices = self.poll(reason="diagnostics", force_rescan=True, force_query=True,
+                                    active_monitor_tasks=active_monitor_tasks)
+                hid_snapshot = self._cached_hid_snapshot or []
+            else:
+                devices = self.poll(hid_snapshot, reason="diagnostics", force_query=True,
+                                    active_monitor_tasks=active_monitor_tasks)
 
             # 按 (vid, pid, product_string) 汇总 HID 设备，脱敏路径和序列号
             hid_summary_map: dict[tuple[int, int, str], dict] = {}
@@ -572,12 +1111,6 @@ class DeviceManager:
                 if col not in entry["collections"]:
                     entry["collections"].append(col)
 
-            devices = self.poll(
-                hid_snapshot,
-                reason="diagnostics",
-                force_query=True,
-                active_monitor_tasks=active_monitor_tasks,
-            )
             report = {
                 "generated_at": datetime.now().isoformat(timespec="seconds"),
                 "app_version": APP_VERSION,

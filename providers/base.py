@@ -21,12 +21,20 @@ KIND_MOUSE = "mouse"
 KIND_HEADSET = "headset"
 KIND_EARBUDS = "earbuds"
 KIND_KEYBOARD = "keyboard"
+KIND_GAMEPAD = "gamepad"
 KIND_OTHER = "other"
 
 # 兼容性验证状态（严格区分三类，绝不虚报真实硬件验证）
 STATUS_VERIFIED = "verified_hardware"   # 已在真实硬件上验证
 STATUS_PROTOCOL = "protocol_ready"      # 协议已实现，待实机验证
 STATUS_UNSUPPORTED = "unsupported"      # 暂不支持读取真实电量
+
+# 设备识别与电量读取解耦状态机
+DEVICE_STATE_RECOGNIZED = "recognized"
+DEVICE_STATE_BATTERY_SUPPORTED = "battery_supported"
+DEVICE_STATE_BATTERY_UNSUPPORTED = "battery_unsupported"
+DEVICE_STATE_BATTERY_READ_FAILED = "battery_read_failed"
+DEVICE_STATE_DISCONNECTED = "disconnected"
 
 
 @dataclass
@@ -72,10 +80,36 @@ class DeviceBattery:
     from_cache: bool = False                 # 本次结果是否来自适配器/节流/系统缓存
     stale: bool = False                      # 数据是否已过期/读取失败后不可再作为实时电量使用
     diagnostic: Optional[dict[str, Any]] = None  # 脱敏原始读取、充电切换与跳变复核诊断数据
+    hid_path: bytes | str | None = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         d = asdict(self)
+        d.pop("hid_path")
+        d["device_state"] = self.device_state
         return d
+
+    @property
+    def device_state(self) -> str:
+        """统一设备状态机：将设备存在性与电量读取状态严格解耦。"""
+        if not self.connected:
+            return DEVICE_STATE_DISCONNECTED
+        if self.support_status == STATUS_UNSUPPORTED and self.percent is None and self.sub_batteries is None:
+            return DEVICE_STATE_BATTERY_UNSUPPORTED
+        if self.asleep or self.stale or not self.online:
+            return DEVICE_STATE_BATTERY_READ_FAILED
+        if self.percent is not None or self.sub_batteries is not None:
+            return DEVICE_STATE_BATTERY_SUPPORTED
+        return DEVICE_STATE_RECOGNIZED
+
+    @property
+    def battery_status_text(self) -> str:
+        if not self.connected or self.asleep or self.percent is not None:
+            return ""
+        if self.support_status == STATUS_UNSUPPORTED:
+            return "电量不可读"
+        if self.stale and self.status_detail == "读取失败":
+            return "电量读取失败"
+        return ""
 
 
 def make_cached_device(
@@ -138,6 +172,7 @@ def make_cached_device(
         from_cache=True,
         stale=stale,
         diagnostic=diag,
+        hid_path=prev.hid_path,
     )
 
 
@@ -354,8 +389,54 @@ def get_hid_output_report_id(path: bytes) -> Optional[int]:
     return None
 
 
+def hid_descriptor_report_lengths(descriptor: bytes, *, feature: bool = False) -> dict[int, int]:
+    """从 HID short items 计算每个报告的 Windows 长度（包含 ID 槽）。"""
+    report_type = 0xB0 if feature else 0x80
+    bits: dict[int, int] = {}
+    globals_stack: list[tuple[int, int, int]] = []
+    report_size = report_id = report_count = 0
+    offset = 0
+    while offset < len(descriptor):
+        prefix = descriptor[offset]
+        size = (0, 1, 2, 4)[prefix & 3]
+        end = offset + 1 + size
+        if prefix == 0xFE or end > len(descriptor):
+            return {}
+        value = int.from_bytes(descriptor[offset + 1:end], "little")
+        offset = end
+        tag = prefix & 0xFC
+        if tag == 0x74:
+            report_size = value
+        elif tag == 0x84:
+            if not 1 <= value <= 255:
+                return {}
+            report_id = value
+        elif tag == 0x94:
+            report_count = value
+        elif tag == 0xA4:
+            globals_stack.append((report_size, report_id, report_count))
+        elif tag == 0xB4:
+            if not globals_stack:
+                return {}
+            report_size, report_id, report_count = globals_stack.pop()
+        elif tag == report_type:
+            bits[report_id] = bits.get(report_id, 0) + report_size * report_count
+    if globals_stack or (0 in bits and len(bits) > 1):
+        return {}
+    return {identifier: (length + 7) // 8 + 1 for identifier, length in bits.items()}
+
+
 def get_hid_input_report(path: bytes, report_id: int, report_len: int) -> Optional[list[int]]:
     """Windows 只读控制通道 HidD_GetInputReport（零读写权限占用，兼容 Airoha RACE / Alienware / Apple Magic Keyboard）。"""
+    return _get_hid_control_report(path, report_id, report_len, "HidD_GetInputReport")
+
+
+def get_hid_feature_report(path: bytes, report_id: int, report_len: int) -> Optional[list[int]]:
+    """以零访问权限打开 Windows HID 集合，仅获取已知的 Feature 报告。"""
+    return _get_hid_control_report(path, report_id, report_len, "HidD_GetFeature")
+
+
+def _get_hid_control_report(path: bytes, report_id: int, report_len: int, api_name: str) -> Optional[list[int]]:
     if sys.platform != "win32" or not path or report_len < 2:
         return None
     try:
@@ -363,8 +444,9 @@ def get_hid_input_report(path: bytes, report_id: int, report_len: int) -> Option
         k32 = ctypes.windll.kernel32
         hidd = ctypes.windll.hid
         _configure_win32_hid_api(k32, hidd)
-        hidd.HidD_GetInputReport.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
-        hidd.HidD_GetInputReport.restype = wintypes.BOOLEAN
+        get_report = getattr(hidd, api_name)
+        get_report.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
+        get_report.restype = wintypes.BOOLEAN
 
         handle = k32.CreateFileW(p, 0, 3, None, 3, 0, None)
         if not handle or handle == ctypes.c_void_p(-1).value:
@@ -372,7 +454,7 @@ def get_hid_input_report(path: bytes, report_id: int, report_len: int) -> Option
         try:
             buf = (ctypes.c_ubyte * int(report_len))()
             buf[0] = int(report_id) & 0xFF
-            if hidd.HidD_GetInputReport(ctypes.c_void_p(handle), buf, int(report_len)):
+            if get_report(ctypes.c_void_p(handle), buf, int(report_len)):
                 return list(buf)
         finally:
             k32.CloseHandle(ctypes.c_void_p(handle))

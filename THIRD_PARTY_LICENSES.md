@@ -11,9 +11,24 @@
 | [`qu1ncky/BatteryTray`](https://github.com/qu1ncky/BatteryTray) | **MIT License** | 参考了其公开整理的 Logitech HID++/Centurion、ASTRO、Razer（鼠标/键盘/无线耳机）、SteelSeries、Corsair（SLIPSTREAM/Bragi/Wireless v2）、HyperX、ASUS ROG、Sony INZONE / PULSE 3D、JBL Quantum、EPOS、Airoha RACE、Alienware AW920H、Poly BT600、Jabra GN、Fractal Design Scape、MOONDROP GM01 Pro、CompX BY / SONiX / Evision / Semico / 荣元 Rongyuan / URX Core75 / MCHOSE / Apple Magic Keyboard、标准 USB HID `Battery Strength (0x06:0x20)` 以及 Windows 蓝牙 PnP MAC 聚合策略，使用 Python 独立编写本项目的 `providers/` 适配器模块。 |
 | [`JKWTCN/BatteryMonitor`](https://github.com/JKWTCN/BatteryMonitor) | **MIT License** | 参考了其公开整理的 ASUS ROG 鼠标型号表、AULA/CompX 键盘只读报文、MCHOSE `0x11` Feature Report XOR-0xFF 格式及 Apple AirPods Continuity BLE 广播字段解析规范，使用 Python 独立实现。 |
 | [`Sapd/HeadsetControl`](https://github.com/Sapd/HeadsetControl) | **GPL-3.0**（强传染性 Copyleft） | **未复制或移植任何代码**。因 GPL-3.0 许可证兼容性限制，本项目仅参考了行业公开硬件通讯报文格式说明，全部实现为独立干净室 Python 代码。 |
+| [`openrazer/openrazer`](https://github.com/openrazer/openrazer) | HID 驱动为 **GPL-2.0-or-later** | 2026-12-01 巡检仅记录鼠标 VID/PID、只读电量和充电查询的报告参数及连接方式，沿用 BattDock 独立实现。 |
 | [`Fan4Metal/mouse_tray`](https://github.com/Fan4Metal/mouse_tray) | **无 LICENSE 文件** | **未复制或移植任何代码**（按开源版权规范，无明确许可证仓库视为保留全部权利，不得直接复用源码）。 |
 | [`Capi005/batteryonpc`](https://github.com/Capi005/batteryonpc) | **无 LICENSE 文件** | **未复制或移植任何代码**。 |
 | `krisgfx9/Wireless-Device-Battery-Monitor` | 仓库不可访问（HTTP 404） | 核查时仓库不存在，未引用。 |
+
+2026-12-01 巡检从 HeadsetControl 记录 Audeze 的 VID/PID、HID 集合与电量报告参数，沿用 BattDock 的 Airoha RACE 实现。对应源码路径和固定修订见 [支持设备清单](SUPPORTED_DEVICES.md)。
+
+第二轮从 Linux、HeadsetControl、BatteryTray、OpenMouse、BrimDeck、MyFinder、GamesirBatteryTray、Nova 2 Lite Battery Detection、8bitdo-ultimate2-linux 和 openflydigi 核查硬件标识、报告结构及只读命令。BattDock 按协议事实独立实现。每款设备的源码路径和固定修订见 [第二轮支持设备清单](SUPPORTED_DEVICES.md#8-第二轮新增的无线手柄与外设)。
+
+第三轮仅从公开资料提取设备标识、HID 集合、描述符长度、报告 ID 与电量字段。BattDock 独立实现 Input 和 GET_FEATURE 读取。上游源码、注释及捕获文件均未分发。固定文件路径见 [第三轮支持设备清单](SUPPORTED_DEVICES.md#9-第三轮新增的零写入电量协议)。
+
+| 第三轮主要参考 | 固定修订 | 仓库许可证 |
+| :--- | :--- | :--- |
+| Ferris-echo/FerrisPulse | `457be39fddfc0f5061bd52c46db587572b35e5e5` | GPL-3.0 |
+| OpenMouse-Project/mouse-protocol | `088b7dd644663602c53ca92027bb995fb3e65d79` | AGPL-3.0 |
+| wushuai0802/myfinder-device-battery | `0448dd2f4cb988f63bb84ed62e726ef67be6c18d` | AGPL-3.0 |
+| 17iii/eweadn-battery-tray | `7bf6923804767c1328dbe41b4ea7a09166c0583c` | MIT |
+| MoFeng2223/BrimDeck | `d3215210e2f337c93784e862bea9830754030819` | Apache-2.0 |
 
 ### MIT 参考项目版权声明
 

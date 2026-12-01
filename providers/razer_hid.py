@@ -83,6 +83,27 @@ RAZER_MODELS: dict[int, RazerModel] = {
     0x00E3: RazerModel("basilisk-v4-pro", "Razer Basilisk V4 Pro", KIND_MOUSE, True, 0x1F, 3, 32),
     0x00E5: RazerModel("viper-v4-pro", "Razer Viper V4 Pro", KIND_MOUSE, False, 0x1F, 3, 60),
     0x00E6: RazerModel("viper-v4-pro", "Razer Viper V4 Pro", KIND_MOUSE, True, 0x1F, 3, 60),
+    # openrazer/openrazer：driver/razermouse_driver.h 的 PID，driver/razermouse_driver.c 的查询路由与 TID。
+    # driver/razerchromacommon.c 定义电量与充电查询，driver/razercommon.c 定义 Feature Report 传输。
+    0x006F: RazerModel("lancehead", "Razer Lancehead Wireless", KIND_MOUSE, True, 0x1F, 0, 32),
+    0x0070: RazerModel("lancehead", "Razer Lancehead Wireless", KIND_MOUSE, False, 0x1F, 0, 32),
+    0x0072: RazerModel("mamba-wireless", "Razer Mamba Wireless", KIND_MOUSE, True, 0x3F, 0, 32),
+    0x0073: RazerModel("mamba-wireless", "Razer Mamba Wireless", KIND_MOUSE, False, 0x3F, 0, 32),
+    0x0077: RazerModel("pro-click", "Razer Pro Click", KIND_MOUSE, True, 0x1F, 0, 32),
+    0x0080: RazerModel("pro-click", "Razer Pro Click", KIND_MOUSE, False, 0x1F, 0, 32),
+    0x009C: RazerModel("deathadder-v2-x-hyperspeed", "Razer DeathAdder V2 X HyperSpeed", KIND_MOUSE, True, 0x1F, 0, 32, False),
+    0x00B4: RazerModel("naga-v2-hyperspeed", "Razer Naga V2 HyperSpeed", KIND_MOUSE, True, 0x1F, 0, 32, False),
+    0x00B9: RazerModel("basilisk-v3-x-hyperspeed", "Razer Basilisk V3 X HyperSpeed", KIND_MOUSE, True, 0x1F, 0, 32, False),
+    0x00C7: RazerModel("pro-click-v2-vertical", "Razer Pro Click V2 Vertical Edition", KIND_MOUSE, False, 0x1F, 0, 32),
+    0x00C8: RazerModel("pro-click-v2-vertical", "Razer Pro Click V2 Vertical Edition", KIND_MOUSE, True, 0x1F, 0, 32),
+    0x00D0: RazerModel("pro-click-v2", "Razer Pro Click V2", KIND_MOUSE, False, 0x1F, 0, 32),
+    0x00D1: RazerModel("pro-click-v2", "Razer Pro Click V2", KIND_MOUSE, True, 0x1F, 0, 32),
+    0x00D6: RazerModel("basilisk-v3-pro-35k-phantom-green", "Razer Basilisk V3 Pro 35K Phantom Green Edition", KIND_MOUSE, False, 0x1F, 0, 32),
+    0x00D7: RazerModel("basilisk-v3-pro-35k-phantom-green", "Razer Basilisk V3 Pro 35K Phantom Green Edition", KIND_MOUSE, True, 0x1F, 0, 32),
+    0x00DA: RazerModel("cobra-hyperspeed", "Razer Cobra HyperSpeed", KIND_MOUSE, False, 0x1F, 0, 32),
+    0x00DB: RazerModel("cobra-hyperspeed", "Razer Cobra HyperSpeed", KIND_MOUSE, True, 0x1F, 0, 32),
+    0x00DE: RazerModel("viper-v3-pro-se", "Razer Viper V3 Pro SE", KIND_MOUSE, False, 0x1F, 0, 32),
+    0x00DF: RazerModel("viper-v3-pro-se", "Razer Viper V3 Pro SE", KIND_MOUSE, True, 0x1F, 0, 60),
     0x0258: RazerModel("blackwidow-v3-mini", "Razer BlackWidow V3 Mini HyperSpeed", KIND_KEYBOARD, False, 0x1F, 3, 2),
     0x0271: RazerModel("blackwidow-v3-mini", "Razer BlackWidow V3 Mini HyperSpeed", KIND_KEYBOARD, True, 0x9F, 3, 6),
     0x025A: RazerModel("blackwidow-v3-pro", "Razer BlackWidow V3 Pro", KIND_KEYBOARD, False, 0x3F, 2, 2),
@@ -211,6 +232,7 @@ class RazerHidProvider(BatteryProvider):
             model = RAZER_MODELS[pid]
             dev_id = f"razer:{model.key}"
             found_pct: Optional[int] = None
+            matched_path = None
             charging = False
 
             for c in colls:
@@ -222,6 +244,8 @@ class RazerHidProvider(BatteryProvider):
                 _, _, feat_len = get_hid_report_lengths(path)
                 if feat_len != REPORT_LEN:
                     continue
+                if matched_path is None:
+                    matched_path = path
                 dev = hid.device()
                 try:
                     dev.open_path(path)
@@ -230,6 +254,7 @@ class RazerHidProvider(BatteryProvider):
                         pct = raw_razer_level_to_percent(args[1])
                         if pct is not None:
                             found_pct = pct
+                            matched_path = path
                             if model.query_charging:
                                 c_args = self._send_cmd(dev, model, 0x07, 0x84)
                                 charging = bool(c_args and len(c_args) >= 2 and c_args[1] != 0)
@@ -264,6 +289,7 @@ class RazerHidProvider(BatteryProvider):
                     last_success_ts=now_ts,
                     from_cache=False,
                     stale=False,
+                    hid_path=matched_path,
                 )
                 self._cache[dev_id] = item
                 out.append(item)
@@ -305,6 +331,7 @@ class RazerHidProvider(BatteryProvider):
                             last_success_ts=None,
                             from_cache=False,
                             stale=True,
+                            hid_path=matched_path,
                         )
                     )
         return out

@@ -244,6 +244,7 @@ class CorsairHidProvider(BatteryProvider):
                             full=pwr == 3,
                             support_status=STATUS_PROTOCOL,
                             provider_name=self.name,
+                            hid_path=path,
                         )
                         self._cache[item.device_id] = item
                         out.append(item)
@@ -269,6 +270,7 @@ class CorsairHidProvider(BatteryProvider):
                                 full=pwr == 3,
                                 support_status=STATUS_PROTOCOL,
                                 provider_name=self.name,
+                                hid_path=path,
                             )
                             self._cache[item.device_id] = item
                             out.append(item)

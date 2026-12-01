@@ -102,6 +102,132 @@ class TestLogitechHidpp(unittest.TestCase):
         self.assertEqual(mv, 3850)
 
 
+class TestUpstreamDeviceSync(unittest.TestCase):
+    def test_razer_cobra_reads_battery_and_charge_and_remains_present_on_failure(self) -> None:
+        from unittest.mock import patch
+
+        from providers.razer_hid import RazerHidProvider
+
+        for pid in (0x00DA, 0x00DB):
+            with (
+                self.subTest(pid=pid),
+                patch("providers.razer_hid.hid.device") as hid_device,
+                patch("providers.razer_hid.get_hid_report_lengths", return_value=(0, 0, 91)),
+                patch("providers.razer_hid.time.sleep"),
+            ):
+                provider = RazerHidProvider()
+                dev = hid_device.return_value
+                dev.send_feature_report.return_value = 91
+                battery = [0x00, 0x02, 0x1F, 0, 0, 0, 2, 7, 0x80, 0, 204] + [0] * 80
+                battery[89] = 0x49
+                charge = [0x00, 0x02, 0x1F, 0, 0, 0, 2, 7, 0x84, 0, 1] + [0] * 80
+                charge[89] = 0x80
+                dev.get_feature_report.side_effect = [battery, charge, OSError("设备休眠")]
+                snapshot = [{"vendor_id": 0x1532, "product_id": pid, "interface_number": 0, "path": b"cobra"}]
+
+                [live] = provider.poll(snapshot)
+                self.assertEqual(live.name, "Razer Cobra HyperSpeed")
+                self.assertEqual(live.percent, 80)
+                self.assertTrue(live.charging)
+                self.assertTrue(live.online)
+                self.assertEqual(live.support_status, STATUS_PROTOCOL)
+                sent = [call.args[0] for call in dev.send_feature_report.call_args_list]
+                self.assertEqual([(f[2], f[7], f[8]) for f in sent], [(0x1F, 7, 0x80), (0x1F, 7, 0x84)])
+
+                [sleeping] = provider.poll(snapshot)
+                self.assertEqual(sleeping.device_id, live.device_id)
+                self.assertTrue(sleeping.connected and sleeping.asleep and sleeping.stale)
+                self.assertFalse(sleeping.online)
+                self.assertEqual(sleeping.last_success_ts, live.last_success_ts)
+                self.assertEqual(dev.close.call_count, 2)
+                self.assertEqual(provider.poll([]), [])
+
+    def test_razer_replaceable_battery_sends_only_level_query(self) -> None:
+        from unittest.mock import patch
+
+        from providers.razer_hid import RazerHidProvider
+
+        with (
+            patch("providers.razer_hid.hid.device") as hid_device,
+            patch("providers.razer_hid.get_hid_report_lengths", return_value=(0, 0, 91)),
+            patch("providers.razer_hid.time.sleep"),
+        ):
+            dev = hid_device.return_value
+            dev.send_feature_report.return_value = 91
+            reply = [0x00, 0x02, 0x1F, 0, 0, 0, 2, 7, 0x80, 0, 128] + [0] * 80
+            reply[89] = 0x05
+            dev.get_feature_report.return_value = reply
+
+            [device] = RazerHidProvider().poll([
+                {"vendor_id": 0x1532, "product_id": 0x00B9, "interface_number": 0, "path": b"basilisk"},
+            ])
+            self.assertEqual(device.percent, 50)
+            self.assertEqual(device.connection_mode, "2.4G")
+            self.assertFalse(device.charging)
+            self.assertEqual(dev.send_feature_report.call_count, 1)
+            self.assertEqual(dev.send_feature_report.call_args.args[0][7:9], [7, 0x80])
+
+    def test_audeze_new_pids_only_query_documented_collection(self) -> None:
+        from unittest.mock import patch
+
+        from providers.wireless_headsets import WirelessHeadsetsProvider
+
+        models = (
+            (0x4B1E, 0, "Audeze Maxwell", "有线"),
+            (0x4BA9, 5, "Audeze Maxwell 2 ANC", "2.4G"),
+        )
+        for pid, interface, name, connection in models:
+            with (
+                self.subTest(pid=pid),
+                patch("providers.wireless_headsets.hid.device") as hid_device,
+                patch("providers.wireless_headsets.get_hid_report_lengths", return_value=(62, 62, 0)),
+                patch("providers.wireless_headsets.get_hid_input_report") as input_report,
+                patch("providers.wireless_headsets.time.sleep"),
+            ):
+                provider = WirelessHeadsetsProvider()
+                dev = hid_device.return_value
+                dev.write.return_value = 62
+                dev.read.return_value = []
+                input_report.return_value = [7, 9, 0x80, 5, 0x5D, 5, 0, 0xD6, 0x0C, 0, 0, 67] + [0] * 50
+                target = {"vendor_id": 0x3329, "product_id": pid, "usage_page": 0xFF13,
+                          "usage": 1, "interface_number": interface, "path": b"race"}
+                decoys = [
+                    dict(target, path=b"wrong-interface", interface_number=interface + 1),
+                    dict(target, path=b"wrong-usage", usage=2),
+                    dict(target, path=b"wrong-page", usage_page=0xFF14),
+                ]
+                self.assertEqual(provider.poll(decoys), [])
+                hid_device.assert_not_called()
+
+                [live] = provider.poll(decoys + [target])
+                self.assertEqual((live.name, live.percent, live.connection_mode), (name, 67, connection))
+                self.assertTrue(live.online)
+                dev.open_path.assert_called_once_with(b"race")
+                dev.write.assert_called_once_with([6, 7, 0x80, 5, 0x5A, 3, 0, 0xD6, 0x0C, 0] + [0] * 52)
+                input_report.assert_called_once_with(b"race", 0x07, 62)
+
+                dev.write.side_effect = OSError("设备休眠")
+                [sleeping] = provider.poll([target])
+                self.assertEqual(sleeping.device_id, live.device_id)
+                self.assertTrue(sleeping.connected and sleeping.asleep)
+                self.assertFalse(sleeping.online)
+                self.assertIsNone(sleeping.percent)
+                self.assertEqual(dev.close.call_count, 2)
+                self.assertEqual(provider.poll([]), [])
+
+    def test_added_pids_resolve_generic_hardware_names(self) -> None:
+        from providers.device_naming import normalize_device_display_name
+
+        self.assertEqual(
+            normalize_device_display_name("USB Receiver", vid=0x1532, pid=0x00DB),
+            "Razer Cobra HyperSpeed",
+        )
+        self.assertEqual(
+            normalize_device_display_name("USB Receiver", vid=0x3329, pid=0x4BA9),
+            "Audeze Maxwell 2 ANC",
+        )
+
+
 class TestRazerHid(unittest.TestCase):
     def test_request_crc_and_reply(self) -> None:
         req = build_razer_request(0x3F, 0x07, 0x80)

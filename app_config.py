@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import winreg
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -45,6 +46,7 @@ else:
 APP_SCRIPT = APP_DIR / "mouse_battery_app.py"
 
 DEFAULT_ALERT_TIERS: list[int] = [30, 20, 10]
+_CONFIG_WRITE_LOCK = threading.Lock()
 
 
 def normalize_tiers(tiers: list[int] | tuple[int, ...] | None) -> list[int]:
@@ -89,6 +91,8 @@ class FloatingWidgetConfig:
     device_id: str = "auto"  # "auto" 表示跟随最优先/最低电量设备
     locked: bool = True
     custom_label: str = ""  # 悬浮窗自定义设备显示名称（空则自动展示品牌名）
+    auto_hide_edge: bool = False  # 靠屏幕左右边缘时自动缩进为细胶囊条，鼠标移入滑出
+    dock_edge: str = ""  # 拖动贴边后的临时停靠边（仅 left / right，不覆盖正常坐标）
 
 
 @dataclass
@@ -138,6 +142,9 @@ class AppConfig:
 
     # 设备独立偏好（key 为 device_id）
     device_prefs: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    # 手动识别持久化的外设绑定规则（由设置页「手动识别设备」写入，支持随时移除）
+    manual_devices: list[dict[str, Any]] = field(default_factory=list)
 
     # 向后兼容旧版配置字段
     low_battery_threshold: int = 20
@@ -218,6 +225,71 @@ def set_device_tiers(cfg: AppConfig, device_id: str, tiers: list[int]) -> list[i
         cfg.device_alert_tiers[device_id] = norm
     cfg.low_battery_threshold = max(norm) if norm else 0
     return norm
+
+
+_MANUAL_ALLOWED_KINDS = {"mouse", "keyboard", "headset", "earbuds", "gamepad", "other"}
+
+
+def normalize_manual_device_rules(raw: Any) -> list[dict[str, Any]]:
+    """规范化手动识别绑定规则列表（去重、清洗非法字段，兼容旧配置）。"""
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        rule_id = str(item.get("rule_id") or "").strip()
+        source = str(item.get("source") or "").strip().lower()
+        if not rule_id or source not in ("hid", "bluetooth", "xinput") or rule_id in seen:
+            continue
+        seen.add(rule_id)
+        kind = str(item.get("kind") or "other").strip().lower()
+        if kind not in _MANUAL_ALLOWED_KINDS:
+            kind = "other"
+        vid = item.get("vid")
+        pid = item.get("pid")
+        out.append({
+            "rule_id": rule_id,
+            "source": source,
+            "vid": int(vid) if isinstance(vid, int) and vid > 0 else None,
+            "pid": int(pid) if isinstance(pid, int) and pid >= 0 else None,
+            "identity": str(item.get("identity") or "").strip().lower(),
+            "name": str(item.get("name") or "").strip()[:80],
+            "raw_name": str(item.get("raw_name") or "").strip()[:120],
+            "brand": str(item.get("brand") or "Wireless").strip()[:40],
+            "kind": kind,
+            "connection_mode": str(item.get("connection_mode") or "2.4G").strip()[:24],
+            "battery_detected": bool(item.get("battery_detected", False)),
+            "provider_hint": str(item.get("provider_hint") or "").strip()[:40],
+        })
+    return out
+
+
+def upsert_manual_device_rule(cfg: AppConfig, rule: dict[str, Any]) -> list[dict[str, Any]]:
+    """新增或更新单条手动识别绑定规则。"""
+    cleaned_list = normalize_manual_device_rules([rule])
+    if not cleaned_list:
+        return normalize_manual_device_rules(getattr(cfg, "manual_devices", []))
+    new_rule = cleaned_list[0]
+    existing = [
+        r for r in normalize_manual_device_rules(getattr(cfg, "manual_devices", []))
+        if r["rule_id"] != new_rule["rule_id"]
+    ]
+    existing.append(new_rule)
+    cfg.manual_devices = existing
+    return existing
+
+
+def remove_manual_device_rule(cfg: AppConfig, rule_id: str) -> list[dict[str, Any]]:
+    """按 rule_id 移除手动识别绑定规则。"""
+    target = str(rule_id or "").strip()
+    existing = [
+        r for r in normalize_manual_device_rules(getattr(cfg, "manual_devices", []))
+        if r["rule_id"] != target
+    ]
+    cfg.manual_devices = existing
+    return existing
 
 
 def detect_windows_dark_mode() -> bool:
@@ -330,11 +402,12 @@ def load_config() -> AppConfig:
 
 def save_config(cfg: AppConfig) -> None:
     try:
-        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG_PATH.write_text(
-            json.dumps(asdict(cfg), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        with _CONFIG_WRITE_LOCK:
+            CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            CONFIG_PATH.write_text(
+                json.dumps(asdict(cfg), ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
     except Exception:
         pass
 

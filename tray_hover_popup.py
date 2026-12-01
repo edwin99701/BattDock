@@ -36,6 +36,7 @@ from floating_widget import (
     apply_non_activating_tool_style,
     apply_window_rounded_corners,
     is_exclusive_fullscreen_active,
+    is_own_process_window,
     is_windows_11,
     paint_winforms_rounded_border,
     resolve_winforms_font_family,
@@ -589,7 +590,7 @@ def _detect_overflow_window_rect(pt: tuple[int, int]) -> Optional[tuple[int, int
 
 def _apply_win11_border_color(hwnd: int, rgb: tuple[int, int, int]) -> None:
     """Windows 11 原生 DWMWA_BORDER_COLOR 细边着色（Win10 静默跳过）。"""
-    if sys.platform != "win32" or not hwnd or not is_windows_11():
+    if not is_windows_11() or not is_own_process_window(hwnd):
         return
     try:
         r, g, b = map(int, rgb)

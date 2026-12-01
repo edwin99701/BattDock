@@ -24,11 +24,13 @@ from .base import (
     BatteryProvider,
     DeviceBattery,
     KIND_EARBUDS,
+    KIND_GAMEPAD,
     KIND_HEADSET,
     KIND_KEYBOARD,
     KIND_MOUSE,
     KIND_OTHER,
     STATUS_PROTOCOL,
+    STATUS_UNSUPPORTED,
     SubBattery,
 )
 
@@ -194,6 +196,9 @@ _PKEY_FRIENDLY_NAME = _DEVPROPKEY(_make_guid(0xA45C254E, 0xDF1C, 0x4EFD, "802067
 _PKEY_NAME = _DEVPROPKEY(_make_guid(0xB725F130, 0x47EF, 0x101A, "A5F102608C9EEBAC"), 10)
 # DEVPKEY_Device_DeviceDesc: {A45C254E-DF1C-4EFD-8020-67D146A850E0}, 2 (STRING)
 _PKEY_DEVICE_DESC = _DEVPROPKEY(_make_guid(0xA45C254E, 0xDF1C, 0x4EFD, "802067D146A850E0"), 2)
+# DEVPKEY_Device_DevNodeStatus: {4340A6C5-93FA-4706-972C-7B648008A5A7}, 2 (UINT32, DN_STARTED=0x00000008)
+_PKEY_DEVNODE_STATUS = _DEVPROPKEY(_make_guid(0x4340A6C5, 0x93FA, 0x4706, "972C7B648008A5A7"), 2)
+_DN_STARTED = 0x00000008
 
 # Windows 蓝牙服务通用占位名（绝不能直接当作设备型号名，应从同 MAC 的根设备节点获取真实型号）
 _GENERIC_BT_SERVICE_NAMES = {
@@ -215,6 +220,14 @@ _GENERIC_BT_SERVICE_NAMES = {
     "bluetooth hid device",
     "蓝牙 hid 设备",
     "bluetooth le generic attribute service",
+    "蓝牙音频设备",
+    "免提音频",
+    "蓝牙 le 通用属性服务",
+    "bluetooth le device",
+    "microsoft bluetooth le enumerator",
+    "hid-compliant headset",
+    "bluetooth hid keyboard",
+    "bluetooth hid mouse",
 }
 
 
@@ -344,13 +357,23 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
         ("mchose", "MCHOSE"),
         ("rapoo", "Rapoo"),
         ("lamzu", "LAMZU"),
+        ("xbox", "Xbox"),
+        ("nintendo", "Nintendo"),
+        ("dualsense", "Sony"),
+        ("dualshock", "Sony"),
+        ("8bitdo", "8BitDo"),
+        ("flydigi", "Flydigi"),
+        ("gamesir", "GameSir"),
+        ("betop", "BETOP"),
     ):
         if kw in low:
             brand = b
             break
 
     kind = KIND_OTHER
-    if any(k in low for k in ("airpods", "buds", "wf-", "earbud", "freebuds", "enco", "pods", "tws", "t3", "nano")):
+    if any(k in low for k in ("xbox", "gamepad", "controller", "joystick", "dualsense", "dualshock", "pro controller", "8bitdo", "flydigi", "gamesir", "betop", "手柄")):
+        kind = KIND_GAMEPAD
+    elif any(k in low for k in ("airpods", "buds", "wf-", "earbud", "freebuds", "enco", "pods", "tws", "t3", "nano")):
         kind = KIND_EARBUDS
     elif any(
         k in low
@@ -423,6 +446,8 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
 def aggregate_bluetooth_pnp_nodes(
     raw_nodes: list[dict],
     provider_name: str = "bluetooth",
+    *,
+    include_unsupported: bool = False,
 ) -> list[DeviceBattery]:
     """按 12 位蓝牙 MAC 地址聚合同一设备的主节点与 HFP/A2DP/BLE GATT 子节点。
 
@@ -446,14 +471,18 @@ def aggregate_bluetooth_pnp_nodes(
                 "root_connected": None,
                 "any_connected": False,
                 "any_conn_reported": False,
+                "any_devnode_started": False,
                 "has_audio_profile": False,
+                "has_hid_profile": False,
             },
         )
         inst_up = inst_id.upper()
         is_root = "\\DEV_" in inst_up
         is_ble_node = inst_up.startswith(("BTHLE\\", "BTHLEDEVICE\\")) or "0000180F-" in inst_up
-        if any(guid in inst_up for guid in ("0000111E-", "0000110B-", "00001108-", "0000111F-")):
+        if any(guid in inst_up for guid in ("0000111E-", "0000110B-", "00001108-", "0000111F-", "0000110A-", "0000110D-", "0000110E-")):
             grp["has_audio_profile"] = True
+        if "00001124-" in inst_up or "00001812-" in inst_up:
+            grp["has_hid_profile"] = True
 
         pct = node.get("battery")
         if pct is not None and 0 <= int(pct) <= 100:
@@ -474,6 +503,8 @@ def aggregate_bluetooth_pnp_nodes(
                 grp["any_connected"] = True
             if is_root:
                 grp["root_connected"] = bool(conn)
+        if node.get("devnode_started") is True:
+            grp["any_devnode_started"] = True
 
         cleaned = _clean_bt_device_name(str(node.get("name") or ""))
         if cleaned and not _is_generic_bt_service_name(cleaned):
@@ -486,8 +517,6 @@ def aggregate_bluetooth_pnp_nodes(
     seen_ids: set[str] = set()
     now_ts = time.time()
     for mac, grp in groups.items():
-        if grp["battery"] is None:
-            continue
         # 若根节点明确报告断开 (root_connected is False)，绝不被滞后的服务子节点误判为在线
         if grp["root_connected"] is False:
             is_online = False
@@ -509,6 +538,21 @@ def aggregate_bluetooth_pnp_nodes(
         seen_ids.add(dev_id)
 
         brand, kind = _infer_bt_brand_and_kind(name, has_audio_profile=grp["has_audio_profile"])
+        has_battery = grp["battery"] is not None
+        controller = any(token in name.lower() for token in
+                         ("xbox", "gamepad", "controller", "joystick", "dualshock", "dualsense",
+                          "pro controller", "8bitdo", "flydigi", "gamesir", "betop", "手柄"))
+        # Windows 10 经典蓝牙键鼠/手柄常缺 DEVPKEY_Aep_IsConnected，允许由 DN_STARTED 辅证真实在线
+        confirmed_online = (
+            grp["root_connected"] is True
+            or grp["any_connected"]
+            or (not grp["any_conn_reported"] and grp["any_devnode_started"])
+        )
+        if not has_battery:
+            if not include_unsupported:
+                continue
+            if not confirmed_online or not (grp["has_hid_profile"] or kind != KIND_OTHER or controller):
+                continue
         devices.append(
             DeviceBattery(
                 device_id=dev_id,
@@ -519,13 +563,13 @@ def aggregate_bluetooth_pnp_nodes(
                 connected=True,
                 online=True,
                 asleep=False,
-                percent=int(grp["battery"]),
+                percent=int(grp["battery"]) if has_battery else None,
                 charging=False,
-                support_status=STATUS_PROTOCOL,
-                status_detail="Windows 蓝牙电量服务",
+                support_status=STATUS_PROTOCOL if has_battery else STATUS_UNSUPPORTED,
+                status_detail="Windows 蓝牙电量服务" if has_battery else "暂不支持读取电量",
                 provider_name=provider_name,
                 timestamp=now_ts,
-                last_success_ts=now_ts,
+                last_success_ts=now_ts if has_battery else None,
                 from_cache=False,
                 stale=False,
             )
@@ -533,7 +577,11 @@ def aggregate_bluetooth_pnp_nodes(
     return devices
 
 
-def query_windows_bluetooth_pnp_batteries(provider_name: str = "bluetooth") -> list[DeviceBattery]:
+def query_windows_bluetooth_pnp_batteries(
+    provider_name: str = "bluetooth",
+    *,
+    include_unsupported: bool = False,
+) -> list[DeviceBattery]:
     """通过 Windows SetupAPI 只读枚举 BTHENUM / BTHLE / BTHLEDEVICE 节点并按蓝牙 MAC 聚合电量。"""
     if sys.platform != "win32":
         return []
@@ -637,6 +685,27 @@ def query_windows_bluetooth_pnp_batteries(provider_name: str = "bluetooth") -> l
                     ):
                         is_conn = conn_buf[0] != 0
 
+                    # 2b. 读取 DevNodeStatus (DN_STARTED)，作为 Win10 经典蓝牙缺少 IsConnected 时的在线辅证
+                    devnode_started: Optional[bool] = None
+                    dn_buf = (ctypes.c_ubyte * 4)()
+                    dn_type = wintypes.ULONG(0)
+                    dn_req = wintypes.DWORD(0)
+                    if (
+                        setupapi.SetupDiGetDevicePropertyW(
+                            hdev,
+                            ctypes.byref(dev_data),
+                            ctypes.byref(_PKEY_DEVNODE_STATUS),
+                            ctypes.byref(dn_type),
+                            dn_buf,
+                            4,
+                            ctypes.byref(dn_req),
+                            0,
+                        )
+                        and dn_req.value >= 4
+                    ):
+                        dn_val = struct.unpack_from("<I", bytes(dn_buf), 0)[0]
+                        devnode_started = bool(dn_val & _DN_STARTED)
+
                     # 3. 读取设备名称（FriendlyName -> DEVPKEY_NAME -> DeviceDesc）
                     name = ""
                     for pkey in (_PKEY_FRIENDLY_NAME, _PKEY_NAME, _PKEY_DEVICE_DESC):
@@ -666,13 +735,18 @@ def query_windows_bluetooth_pnp_batteries(provider_name: str = "bluetooth") -> l
                             "name": name,
                             "battery": pct,
                             "is_connected": is_conn,
+                            "devnode_started": devnode_started,
                         }
                     )
             finally:
                 setupapi.SetupDiDestroyDeviceInfoList(hdev)
-    except Exception:
-        return []
-    return aggregate_bluetooth_pnp_nodes(raw_nodes, provider_name=provider_name)
+    except Exception as exc:
+        raise RuntimeError("蓝牙设备枚举失败") from exc
+    return aggregate_bluetooth_pnp_nodes(
+        raw_nodes,
+        provider_name=provider_name,
+        include_unsupported=include_unsupported,
+    )
 
 
 class BluetoothBatteryProvider(BatteryProvider):
@@ -688,6 +762,7 @@ class BluetoothBatteryProvider(BatteryProvider):
         self._ble_watcher = None
         self._ble_available = False
         self._ble_init_attempted = False
+        self._last_pnp_battery: dict[str, float] = {}
 
     def ingest_airpods_advertisement(self, address: int, manufacturer_data: bytes) -> Optional[DeviceBattery]:
         """供可选 BLE 监听器或单元测试注入 Apple Continuity 广播报文。"""
@@ -746,8 +821,25 @@ class BluetoothBatteryProvider(BatteryProvider):
     def poll(self, _hid_snapshot: list[dict]) -> list[DeviceBattery]:
         self._try_start_optional_ble_watcher()
 
-        # 1. 标准 Windows 蓝牙电量服务（无蓝牙硬件时快速返回空列表）
-        results = query_windows_bluetooth_pnp_batteries(provider_name=self.name)
+        # 1. 标准 Windows 蓝牙电量服务：查询全量在线蓝牙节点以保留“曾支持电量但本次暂读不到”的设备，
+        #    同时默认过滤天生无电量属性的普通蓝牙设备（手动识别时再显式展示）。
+        raw_results = query_windows_bluetooth_pnp_batteries(provider_name=self.name, include_unsupported=True)
+        previous = self._last_pnp_battery
+        self._last_pnp_battery = {}
+        results: list[DeviceBattery] = []
+        for dev in raw_results:
+            last_ok = dev.last_success_ts or previous.get(dev.device_id)
+            if last_ok is None:
+                continue
+            self._last_pnp_battery[dev.device_id] = last_ok
+            if dev.percent is None:
+                dev.last_success_ts = last_ok
+                dev.support_status = STATUS_PROTOCOL
+                dev.online = False
+                dev.stale = True
+                dev.status_detail = "读取失败"
+                dev.diagnostic = {"failure_reason": "read_failed"}
+            results.append(dev)
         by_name = {d.name.lower(): idx for idx, d in enumerate(results)}
 
         # 2. 合并近期收到的 Apple AirPods Continuity 分体电量（优先覆盖单值 HFP 读数）
