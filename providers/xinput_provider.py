@@ -158,10 +158,12 @@ class XInputGamepadProvider(BatteryProvider):
         if not raw_pads:
             return []
 
-        # 统计蓝牙/专用适配器已识别出的手柄数量（例如蓝牙 Xbox 手柄已有精确百分比），避免同台手柄重复展示
+        # 统计蓝牙/专用手柄适配器已识别出的手柄数量（如蓝牙 Xbox 或 controller_hid 精准电量手柄），避免同台手柄重复展示
         bt_controllers = [
             d for d in (existing_devices or ())
-            if d.connected and d.provider_name == "bluetooth" and _is_controller_device(d)
+            if d.connected
+            and d.provider_name in ("bluetooth", "asus_sony_hid")
+            and (_is_controller_device(d) or d.kind == KIND_GAMEPAD)
         ]
         skip_wireless_budget = len(bt_controllers)
 

@@ -359,7 +359,7 @@ def parse_alienware_aw920h_reply(raw: list[int] | bytes) -> Optional[tuple[bool,
 
 
 def parse_poly_bt600_reply(raw: list[int] | bytes) -> Optional[tuple[int, bool]]:
-    """解析 Poly Voyager (BT600) GET 0A/1A 电量回包 -> (percent, charging)（标准四舍五入）。"""
+    """解析 Poly Voyager GET 0A/1A 电量回包 -> (percent, charging)。"""
     d = list(raw)
     if len(d) < 14 or d[:4] != [0x07, 0x01, 0x01, 0x10] or d[5] != 0x02 or d[8:11] != [0x03, 0x0A, 0x1A]:
         return None
@@ -367,6 +367,16 @@ def parse_poly_bt600_reply(raw: list[int] | bytes) -> Optional[tuple[int, bool]]
     if levels >= 2 and level < levels:
         return (map_range(level, 0, levels - 1), d[13] != 0)
     return None
+
+
+def parse_edifier_halo_space_reply(raw: list[int] | bytes) -> Optional[int]:
+    """MoFeng2223/BrimDeck src/BrimDeck.Core/Brands/Edifier.cs 的 D0 只读电量响应。"""
+    if len(raw) < 8 or bytes(raw[:6]) != b"\x2F\xBB\xEC\xD0\x00\x01":
+        return None
+    if sum(raw[1:7]) & 0xFF != raw[7]:
+        return None
+    percent = raw[6] ^ 0xA5
+    return percent if 1 <= percent <= 100 else None
 
 
 def parse_jabra_gn_battery(raw: list[int] | bytes, expected_from: int, seq: int) -> Optional[tuple[Optional[int], bool]]:
@@ -435,20 +445,31 @@ CMEDIA_5565_HEADSETS: dict[tuple[int, int], tuple[str, str, str, int, bool]] = {
     (0x3837, 0x6045): ("mchose-x9", "MCHOSE X9", "MCHOSE", 0xFF90, False),
     (0x3142, 0x00C3): ("fifine-ht6", "FIFINE HT6", "FIFINE", 0xFF90, False),
     (0x291D, 0x385D): ("mchose-v9-pro", "MCHOSE V9 Pro", "MCHOSE", 0, True),
+    # wushuai0802/myfinder-device-battery engine/upstream-protocols.md 的 Turbo+ 抓包。
+    (0x3837, 0x600A): ("mchose-v9-turbo-plus", "MCHOSE V9 Turbo+", "MCHOSE", 0xFF90, True),
 }
+MCHOSE_V9_TURBO_PLUS = (0x3837, 0x600A)
 
 AIROHA_RACE_HEADSETS: dict[tuple[int, int], tuple[str, str, str, bool]] = {
     # (vid, pid): (key, name, brand, is_wired)
     (0x3329, 0x4B19): ("audeze-maxwell", "Audeze Maxwell", "Audeze", False),
     (0x3329, 0x4B18): ("audeze-maxwell", "Audeze Maxwell", "Audeze", False),
     (0x3329, 0x4B1A): ("audeze-maxwell", "Audeze Maxwell", "Audeze", True),
+    (0x3329, 0x4B1E): ("audeze-maxwell", "Audeze Maxwell", "Audeze", True),
     (0x3329, 0x4B29): ("audeze-maxwell-2", "Audeze Maxwell 2", "Audeze", False),
     (0x3329, 0x4B28): ("audeze-maxwell-2", "Audeze Maxwell 2", "Audeze", False),
+    (0x3329, 0x4BA9): ("audeze-maxwell-2-anc", "Audeze Maxwell 2 ANC", "Audeze", False),
     (0x0ECB, 0x20D9): ("akg-n9-hybrid", "AKG N9 Hybrid", "AKG", False),
     (0x34F0, 0x3210): ("skullcandy-plyr", "Skullcandy PLYR", "Skullcandy", False),
     (0x34F0, 0x5310): ("skullcandy-crusher-plyr-720", "Skullcandy Crusher PLYR 720", "Skullcandy", False),
 }
 
+# Sapd/HeadsetControl：lib/device.hpp 的 VID，lib/devices/audeze_maxwell.hpp 与
+# lib/devices/audeze_maxwell2.hpp 的 PID/集合，lib/devices/audeze_maxwell_device.hpp 的报告。
+AIROHA_RACE_EXACT_INTERFACES = {
+    (0x3329, 0x4B1E): 0,
+    (0x3329, 0x4BA9): 5,
+}
 
 MCHOSE_GENERIC_HEADSET_VIDS = {0x3837, 0x291D}
 
@@ -461,7 +482,11 @@ MCHOSE_NON_HEADSET_VPS: set[tuple[int, int]] = {
     (0x3837, 0x100A),  # A7 V2 1K Dongle
     (0x3837, 0x100B),  # A7 V2 8K Dongle
     (0x3837, 0x1015),  # K87 V3 Keyboard
+    (0x3837, 0x6008),  # V9 Turbo+ 旁的灯光设备，见 MyFinder 抓包
 }
+
+# Sapd/HeadsetControl lib/devices/plantronics_bt700.hpp 的报告与集合。
+POLY_BT700 = 0x02E6
 
 _MCHOSE_CMD_CMEDIA = [0x55, 0x65, 0x01]
 _MCHOSE_CMD_MC = [0x55, 0xAA, 0x01, 0x00, 0x01, 0x00, 0x01, 0x0B]
@@ -995,6 +1020,8 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 aw920h_colls.append(d)
             elif vid == 0x047F and pid in (0x02EE, 0x02F7) and up == 0xFFA2 and u == 0x0003:
                 poly_groups.setdefault(pid, []).append(d)
+            elif (vid, pid, up, u, iface) == (0x047F, POLY_BT700, 0xFFA2, 3, 3) and in_len >= 16 and out_len == 504:
+                poly_groups.setdefault(pid, []).append(d)
             elif vid == 0x0B0E and pid in JABRA_HEADSETS and up == 0xFF00:
                 _k, _n, req_u, _addr = JABRA_HEADSETS[pid]
                 if u == req_u and out_len > 0 and in_len > 0:
@@ -1252,8 +1279,9 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 )
             )
 
-        # 6. Poly Voyager / BT600 (047F:02EE / 02F7, FFA2:0003，按真实 out_len 定长补齐 + Hello ACK 握手)
+        # 6. Poly USB 蓝牙适配器。BT700 只使用报告 07 的 HELLO 与 GET。
         for pid, colls in poly_groups.items():
+            bt700 = pid == POLY_BT700
             parsed = None
             for c in colls:
                 path = c["path"]
@@ -1264,23 +1292,35 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 try:
                     dev.open_path(path)
                     hid_drain(dev, rlen, 4, 5)
-                    try:
-                        dev.write(pad_report(wlen, [0x06, 0x01]))
-                    except OSError:
+                    if not bt700:
                         try:
-                            dev.write([0x06, 0x01])
+                            dev.write(pad_report(wlen, [0x06, 0x01]))
                         except OSError:
-                            pass
+                            try:
+                                dev.write([0x06, 0x01])
+                            except OSError:
+                                pass
+                    session_ready = True
                     for hello_dst in (0x00, 0x20):
                         dev.write(pad_report(wlen, [0x07, 0x01, 0x01, 0x10, 0x07, hello_dst, 0x00, 0x00, 0x01, 0x01, 0x02]))
-                        _read_hid_frames(
+                        ack_addr = 0x00 if bt700 and hello_dst == 0x00 else 0x02
+                        ack_op = 0x08 if bt700 else 0x01
+                        ack = _read_hid_frames(
                             dev,
                             rlen,
-                            lambda r: True if (len(r) >= 11 and r[:4] == [0x07, 0x01, 0x01, 0x10] and r[5] == 0x02 and r[8:11] == [0x01, 0x01, 0x02]) else None,
-                            max_frames=6,
-                            timeout_ms=160,
+                            lambda r: True if (
+                                len(r) >= 11 and r[:4] == [0x07, 0x01, 0x01, 0x10]
+                                and r[5] == ack_addr and r[8:11] == [ack_op, 0x01, 0x02]
+                            ) else None,
+                            max_frames=20 if bt700 else 6,
+                            timeout_ms=400 if bt700 else 160,
                             per_read_ms=50,
                         )
+                        if bt700 and ack is None:
+                            session_ready = False
+                            break
+                    if not session_ready:
+                        continue
                     dev.write(pad_report(wlen, [0x07, 0x01, 0x01, 0x10, 0x06, 0x20, 0x00, 0x00, 0x02, 0x0A, 0x1A]))
                     parsed = _read_hid_frames(dev, rlen, parse_poly_bt600_reply, max_frames=14, timeout_ms=480)
                     if parsed is not None:
@@ -1295,11 +1335,11 @@ class WirelessHeadsetsProvider(BatteryProvider):
             pct, chg = parsed if parsed else (None, False)
             out.append(
                 DeviceBattery(
-                    device_id="headset:poly-bt600",
-                    name="Poly Voyager (BT600)",
+                    device_id="headset:poly-bt700" if bt700 else "headset:poly-bt600",
+                    name="Poly Voyager Focus 2 (BT700)" if bt700 else "Poly Voyager (BT600)",
                     brand="Poly",
                     kind=KIND_HEADSET,
-                    connection_mode="2.4G",
+                    connection_mode="蓝牙" if bt700 else "2.4G",
                     vid=0x047F,
                     pid=pid,
                     connected=True,
@@ -1476,6 +1516,11 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 continue
             if int(d.get("usage_page", 0)) != 0xFF13:
                 continue
+            interface = AIROHA_RACE_EXACT_INTERFACES.get(vp)
+            if interface is not None and (
+                d.get("interface_number") != interface or d.get("usage") != 0x0001
+            ):
+                continue
             grouped.setdefault(vp, []).append(d)
 
         out: list[DeviceBattery] = []
@@ -1488,7 +1533,7 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 in_len, out_len, _ = get_hid_report_lengths(path)
                 if out_len == 0 or in_len == 0:
                     continue
-                out_rid = get_hid_output_report_id(path)
+                out_rid = 0x06 if vp in AIROHA_RACE_EXACT_INTERFACES else get_hid_output_report_id(path)
                 wlen = max(62, out_len)
                 rlen = max(62, in_len)
                 dev = hid.device()
@@ -1551,9 +1596,10 @@ class WirelessHeadsetsProvider(BatteryProvider):
         out_len: int,
         protocols: tuple[str, ...],
         allow_zero_charge: bool = True,
+        output_report_id: Optional[int] = None,
     ) -> Optional[tuple[str, bool, Optional[int], bool, bool]]:
         """向单个已验证安全的 Vendor 集合尝试只读 C-Media 5565 / MC 55AA 查询，返回 (proto, online, pct, chg, full)。"""
-        out_rid = get_hid_output_report_id(path)
+        out_rid = output_report_id if output_report_id is not None else get_hid_output_report_id(path)
         read_len = max(64, int(in_len))
         dev = hid.device()
         try:
@@ -1615,7 +1661,10 @@ class WirelessHeadsetsProvider(BatteryProvider):
             u = int(d.get("usage", 0))
             in_len, out_len, _ = get_hid_report_lengths(path)
 
-            if (vid, pid) in CMEDIA_5565_HEADSETS or (vid == 0x3837 and pid == 0x6011):
+            if (vid, pid) == MCHOSE_V9_TURBO_PLUS:
+                if (up, u, d.get("interface_number"), in_len, out_len) == (0xFF90, 1, 0, 64, 64):
+                    known_groups.setdefault((vid, pid), []).append(d)
+            elif (vid, pid) in CMEDIA_5565_HEADSETS or (vid == 0x3837 and pid == 0x6011):
                 if up >= 0xFF00 and in_len > 0 and out_len > 0:
                     known_groups.setdefault((vid, pid), []).append(d)
             elif vid == 0x372E and pid == 0x10BB:
@@ -1632,7 +1681,9 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 protos: tuple[str, ...] = ("mc55aa", "cmedia5565")
             else:
                 key, name, brand, req_up, allow_zero_chg = CMEDIA_5565_HEADSETS[vp]
-                protos = ("cmedia5565", "mc55aa") if brand == "MCHOSE" else ("cmedia5565",)
+                protos = ("cmedia5565",)
+                if brand == "MCHOSE" and vp != MCHOSE_V9_TURBO_PLUS:
+                    protos += ("mc55aa",)
 
             colls.sort(
                 key=lambda item: (
@@ -1644,7 +1695,12 @@ class WirelessHeadsetsProvider(BatteryProvider):
             hit = None
             for c in colls:
                 in_len, out_len, _ = get_hid_report_lengths(c["path"])
-                hit = self._query_mchose_collection(c["path"], in_len, out_len, protos, allow_zero_charge=allow_zero_chg)
+                if vp == MCHOSE_V9_TURBO_PLUS:
+                    hit = self._query_mchose_collection(
+                        c["path"], in_len, out_len, protos, allow_zero_charge=allow_zero_chg, output_report_id=0x55,
+                    )
+                else:
+                    hit = self._query_mchose_collection(c["path"], in_len, out_len, protos, allow_zero_charge=allow_zero_chg)
                 if hit is not None:
                     break
             if hit is not None:
@@ -1886,6 +1942,48 @@ class WirelessHeadsetsProvider(BatteryProvider):
             )
         ]
 
+    def _poll_edifier_halo_space(self, hid_snapshot: list[dict]) -> list[DeviceBattery]:
+        results = []
+        for entry in hid_snapshot:
+            if (
+                entry.get("vendor_id"), entry.get("product_id"),
+                entry.get("usage_page"), entry.get("usage"), entry.get("interface_number"),
+            ) != (0x2D99, 0xE049, 0xFF14, 1, 4):
+                continue
+            path = entry.get("path")
+            if not path or get_hid_report_lengths(path)[:2] != (64, 64):
+                continue
+            percent = None
+            device = hid.device()
+            try:
+                device.open_path(path)
+                # BrimDeck Edifier.cs，D0 请求只读取电量。
+                request = pad_report(64, [0x2E, 0xAA, 0xEC, 0xD0, 0x00, 0x00, 0x66])
+                if device.write(request) == len(request):
+                    percent = _read_hid_frames(
+                        device, 64, parse_edifier_halo_space_reply, max_frames=12, timeout_ms=800,
+                    )
+            except OSError:
+                pass
+            finally:
+                device.close()
+            results.append(DeviceBattery(
+                device_id="headset:edifier-halo-space",
+                name="Edifier Halo Space",
+                brand="Edifier",
+                kind=KIND_HEADSET,
+                connection_mode="2.4G",
+                vid=0x2D99,
+                pid=0xE049,
+                online=percent is not None,
+                asleep=percent is None,
+                percent=percent,
+                stale=percent is None,
+                status_detail="耳机离线或休眠" if percent is None else "",
+                provider_name=self.name,
+            ))
+        return results
+
     def poll(self, hid_snapshot: list[dict], force: bool = False) -> list[DeviceBattery]:
         now_mono = time.monotonic()
         out: list[DeviceBattery] = []
@@ -1895,4 +1993,5 @@ class WirelessHeadsetsProvider(BatteryProvider):
         out.extend(self._poll_airoha_race_headsets(hid_snapshot))
         out.extend(self._poll_mchose_cmedia_vgn_headsets(hid_snapshot))
         out.extend(self._poll_sony_pulse3d(hid_snapshot))
+        out.extend(self._poll_edifier_halo_space(hid_snapshot))
         return out

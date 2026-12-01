@@ -26,6 +26,7 @@ from .base import (
     get_hid_report_lengths,
     make_cached_device,
 )
+from .rapoo_hid import RapooInputReader
 
 # 已知其他 CompX 17 字节鼠标（非主 VGN F2 Pro Max，供扩展识别）
 EXTRA_COMPX_MODELS: dict[tuple[int, int], tuple[str, str, bool]] = {
@@ -105,6 +106,7 @@ class VgnCompxProvider(BatteryProvider):
 
     def __init__(self) -> None:
         self._vgn_reader = VgnBatteryReader()
+        self._rapoo_reader = RapooInputReader()
         self._mchose_cache: dict[str, DeviceBattery] = {}
         self._last_query_stats: dict[str, object] = {}
 
@@ -114,10 +116,13 @@ class VgnCompxProvider(BatteryProvider):
     def on_device_change(self) -> None:
         self._vgn_reader.reset_backoff_for_reconnect()
         self._mchose_cache.clear()
+        self._rapoo_reader.close()
 
     def on_power_resume(self) -> None:
-        self._vgn_reader.reset_backoff_for_reconnect()
-        self._mchose_cache.clear()
+        self.on_device_change()
+
+    def stop(self) -> None:
+        self._rapoo_reader.close()
 
     def _poll_primary_vgn(self, hid_snapshot: list[dict], force: bool = False) -> list[DeviceBattery]:
         readings = self._vgn_reader.read_all(hid_snapshot=hid_snapshot, force=force)
@@ -363,4 +368,5 @@ class VgnCompxProvider(BatteryProvider):
         out.extend(self._poll_primary_vgn(hid_snapshot, force=force))
         out.extend(self._poll_mchose(hid_snapshot))
         out.extend(self._poll_rapoo(hid_snapshot))
+        out.extend(self._rapoo_reader.poll(hid_snapshot, self.name))
         return out

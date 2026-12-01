@@ -858,7 +858,11 @@ class DeviceManager:
             # 2. XInput 手柄（含尚未自动入表的有线/未知电量手柄）
             xinput_all: list[DeviceBattery] = []
             try:
-                xinput_all = XInputGamepadProvider().poll(snapshot, existing_devices=bt_all, include_wired=True)
+                xinput_all = XInputGamepadProvider().poll(
+                    snapshot,
+                    existing_devices=[*bt_all, *devices],
+                    include_wired=True,
+                )
             except Exception as exc:
                 _logger.warning("手动识别枚举 XInput 手柄失败: %s", exc)
             xinput_claimed_groups = set(claimed_groups)
