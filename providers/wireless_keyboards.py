@@ -29,6 +29,7 @@ from .base import (
     pad_report,
 )
 from .device_naming import normalize_device_display_name
+from .passive_hid import is_veekos_shine60
 
 # ================= 1. CompX BY 2.4G 无线键盘 (Report ID 0x13, 20B, FF02:0002) =================
 # 覆盖 AULA F75 / F75 Max、MCHOSE G75/G87/K87/K99/G98/X75/Z75/GX87、VGN V98 Pro V3/V87 V2/N75 V2/V108、Redragon Horus Pro
@@ -894,7 +895,7 @@ class WirelessKeyboardsProvider(BatteryProvider):
                     in_len, out_len, _ = get_hid_report_lengths(path)
                     if in_len == 33 and out_len == 33:
                         urx_colls.append(d)
-            elif (vid, pid) in RONGYUAN_RECEIVERS:
+            elif (vid, pid) in RONGYUAN_RECEIVERS and not is_veekos_shine60(d):
                 if (
                     int(d.get("interface_number", -1)) == 2
                     and int(d.get("usage_page", 0)) == 0xFFFF

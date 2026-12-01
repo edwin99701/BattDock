@@ -18,6 +18,7 @@
 
 ## 二、最近完成的工作与 Bug 修复
 
+- **第三轮外设扩充（未发布）**。新增七款外设的被动 Input 或 GET_FEATURE 电量读取，覆盖休眠保底、错误集合隔离和断连清理。所有新增设备待 Windows 真机验证。OpenRazer 的 15 个键盘电量 PID 已收录，余项及取证缺口见 [第三轮支持设备清单](SUPPORTED_DEVICES.md#9-第三轮新增的零写入电量协议)。
 - **第二轮外设扩充（未发布）**。加入 Sony 手柄与指定 Rapoo VT 型号的被动电量读取，补齐 GameSir、8BitDo、Flydigi、AULA、MCHOSE、Edifier、Poly 和 HyperX 的设备覆盖。新增项待 Windows 真机验证，Nintendo 默认报告模式待抓包。见 [支持设备清单](SUPPORTED_DEVICES.md#8-第二轮新增的无线手柄与外设)。
 - **上游外设协议巡检（未发布）**。为 19 个 Razer 鼠标 PID 和 2 个 Audeze 耳机 PID 补充现有协议映射。新增 Mock 用例通过，待 Windows 全量回归与实体设备验证。见 [支持设备清单](SUPPORTED_DEVICES.md)。
 - **在线更新（`v2.7.9`）**。按更新包样本的实际吞吐选路，持续低速且备用线路预计能明显节省时间时切换。用户在 `test.3` 下载完整正式便携包用时 142 秒并通过 SHA-256 校验。`test.4` 防止更新请求并发启动及后台检查结果重置下载状态，用户实测通过并批准正式发布。

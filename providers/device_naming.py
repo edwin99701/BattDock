@@ -136,10 +136,19 @@ VID_PID_OFFICIAL_NAMES: dict[tuple[int, int], tuple[str, str]] = {
     (0x054C, 0x0EBF): ("Sony INZONE H5", "https://www.sony.com/"),
     (0x054C, 0x0FA8): ("Sony INZONE H9 II", "https://www.sony.com/"),
     (0x054C, 0x0EC2): ("Sony INZONE Buds", "https://www.sony.com/"),
+    # 第三轮的固定协议出处见 SUPPORTED_DEVICES.md。共享 PID 仅走精确名称或报告识别。
+    (0x24AE, 0x1411): ("Rapoo VT3S", OFFICIAL_BRAND_SOURCES["Rapoo"]),
+    (0x04F3, 0x026F): ("EWEADN X23 Pro", OFFICIAL_BRAND_SOURCES["EWEADN"]),
+    (0x36B0, 0x3071): ("WOB Rainy75 V2", "https://www.wobkey.com/"),
+    (0x7768, 0x642C): ("Inphic IN9 SLE", "https://www.inphic.com/"),
+    (0x7768, 0x6D2C): ("Inphic IN9 SLE", "https://www.inphic.com/"),
 }
 
 # 2. 精确原始固件/蓝牙报告名称（去首尾空白并转大写作为精确键，绝不做模糊子串匹配）
 EXACT_RAW_NAME_MAP: dict[str, str] = {
+    "INCOTT 8K WIRELESS MOUSE": "Incott 8K Wireless Mouse",
+    "VEEKOS 2.4G WIRELESS KEYBOARD": "Veekos Shine 60",
+    "PULSE EXPLORE": "Sony PULSE Explore",
     # MoFeng2223/BrimDeck：src/BrimDeck.Core/Brands/SonixQuery.cs。此 VID/PID 为共享值。
     "F108PRO DONGLE": "AULA F108 Pro",
     # Logitech HID++ 0x0005 常见官方全大写固件名（严格区分不同型号）

@@ -5,6 +5,7 @@
 ## 未发布
 
 ### 兼容性改进
+- 新增 Sony PULSE Explore、Incott 8K（G23 V2 Pro 接收器）、Inphic IN9 SLE、EWEADN X23 Pro、Rapoo VT3S、WOB Rainy75 V2 和 Veekos Shine 60 的零写入电量读取。协议已实现，待真机验证。见 [第三轮支持设备清单](SUPPORTED_DEVICES.md#9-第三轮新增的零写入电量协议)。
 - 新增 Sony DualShock 4、DualSense、DualSense Edge 和指定雷柏 VT 鼠标的被动读取。扩充盖世小鸡、八位堂、飞智、狼蛛、迈从、漫步者、Poly 与 HyperX 的只读电量兼容。新增设备待真机验证。
 - 复用现有只读协议适配 19 个 Razer 鼠标 PID 和 2 个 Audeze 耳机 PID。自动化单测通过，待真机验证。型号和上游依据见 [支持设备清单](SUPPORTED_DEVICES.md)。
 

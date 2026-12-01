@@ -66,7 +66,8 @@ BattDock/
 │   ├── steelseries_hid.py       # SteelSeries 鼠标 & Arctis / Nova / GameBuds 耳机
 │   ├── corsair_hid.py           # Corsair SLIPSTREAM Bragi (FF42:0001) 鼠键 & Void / HS70 / Virtuoso / HS80 耳机
 │   ├── hyperx_hid.py            # HyperX Cloud 耳机 & Pulsefire 鼠标
-│   ├── extra_brands.py          # ASUS ROG / TUF 鼠键/Omni/SpeedNova/耳机 & Sony INZONE 系列
+│   ├── extra_brands.py          # ASUS ROG / TUF、Sony、独立手柄与零写入 HID 调度
+│   ├── passive_hid.py           # 按集合和描述符读取被动 Input 或已知 GET_FEATURE
 │   ├── wireless_headsets.py     # Razer Audio / Logitech Centurion / ASTRO / JBL / EPOS / Airoha RACE / Alienware / Poly / Jabra / Fractal / 水月雨 / Sony PULSE 3D / MCHOSE / VGN OMNISOUND / FIFINE / Lenovo
 │   ├── wireless_keyboards.py    # CompX BY / SONiX(隔离 QMK) / Evision / Semico / 荣元 2.4G / URX Core75 / MCHOSE K87 V3 / Alienware / Apple Magic Keyboard
 │   ├── standard_hid.py          # 标准 USB HID Battery Strength (0x06:0x20) 零写操作通用兜底适配器
@@ -163,7 +164,7 @@ BattDock/
   4. `SteelSeriesHidProvider`
   5. `CorsairHidProvider`
   6. `HyperXHidProvider`
-  7. `ExtraBrandsProvider`（ASUS ROG / TUF、Sony INZONE，`controller_hid.py` 处理 Sony 手柄输入报告和有公开依据的 USB 手柄电量查询）
+  7. `ExtraBrandsProvider`（ASUS ROG / TUF、Sony INZONE、`controller_hid.py` 手柄协议与 `passive_hid.py` 零写入电量读取。被动 Input 按 HID 路径保留句柄，GET_FEATURE 使用零访问权限句柄，断连清理缓存与句柄）
   8. `WirelessHeadsetsProvider`（多品牌 2.4G/有线无线耳机，含迈从受控探测与 Sony PULSE 3D 常驻只读句柄）
   9. `WirelessKeyboardsProvider`（多品牌 2.4G/蓝牙键盘，180s 低打扰节流）
   10. `StandardHidBatteryProvider`（标准 USB HID `0x06:0x20` 通用只读兜底）

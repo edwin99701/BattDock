@@ -31,6 +31,7 @@ from .base import (
     pad_report,
 )
 from .controller_hid import poll_controllers
+from .passive_hid import PassiveHidReader
 
 ASUS_VID = 0x0B05
 SONY_VID = 0x054C
@@ -380,19 +381,25 @@ def parse_sony_inzone_buds(raw: list[int] | bytes) -> tuple[bool, Optional[int],
 # ================= 统一适配器 =================
 
 class ExtraBrandsProvider(BatteryProvider):
-    """ASUS、Sony INZONE 和独立手柄协议的统一 HID 入口。"""
+    """ASUS、Sony、被动 HID 电量与独立手柄协议的统一入口。"""
 
     name = "asus_sony_hid"
     brand = "ASUS / Sony"
 
     def __init__(self) -> None:
         self._cache: dict[str, DeviceBattery] = {}
+        self._passive_reader = PassiveHidReader()
+
+    def stop(self) -> None:
+        self._passive_reader.close()
 
     def on_device_change(self) -> None:
         self._cache.clear()
+        self._passive_reader.close(clear_cache=False)
 
     def on_power_resume(self) -> None:
         self._cache.clear()
+        self._passive_reader.close(clear_cache=False)
 
     def _ask_asus_report(
         self,
@@ -1065,6 +1072,7 @@ class ExtraBrandsProvider(BatteryProvider):
         if sony_entries:
             self._poll_sony_inzone(sony_entries, results)
         results.extend(poll_controllers(hid_snapshot, self.name))
+        results.extend(self._passive_reader.poll(hid_snapshot, self.name))
 
         present_ids = {d.device_id for d in results}
         for old_id in list(self._cache.keys()):

@@ -152,6 +152,65 @@
 [r2-haste]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/hyperx.rs
 [r2-haste-ids]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/src/hyperx/index.ts
 
+### 9. 第三轮新增的零写入电量协议
+
+下表均为「协议已实现，待真机验证」。本轮新增路径仅读 HID Input 或 GET_FEATURE。已识别的设备在无新报告时保留在列表中，旧读数标为过期，拔出后释放句柄并清除缓存。
+
+| 型号 | VID:PID 和连接方式 | 适配器及已知限制 | 固定上游出处 |
+| :--- | :--- | :--- | :--- |
+| Incott G23 V2 Pro | `093A:522C`，2.4G | `passive_hid.py`。接收器显示为 Incott 8K Wireless Mouse。接口 3，`FF05:0001`，8 字节 Input `09`。鼠标活动时主动上报电量与充电位。 | [OpenMouse · incott-testing.md][r3-incott]、[input-report-battery.hex][r3-incott-capture] |
+| Inphic IN9 SLE | `7768:642C`（2.4G）／`7768:6D2C`（USB） | `passive_hid.py`。接口 1，`FFB2:0001`，64 字节 Input `06`。读电量，充电状态未知。 | [MyFinder · inphic.py][r3-inphic]、[upstream-protocols.md][r3-my] |
+| EWEADN X23 Pro | `04F3:026F`，2.4G | `passive_hid.py`。仅在 `000A:0000` 的 MI_01 Col04 读描述符声明的单个 32 字节 Input，充电状态未知。 | [eweadn-battery-tray · EweadnBattery.cs][r3-eweadn-primary]、[MyFinder · eweadn_x23.py][r3-eweadn] |
+| Rapoo VT3S | `24AE:1411`，2.4G | `rapoo_hid.py`。`FF00:0002`，描述符须声明 19 字节 Input `07`。沿用同族充电状态解析，上游该 PID 的样本确认放电。 | [MyFinder · upstream-protocols.md（#120）][r3-my] |
+| WOB Rainy75 V2 | `36B0:3071`，2.4G | `passive_hid.py`。`FF60:0061`，256 字节无编号 Input 载荷，解析电量和状态字节。上游该 PID 的样本确认放电。 | [MyFinder · rainyrt.py][r3-rainy]、[upstream-protocols.md（#943）][r3-my] |
+| Veekos Shine 60 | `3151:5026`，2.4G（共享 PID） | `passive_hid.py`。精确接收器名、接口 2 和 `FFFF:0002`，仅读描述符已证明的 65 字节 Feature `83` 或 `00`。充电状态未知。 | [MyFinder · veekos_shine60.py][r3-veekos]、[upstream-protocols.md（#914）][r3-my] |
+| Sony PULSE Explore | `054C:0ECC`（PS Link，共享接收器）／`054C:0ED0`（USB 充电盒） | `passive_hid.py`。以 64 字节 Feature `B0` 的型号字段区分 Elite。无线读取在位耳塞，USB 读取盒内耳塞并根据在位与电量档位显示充电。两路各自显示，充电盒自身电量未知。 | [FerrisPulse · PULSE_EXPLORE.md][r3-pulse]、[SonyDeviceHelper.PulseExplore.cs][r3-pulse-code]、[BrimDeck · SonyPulse.cs][r3-brim-pulse] |
+
+#### 第三轮待真机抓包清单
+
+| 型号与连接方式 | 上游事实和需验证的内容 |
+| :--- | :--- |
+| Razer BlackWidow V4 Pro 75% 等无线键盘，2.4G／USB | OpenRazer 电量和充电状态分支各列出 15 个 PID，BattDock 均已登记。`028D` 的 BlackWidow V4 Pro 定义对应另一 SKU，未列在电量分支。上游轮询先发 SET_REPORT。继续查找默认模式主动上报的电量帧或无初始化的 GET_REPORT。见 [razerkbd_driver.h][r3-razer-h]、[razerkbd_driver.c][r3-razer-c]、[razerchromacommon.c][r3-razer-chroma]、[razercommon.c][r3-razer-usb]。 |
+| Pulsar X2／X2V2／X2H／Xlite、Lamzu Atlantis／Thorn／Maya、ATK／VXE／VGN、Dareu A950 系列，2.4G／USB | 已知 CompX `FF02:0002` 的候选中有 17 字节且总和为 `55` 的实现，但查询发出 Output，个别产品另用 Feature 或其他集合。Pulsar SONiX 也需发送查询。须逐一记录 PID、集合、完整报告长度及校验和，确认有无零写入电量路径。见 [BatteryTray · oem_mouse.rs][r3-oem]、[PulsarBattery · Sonix64Backend.cs][r3-pulsar]、[MyFinder · upstream-protocols.md][r3-my]。 |
+| Glorious Model O／D／I Wireless、WLMOUSE Beast X、Ninjutso Sora 系列，2.4G／USB | Glorious/WLMOUSE 的存储页方案发送 Output，Sora V2 公开记录使用 SET_FEATURE。需查找同 PID 不经请求的报告，Model I 的覆盖不能从 Model O 推断。见 [BatteryTray · compx_page.rs][r3-compx-page]、[ninjutso-battery-tray · hid-protocol.md][r3-sora]。 |
+| ROCCAT／Turtle Beach Kone Pro Air、Burst Pro Air，Endgame Gear XM2we，Zowie EC-CW，2.4G／USB | Kone Pro Air 与 EC-CW 现有方案发 Output，XM2we 用 Feature 写请求。Burst Pro Air 仍缺本轮可用的被动电量帧。需分别抓电量与充电变化。见 [BatteryTray · mice_brands.rs][r3-mice]、[zowie-battery · zowie_daemon.py][r3-zowie]、[xm2we-linux · PROTOCOL.md][r3-xm2we]。 |
+| Razer Barracuda X (2022)、JBL Quantum TWS、ROCCAT Elo 7.1 Air、ASUS ROG Delta II，以及尚未登记的 SteelSeries／Corsair／HyperX／Logitech／EPOS／Turtle Beach 无线耳机 | 同系列可共享接收器或复用查询，仍须按型号确认默认模式下无需写入的报告及电量位置。JBL TWS 当前证据定位到集合，缺少电量样本。ROG Delta II 已知方案会发送 Output。见 [MyFinder · jbl.py][r3-jbl]、[upstream-protocols.md][r3-my]、[HeadsetControl · lib/devices][r3-headset]、[BrimDeck · Brands][r3-brim]。 |
+| Incott G23 V2 Pro `093A:622C`、WOB Rainy75 V2 `36B0:3075`、Rapoo VT3S `24AE:4611`、Veekos Shine 60 有线；EWEADN X87 2.4G | 前四项需在有线集合实抓电量，不把无线数据套到有线 PID。X87 的公开读页操作会先发送 Output。见 [OpenMouse · incott-testing.md][r3-incott]、[MyFinder · upstream-protocols.md][r3-my]。 |
+
+2026-12-01 另复核了 [libratbag · data/devices][r3-ratbag]、Linux 的 `drivers/hid/`（如 [hid-steelseries.c][r3-linux-steel]、[hid-corsair.c][r3-linux-corsair]、[hid-apple.c][r3-linux-apple]）和 [BatteryTray · providers][r3-tray]。枚举或配置表中出现的型号需要单独的电量字段与传输证据。
+
+[r3-incott]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/docs/incott-testing.md
+[r3-incott-capture]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/captures/incott-8k-wireless/input-report-battery.hex
+[r3-my]: https://github.com/wushuai0802/myfinder-device-battery/blob/0448dd2f4cb988f63bb84ed62e726ef67be6c18d/engine/upstream-protocols.md
+[r3-inphic]: https://github.com/wushuai0802/myfinder-device-battery/blob/0448dd2f4cb988f63bb84ed62e726ef67be6c18d/engine/providers/inphic.py
+[r3-eweadn-primary]: https://github.com/17iii/eweadn-battery-tray/blob/7bf6923804767c1328dbe41b4ea7a09166c0583c/EweadnBattery.cs
+[r3-eweadn]: https://github.com/wushuai0802/myfinder-device-battery/blob/0448dd2f4cb988f63bb84ed62e726ef67be6c18d/engine/providers/eweadn_x23.py
+[r3-rainy]: https://github.com/wushuai0802/myfinder-device-battery/blob/0448dd2f4cb988f63bb84ed62e726ef67be6c18d/engine/providers/rainyrt.py
+[r3-veekos]: https://github.com/wushuai0802/myfinder-device-battery/blob/0448dd2f4cb988f63bb84ed62e726ef67be6c18d/engine/providers/veekos_shine60.py
+[r3-pulse]: https://github.com/Ferris-echo/FerrisPulse/blob/457be39fddfc0f5061bd52c46db587572b35e5e5/docs/PULSE_EXPLORE.md
+[r3-pulse-code]: https://github.com/Ferris-echo/FerrisPulse/blob/457be39fddfc0f5061bd52c46db587572b35e5e5/src/Hardware/SonyDeviceHelper.PulseExplore.cs
+[r3-brim-pulse]: https://github.com/MoFeng2223/BrimDeck/blob/d3215210e2f337c93784e862bea9830754030819/src/BrimDeck.Core/Brands/SonyPulse.cs
+[r3-razer-h]: https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razerkbd_driver.h
+[r3-razer-c]: https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razerkbd_driver.c#L737-L827
+[r3-razer-chroma]: https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razerchromacommon.c
+[r3-razer-usb]: https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razercommon.c#L20-L86
+[r3-oem]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/oem_mouse.rs
+[r3-pulsar]: https://github.com/darthsoup/PulsarBattery/blob/b83b08166bb5bff505d1aee82fb572118aa6a4a7/PulsarBattery.Device/Sonix64Backend.cs
+[r3-compx-page]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/compx_page.rs
+[r3-sora]: https://github.com/DrStopor/ninjutso-battery-tray/blob/4c11f581af327afba6bc88c46fdbcfd512a773a7/docs/hid-protocol.md
+[r3-mice]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/mice_brands.rs
+[r3-zowie]: https://github.com/yleshchuk/zowie-battery/blob/611828d66bb082c973d089ee514a48094b69992e/plasmoid/contents/code/zowie_daemon.py
+[r3-xm2we]: https://github.com/okms/xm2we-linux/blob/4f3fddcf3dc938e7176cac7e3f28394f11241159/PROTOCOL.md
+[r3-jbl]: https://github.com/wushuai0802/myfinder-device-battery/blob/0448dd2f4cb988f63bb84ed62e726ef67be6c18d/engine/providers/jbl.py
+[r3-headset]: https://github.com/Sapd/HeadsetControl/tree/bfe7376734bf996b23afdd3dad536b7216c04b1a/lib/devices
+[r3-brim]: https://github.com/MoFeng2223/BrimDeck/tree/d3215210e2f337c93784e862bea9830754030819/src/BrimDeck.Core/Brands
+[r3-ratbag]: https://github.com/libratbag/libratbag/tree/1aec93b2f81036014063fb8a9ac194a1c71bdec8/data/devices
+[r3-linux-steel]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-steelseries.c
+[r3-linux-corsair]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-corsair.c
+[r3-linux-apple]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-apple.c
+[r3-tray]: https://github.com/qu1ncky/BatteryTray/tree/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers
+
+
 ---
 
 ## 三、已知协议但尚未实现（或需额外运行环境）

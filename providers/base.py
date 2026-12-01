@@ -354,8 +354,54 @@ def get_hid_output_report_id(path: bytes) -> Optional[int]:
     return None
 
 
+def hid_descriptor_report_lengths(descriptor: bytes, *, feature: bool = False) -> dict[int, int]:
+    """从 HID short items 计算每个报告的 Windows 长度（包含 ID 槽）。"""
+    report_type = 0xB0 if feature else 0x80
+    bits: dict[int, int] = {}
+    globals_stack: list[tuple[int, int, int]] = []
+    report_size = report_id = report_count = 0
+    offset = 0
+    while offset < len(descriptor):
+        prefix = descriptor[offset]
+        size = (0, 1, 2, 4)[prefix & 3]
+        end = offset + 1 + size
+        if prefix == 0xFE or end > len(descriptor):
+            return {}
+        value = int.from_bytes(descriptor[offset + 1:end], "little")
+        offset = end
+        tag = prefix & 0xFC
+        if tag == 0x74:
+            report_size = value
+        elif tag == 0x84:
+            if not 1 <= value <= 255:
+                return {}
+            report_id = value
+        elif tag == 0x94:
+            report_count = value
+        elif tag == 0xA4:
+            globals_stack.append((report_size, report_id, report_count))
+        elif tag == 0xB4:
+            if not globals_stack:
+                return {}
+            report_size, report_id, report_count = globals_stack.pop()
+        elif tag == report_type:
+            bits[report_id] = bits.get(report_id, 0) + report_size * report_count
+    if globals_stack or (0 in bits and len(bits) > 1):
+        return {}
+    return {identifier: (length + 7) // 8 + 1 for identifier, length in bits.items()}
+
+
 def get_hid_input_report(path: bytes, report_id: int, report_len: int) -> Optional[list[int]]:
     """Windows 只读控制通道 HidD_GetInputReport（零读写权限占用，兼容 Airoha RACE / Alienware / Apple Magic Keyboard）。"""
+    return _get_hid_control_report(path, report_id, report_len, "HidD_GetInputReport")
+
+
+def get_hid_feature_report(path: bytes, report_id: int, report_len: int) -> Optional[list[int]]:
+    """以零访问权限打开 Windows HID 集合，仅获取已知的 Feature 报告。"""
+    return _get_hid_control_report(path, report_id, report_len, "HidD_GetFeature")
+
+
+def _get_hid_control_report(path: bytes, report_id: int, report_len: int, api_name: str) -> Optional[list[int]]:
     if sys.platform != "win32" or not path or report_len < 2:
         return None
     try:
@@ -363,8 +409,9 @@ def get_hid_input_report(path: bytes, report_id: int, report_len: int) -> Option
         k32 = ctypes.windll.kernel32
         hidd = ctypes.windll.hid
         _configure_win32_hid_api(k32, hidd)
-        hidd.HidD_GetInputReport.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
-        hidd.HidD_GetInputReport.restype = wintypes.BOOLEAN
+        get_report = getattr(hidd, api_name)
+        get_report.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
+        get_report.restype = wintypes.BOOLEAN
 
         handle = k32.CreateFileW(p, 0, 3, None, 3, 0, None)
         if not handle or handle == ctypes.c_void_p(-1).value:
@@ -372,7 +419,7 @@ def get_hid_input_report(path: bytes, report_id: int, report_len: int) -> Option
         try:
             buf = (ctypes.c_ubyte * int(report_len))()
             buf[0] = int(report_id) & 0xFF
-            if hidd.HidD_GetInputReport(ctypes.c_void_p(handle), buf, int(report_len)):
+            if get_report(ctypes.c_void_p(handle), buf, int(report_len)):
                 return list(buf)
         finally:
             k32.CloseHandle(ctypes.c_void_p(handle))

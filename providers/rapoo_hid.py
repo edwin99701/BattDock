@@ -7,14 +7,18 @@ from threading import Lock
 
 import hid
 
-from .base import DeviceBattery, KIND_MOUSE, get_hid_report_lengths
+from .base import (
+    DeviceBattery, KIND_MOUSE, get_hid_report_lengths, hid_descriptor_report_lengths, make_cached_device,
+)
 from .device_naming import normalize_device_display_name
 
 RAPOO_VID = 0x24AE
 # OpenMouse-Project/mouse-protocol docs/rapoo-vt9-pro-testing.md（第一代 VT9 Pro）。
 # qu1ncky/BatteryTray src/providers/devices/passive_mice.rs（带实机报文的 Nordic 型号）。
 LEGACY_PIDS = {0x1205, 0x4405}
-NORDIC_CABLE_PIDS = {0x1414: 0x4614, 0x4614: 0x4614, 0x1417: 0x4617, 0x4617: 0x4617}
+# wushuai0802/myfinder-device-battery engine/upstream-protocols.md #120 仅验证 VT3S 接收器。
+VT3S_PID = 0x1411
+NORDIC_CABLE_PIDS = {VT3S_PID: 0x4611, 0x1414: 0x4614, 0x4614: 0x4614, 0x1417: 0x4617, 0x4617: 0x4617}
 WIRED_PIDS = {0x4405, 0x4614, 0x4617}
 
 
@@ -29,6 +33,8 @@ def parse_rapoo_battery(pid: int, report: list[int]) -> tuple[int | None, bool] 
             return None, True
     elif pid in NORDIC_CABLE_PIDS:
         if len(report) not in (13, 16, 19) or report[0] != 0x07:
+            return None
+        if pid == VT3S_PID and len(report) != 19:
             return None
         wired = pid in WIRED_PIDS
         if report[1] & 0x0F != (2 if wired else 0):
@@ -55,11 +61,13 @@ class RapooInputReader:
     def __init__(self) -> None:
         self._lock = Lock()
         self._handles: dict[bytes, hid.device] = {}
+        self._vt3s_cache: dict[bytes, DeviceBattery] = {}
 
     def close(self) -> None:
         with self._lock:
             for path in list(self._handles):
                 self._close_handle(path)
+            self._vt3s_cache.clear()
 
     def _close_handle(self, path: bytes) -> None:
         try:
@@ -74,6 +82,11 @@ class RapooInputReader:
             self._handles[path] = device
             try:
                 device.open_path(path)
+                if pid == VT3S_PID:
+                    get_descriptor = getattr(device, "get_report_descriptor", None)
+                    if get_descriptor is None or hid_descriptor_report_lengths(bytes(get_descriptor())) != {7: 19}:
+                        self._close_handle(path)
+                        return None
             except OSError:
                 self._close_handle(path)
                 return None
@@ -86,7 +99,9 @@ class RapooInputReader:
                 if not report:
                     break
                 if report[0] == report_id:
-                    sample = parse_rapoo_battery(pid, report)
+                    parsed = parse_rapoo_battery(pid, report)
+                    if parsed is not None:
+                        sample = parsed
         except OSError:
             self._close_handle(path)
             return None
@@ -103,17 +118,24 @@ class RapooInputReader:
             if (not legacy and pid not in NORDIC_CABLE_PIDS) or not isinstance(path, bytes) or not path:
                 continue
             in_len, _, _ = get_hid_report_lengths(path)
-            if in_len in ((7,) if legacy else (13, 16, 19)):
+            lengths = (7,) if legacy else (19,) if pid == VT3S_PID else (13, 16, 19)
+            if in_len in lengths:
                 candidates[path] = (pid, in_len)
 
         results = []
         with self._lock:
             for path in self._handles.keys() - candidates.keys():
                 self._close_handle(path)
+            for path in self._vt3s_cache.keys() - candidates.keys():
+                del self._vt3s_cache[path]
             for path, (pid, length) in candidates.items():
                 sample = self._read(path, pid, length)
+                if sample is None and path in self._vt3s_cache:
+                    results.append(make_cached_device(self._vt3s_cache[path], preserve_charging=False,
+                                                      status_detail="尚未收到新电量报告"))
+                    continue
                 percent, charging = sample if sample is not None else (None, False)
-                results.append(DeviceBattery(
+                result = DeviceBattery(
                     device_id=f"rapoo:{RAPOO_VID:04x}:{pid:04x}:{sha256(path.lower()).hexdigest()[:16]}",
                     name=normalize_device_display_name("", RAPOO_VID, pid, "Rapoo"),
                     brand="Rapoo",
@@ -128,5 +150,9 @@ class RapooInputReader:
                     stale=sample is None,
                     status_detail="尚未收到电量报告" if sample is None else "",
                     provider_name=provider_name,
-                ))
+                )
+                if pid == VT3S_PID and percent is not None:
+                    result.last_success_ts = result.timestamp
+                    self._vt3s_cache[path] = result
+                results.append(result)
         return results
