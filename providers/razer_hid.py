@@ -211,6 +211,7 @@ class RazerHidProvider(BatteryProvider):
             model = RAZER_MODELS[pid]
             dev_id = f"razer:{model.key}"
             found_pct: Optional[int] = None
+            matched_path = None
             charging = False
 
             for c in colls:
@@ -222,6 +223,8 @@ class RazerHidProvider(BatteryProvider):
                 _, _, feat_len = get_hid_report_lengths(path)
                 if feat_len != REPORT_LEN:
                     continue
+                if matched_path is None:
+                    matched_path = path
                 dev = hid.device()
                 try:
                     dev.open_path(path)
@@ -230,6 +233,7 @@ class RazerHidProvider(BatteryProvider):
                         pct = raw_razer_level_to_percent(args[1])
                         if pct is not None:
                             found_pct = pct
+                            matched_path = path
                             if model.query_charging:
                                 c_args = self._send_cmd(dev, model, 0x07, 0x84)
                                 charging = bool(c_args and len(c_args) >= 2 and c_args[1] != 0)
@@ -264,6 +268,7 @@ class RazerHidProvider(BatteryProvider):
                     last_success_ts=now_ts,
                     from_cache=False,
                     stale=False,
+                    hid_path=matched_path,
                 )
                 self._cache[dev_id] = item
                 out.append(item)
@@ -305,6 +310,7 @@ class RazerHidProvider(BatteryProvider):
                             last_success_ts=None,
                             from_cache=False,
                             stale=True,
+                            hid_path=matched_path,
                         )
                     )
         return out

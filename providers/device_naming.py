@@ -415,6 +415,7 @@ def format_device_subtitle(
     charging: bool,
     full: bool,
     percent: Optional[int],
+    battery_status: str = "",
 ) -> str:
     """生成规范副标题：“连接方式” 或 “连接方式 · 特殊状态”。
 
@@ -431,6 +432,8 @@ def format_device_subtitle(
         state = "已充满"
     elif charging:
         state = "充电中"
+    elif battery_status:
+        state = battery_status
     elif not online and percent is None:
         state = "未连接"
 

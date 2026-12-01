@@ -30,7 +30,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from concurrent.futures import ThreadPoolExecutor
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import http.client
 import time
 from urllib.parse import urlparse
@@ -59,8 +60,13 @@ UPDATE_SOURCE_CN = "cn"          # 仅使用国内加速节点
 UPDATE_SOURCE_GITHUB = "github"  # 始终直连 GitHub 官方
 UPDATE_SOURCE_CUSTOM = "custom"  # 使用用户自定义的国内 HTTPS 加速前缀
 DOWNLOAD_PROBE_BYTES = 128 * 1024
-SLOW_DOWNLOAD_WINDOW_SEC = 10.0
-SLOW_DOWNLOAD_MIN_BPS = 128 * 1024
+SLOW_DOWNLOAD_WINDOW_SEC = 5.0
+SLOW_DOWNLOAD_MIN_BPS = 150 * 1024
+MULTIPART_WORKERS = 4
+MULTIPART_MIN_SIZE = 256 * 1024
+
+_PROBE_CAP_LOCK = threading.Lock()
+_PROBE_CAPABILITIES: dict[str, tuple[bool, int]] = {}
 
 
 def normalize_mirror_prefix(raw: str) -> str:
@@ -112,11 +118,39 @@ def build_candidate_urls(
     return candidates
 
 
+def _parse_content_range_total(header_val: Optional[str]) -> int:
+    """解析 Content-Range（如 'bytes 0-131071/37458030'）中的完整文件字节数。"""
+    if not header_val:
+        return 0
+    m = re.search(r"/(\d+)\s*$", str(header_val).strip())
+    if not m:
+        return 0
+    try:
+        return int(m.group(1))
+    except ValueError:
+        return 0
+
+
+def _detect_range_capability(resp: Any) -> tuple[bool, int]:
+    """从响应状态码与响应头判定服务端是否支持 Range 分片及完整文件长度。"""
+    status = getattr(resp, "status", 200)
+    headers = getattr(resp, "headers", None) or {}
+    cr_total = _parse_content_range_total(headers.get("Content-Range"))
+    if status == 206 and cr_total > 0:
+        return True, cr_total
+    cl_raw = headers.get("Content-Length")
+    cl = int(cl_raw) if (cl_raw and str(cl_raw).isdigit()) else 0
+    accept_ranges = str(headers.get("Accept-Ranges") or "").lower()
+    if "bytes" in accept_ranges and cl > 0:
+        return True, cl
+    return False, cr_total or cl
+
+
 def rank_candidate_urls(
     candidates: list[tuple[str, str]],
     probe_timeout: float = 3.5,
 ) -> list[tuple[str, str]]:
-    """按更新包样本吞吐量对候选节点排序。"""
+    """按更新包样本真实吞吐带宽对候选节点排序。"""
     return [item for _, item in _measure_candidate_urls(candidates, probe_timeout)]
 
 
@@ -136,10 +170,13 @@ def _measure_candidate_urls(
             },
         )
         sample = bytearray()
+        supports_range = False
+        total_size = 0
         try:
             with urllib.request.urlopen(req, timeout=probe_timeout) as resp:
                 if resp.status not in (200, 206):
                     return 0.0, item
+                supports_range, total_size = _detect_range_capability(resp)
                 while len(sample) < DOWNLOAD_PROBE_BYTES and time.perf_counter() - started < probe_timeout:
                     chunk = resp.read1(min(65536, DOWNLOAD_PROBE_BYTES - len(sample)))
                     if not chunk:
@@ -150,10 +187,12 @@ def _measure_candidate_urls(
         except (OSError, ValueError, http.client.HTTPException):
             pass  # 仍可使用超时前已收到的更新包样本估算吞吐。
         if sample.startswith(b"PK\x03\x04"):
+            with _PROBE_CAP_LOCK:
+                _PROBE_CAPABILITIES[item[1]] = (supports_range, total_size)
             return len(sample) / max(time.perf_counter() - started, 0.001), item
         return 0.0, item
 
-    with ThreadPoolExecutor(max_workers=min(5, len(candidates))) as pool:
+    with ThreadPoolExecutor(max_workers=min(6, len(candidates))) as pool:
         return sorted(pool.map(_probe, candidates), key=lambda result: result[0], reverse=True)
 
 
@@ -564,10 +603,101 @@ def check_for_update(
 
 
 class _SlowUpdateDownload(RuntimeError):
-    """备用节点预计更快时，结束当前低速下载。"""
+    """连续低速且存在备用节点时，结束当前下载并切源。"""
 
 
-def _download_single_url(
+class _RangeUnsupportedError(RuntimeError):
+    """服务端实际不支持 Range 分片（例如返回 200），需回退单线程流式下载。"""
+
+
+class _SlidingSpeedGuard:
+    """线程安全的滑动窗口下载速率监控与低速熔断器。"""
+
+    def __init__(
+        self,
+        total_size: int,
+        has_fallback: bool,
+        window_sec: float = SLOW_DOWNLOAD_WINDOW_SEC,
+        min_bps: float = SLOW_DOWNLOAD_MIN_BPS,
+        on_progress: Optional[Callable[[int, int], None]] = None,
+    ) -> None:
+        self._lock = threading.Lock()
+        self._total = int(total_size or 0)
+        self._has_fallback = bool(has_fallback)
+        self._window_sec = max(0.5, float(window_sec))
+        self._min_bps = max(1.0, float(min_bps))
+        self._on_progress = on_progress
+        self._downloaded = 0
+        self._samples: deque[tuple[float, int]] = deque()
+        self._started_ts: Optional[float] = None
+
+    @property
+    def downloaded(self) -> int:
+        with self._lock:
+            return self._downloaded
+
+    def reset_start(self, now: Optional[float] = None) -> None:
+        ts = time.monotonic() if now is None else float(now)
+        with self._lock:
+            self._started_ts = ts
+            self._samples.clear()
+            self._samples.append((ts, self._downloaded))
+
+    def record(self, nbytes: int, total_override: int = 0) -> None:
+        now = time.monotonic()
+        report_done = 0
+        report_total = 0
+        slow_triggered = False
+        with self._lock:
+            if total_override > 0 and self._total <= 0:
+                self._total = int(total_override)
+            if self._started_ts is None:
+                self._started_ts = now
+                self._samples.append((now, 0))
+            self._downloaded += int(nbytes)
+            report_done = self._downloaded
+            report_total = self._total
+            if self._has_fallback and (self._total <= 0 or self._downloaded < self._total):
+                self._samples.append((now, self._downloaded))
+                cutoff = now - self._window_sec
+                while len(self._samples) >= 2 and self._samples[1][0] <= cutoff:
+                    self._samples.popleft()
+                base_ts, base_bytes = self._samples[0]
+                elapsed = now - base_ts
+                if elapsed >= self._window_sec:
+                    rate = (self._downloaded - base_bytes) / elapsed
+                    if rate < self._min_bps:
+                        slow_triggered = True
+        if self._on_progress:
+            self._on_progress(report_done, report_total)
+        if slow_triggered:
+            raise _SlowUpdateDownload("更新下载连续低速，自动切换备用节点")
+
+
+def _probe_url_range_support(url: str, timeout: float) -> tuple[bool, int]:
+    """探测单链接是否支持 Range 分片及文件总长度（优先复用测速阶段结果）。"""
+    with _PROBE_CAP_LOCK:
+        cached = _PROBE_CAPABILITIES.get(url)
+    if cached is not None:
+        return cached
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": f"{APP_NAME}-Updater/1.0",
+            "Range": "bytes=0-0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=min(timeout, 4.0)) as resp:
+            supports_range, total_size = _detect_range_capability(resp)
+            with _PROBE_CAP_LOCK:
+                _PROBE_CAPABILITIES[url] = (supports_range, total_size)
+            return supports_range, total_size
+    except Exception:
+        return False, 0
+
+
+def _download_stream_url(
     url: str,
     part_path: Path,
     expected_size: int,
@@ -580,13 +710,15 @@ def _download_single_url(
         url,
         headers={"User-Agent": f"{APP_NAME}-Updater/1.0"},
     )
-    downloaded = 0
     with urllib.request.urlopen(req, timeout=timeout) as resp, part_path.open("wb") as f:
         total_hdr = resp.headers.get("Content-Length")
         total = int(total_hdr) if (total_hdr and total_hdr.isdigit()) else int(expected_size or 0)
-        package_size = expected_size or total
-        window_started = time.monotonic()
-        window_bytes = 0
+        guard = _SlidingSpeedGuard(
+            total_size=expected_size or total,
+            has_fallback=fallback_rate > 0,
+            on_progress=on_progress,
+        )
+        guard.reset_start()
         if on_progress:
             on_progress(0, total)
         while True:
@@ -596,22 +728,181 @@ def _download_single_url(
             if not chunk:
                 break
             f.write(chunk)
-            downloaded += len(chunk)
-            if on_progress:
-                on_progress(downloaded, total)
-            if fallback_rate > 0 and 0 < downloaded < package_size:
-                now = time.monotonic()
-                elapsed = now - window_started
-                if elapsed >= SLOW_DOWNLOAD_WINDOW_SEC:
-                    rate = (downloaded - window_bytes) / elapsed
-                    remaining = package_size - downloaded
-                    # 重下整包预计至少节省三分之一时间才切换。
-                    if rate < SLOW_DOWNLOAD_MIN_BPS and 1.5 * rate * package_size < remaining * fallback_rate:
-                        raise _SlowUpdateDownload("更新下载持续低速，切换备用节点")
-                    window_started, window_bytes = now, downloaded
+            guard.record(len(chunk), total_override=total)
+    downloaded = guard.downloaded
     if downloaded <= 0 or (expected_size > 0 and downloaded < int(expected_size * 0.9)):
         raise RuntimeError("更新包下载不完整，请重试")
     return downloaded
+
+
+def _download_multipart_url(
+    url: str,
+    part_path: Path,
+    total_size: int,
+    on_progress: Optional[Callable[[int, int], None]],
+    cancel_event: Optional[threading.Event],
+    timeout: float,
+    fallback_rate: float = 0.0,
+    workers: int = MULTIPART_WORKERS,
+) -> int:
+    """使用纯标准库 4 线程 HTTP Range 分片并发下载，支持低速熔断与无泄漏中止。"""
+    num_parts = max(1, min(int(workers or MULTIPART_WORKERS), total_size // (64 * 1024)))
+    if num_parts <= 1:
+        raise _RangeUnsupportedError("文件体积较小，直接单线程下载")
+
+    base_chunk = total_size // num_parts
+    ranges: list[tuple[int, int, int]] = []
+    for idx in range(num_parts):
+        start = idx * base_chunk
+        end = (total_size - 1) if idx == num_parts - 1 else (start + base_chunk - 1)
+        ranges.append((idx, start, end))
+
+    seg_paths = [part_path.with_name(f"{part_path.name}.seg{idx}") for idx, _, _ in ranges]
+    abort_event = threading.Event()
+    resp_lock = threading.Lock()
+    active_resps: set[Any] = set()
+    guard = _SlidingSpeedGuard(
+        total_size=total_size,
+        has_fallback=fallback_rate > 0,
+        on_progress=on_progress,
+    )
+    guard.reset_start()
+    if on_progress:
+        on_progress(0, total_size)
+
+    def _abort_all() -> None:
+        abort_event.set()
+        with resp_lock:
+            resps = list(active_resps)
+        for r in resps:
+            try:
+                r.close()
+            except Exception:
+                pass
+
+    def _fetch_segment(idx: int, start: int, end: int) -> int:
+        seg_file = seg_paths[idx]
+        expected_len = end - start + 1
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": f"{APP_NAME}-Updater/1.0",
+                "Range": f"bytes={start}-{end}",
+            },
+        )
+        written = 0
+        resp = None
+        try:
+            if abort_event.is_set() or (cancel_event is not None and cancel_event.is_set()):
+                return 0
+            resp = urllib.request.urlopen(req, timeout=timeout)
+            with resp_lock:
+                active_resps.add(resp)
+            if getattr(resp, "status", 200) != 206:
+                raise _RangeUnsupportedError(f"分片请求返回 HTTP {getattr(resp, 'status', 200)}，不支持 Range")
+            with seg_file.open("wb") as sf:
+                while written < expected_len:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise RuntimeError("更新下载已取消")
+                    if abort_event.is_set():
+                        return written
+                    read_size = min(65536, expected_len - written)
+                    chunk = resp.read1(read_size)
+                    if not chunk:
+                        break
+                    sf.write(chunk)
+                    written += len(chunk)
+                    guard.record(len(chunk))
+        except Exception:
+            _abort_all()
+            raise
+        finally:
+            if resp is not None:
+                with resp_lock:
+                    active_resps.discard(resp)
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+        if abort_event.is_set():
+            return written
+        if written != expected_len:
+            _abort_all()
+            raise RuntimeError(f"分片 {idx} 下载不完整（{written}/{expected_len}）")
+        return written
+
+    first_error: Optional[Exception] = None
+    try:
+        with ThreadPoolExecutor(max_workers=num_parts, thread_name_prefix="BattDock-DlSeg") as pool:
+            futs = [pool.submit(_fetch_segment, idx, start, end) for idx, start, end in ranges]
+            for fut in as_completed(futs):
+                try:
+                    fut.result()
+                except Exception as exc:
+                    if first_error is None or isinstance(exc, (_SlowUpdateDownload, _RangeUnsupportedError)):
+                        first_error = exc
+                    _abort_all()
+        if cancel_event is not None and cancel_event.is_set():
+            raise RuntimeError("更新下载已取消")
+        if first_error is not None:
+            raise first_error
+
+        total_merged = 0
+        with part_path.open("wb") as out_f:
+            for seg_file in seg_paths:
+                with seg_file.open("rb") as sf:
+                    while True:
+                        buf = sf.read(262144)
+                        if not buf:
+                            break
+                        out_f.write(buf)
+                        total_merged += len(buf)
+        if total_merged != total_size:
+            raise RuntimeError(f"分片拼接大小不匹配（{total_merged}/{total_size}）")
+        return total_merged
+    finally:
+        for seg_file in seg_paths:
+            try:
+                if seg_file.exists():
+                    seg_file.unlink()
+            except OSError:
+                pass
+
+
+def _download_single_url(
+    url: str,
+    part_path: Path,
+    expected_size: int,
+    on_progress: Optional[Callable[[int, int], None]],
+    cancel_event: Optional[threading.Event],
+    timeout: float,
+    fallback_rate: float = 0.0,
+) -> int:
+    supports_range, probed_total = _probe_url_range_support(url, timeout=timeout)
+    effective_total = probed_total or int(expected_size or 0)
+    if supports_range and effective_total >= MULTIPART_MIN_SIZE:
+        try:
+            return _download_multipart_url(
+                url=url,
+                part_path=part_path,
+                total_size=effective_total,
+                on_progress=on_progress,
+                cancel_event=cancel_event,
+                timeout=timeout,
+                fallback_rate=fallback_rate,
+                workers=MULTIPART_WORKERS,
+            )
+        except _RangeUnsupportedError:
+            pass  # 平滑退回单线程流式下载
+    return _download_stream_url(
+        url=url,
+        part_path=part_path,
+        expected_size=expected_size,
+        on_progress=on_progress,
+        cancel_event=cancel_event,
+        timeout=timeout,
+        fallback_rate=fallback_rate,
+    )
 
 
 def download_update_asset(
@@ -626,13 +917,16 @@ def download_update_asset(
     on_source_change: Optional[Callable[[str], None]] = None,
     probe_mirrors: bool = True,
 ) -> Path:
-    """仅通过 HTTPS 流式下载 Release ZIP 压缩包，支持国内加速节点并发测速择优与失败自动切换。"""
+    """仅通过 HTTPS 下载 Release ZIP 压缩包：并发真实带宽测速、4 线程 Range 分片下载、低速熔断切源与自动退回单流。"""
     if not asset_url.startswith("https://"):
         raise ValueError("出于安全限制，仅允许通过 HTTPS 下载更新包")
 
     candidates = build_candidate_urls(asset_url, update_source=update_source, custom_mirror=custom_mirror)
     if not candidates:
         raise ValueError("未找到可用的 HTTPS 下载地址")
+    with _PROBE_CAP_LOCK:
+        for _lbl, u in candidates:
+            _PROBE_CAPABILITIES.pop(u, None)
     ranked = (
         _measure_candidate_urls(candidates, probe_timeout=3.5)
         if probe_mirrors else [(0.0, item) for item in candidates]
@@ -641,19 +935,38 @@ def download_update_asset(
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
     part_path = dest_zip.with_suffix(".zip.part")
     last_error: Optional[Exception] = None
+    slow_retried: set[str] = set()
+
+    # 单调进度包装，确保切源重下时 UI 进度平滑不倒退
+    progress_lock = threading.Lock()
+    high_water = [0]
+
+    def _monotonic_progress(done: int, total: int) -> None:
+        if not on_progress:
+            return
+        with progress_lock:
+            eff_done = max(int(done), high_water[0])
+            if total > 0:
+                eff_done = min(eff_done, int(total))
+            high_water[0] = eff_done
+        on_progress(eff_done, total)
+
+    progress_cb = _monotonic_progress if on_progress is not None else None
 
     for index, (rate, (label, url)) in enumerate(ranked):
         if cancel_event is not None and cancel_event.is_set():
             raise RuntimeError("更新下载已取消")
         if on_source_change:
             on_source_change(label)
-        fallback_rate = ranked[index + 1][0] if rate > 0 and index + 1 < len(ranked) else 0.0
+        has_next = (index + 1 < len(ranked)) and (url not in slow_retried)
+        next_rate = ranked[index + 1][0] if index + 1 < len(ranked) else 0.0
+        fallback_rate = (next_rate if next_rate > 0 else 1.0) if has_next else 0.0
         try:
             _download_single_url(
                 url=url,
                 part_path=part_path,
                 expected_size=expected_size,
-                on_progress=on_progress,
+                on_progress=progress_cb,
                 cancel_event=cancel_event,
                 timeout=timeout,
                 fallback_rate=fallback_rate,
@@ -670,8 +983,9 @@ def download_update_asset(
                 pass
             if cancel_event is not None and cancel_event.is_set():
                 raise RuntimeError("更新下载已取消") from exc
-            if isinstance(exc, _SlowUpdateDownload):
-                # 备用节点均失败时，允许该节点完成下载。
+            if isinstance(exc, _SlowUpdateDownload) and url not in slow_retried:
+                # 若所有备用节点均失败，允许该低速节点作为保底完成下载（不再二次熔断）。
+                slow_retried.add(url)
                 ranked.append((0.0, (label, url)))
             last_error = exc
             continue

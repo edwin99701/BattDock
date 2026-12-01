@@ -43,10 +43,11 @@ RELEASES_PAGE_URL = f"{GITHUB_REPO_URL}/releases"
 LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
 LATEST_DOWNLOAD_BASE = f"{GITHUB_REPO_URL}/releases/latest/download"
 
-# 经实测可用的公开 HTTPS 国内 GitHub Release 下载加速节点（按优先级排序，运行时自动测速择优并支持故障切换与官方直连兜底）
+# 经实测可用的公开 HTTPS 国内 GitHub Release 下载加速节点（按实测吞吐与稳定性排序，运行时并发测速择优并支持低速熔断切源与官方直连兜底）
 CN_GITHUB_MIRRORS: tuple[tuple[str, str], ...] = (
-    ("gh-proxy.org", "https://gh-proxy.org/"),
     ("gh-proxy.com", "https://gh-proxy.com/"),
-    ("ghfast.top", "https://ghfast.top/"),
+    ("hk.gh-proxy.org", "https://hk.gh-proxy.org/"),
+    ("gh-proxy.org", "https://gh-proxy.org/"),
     ("ghfile.geekertao.top", "https://ghfile.geekertao.top/"),
+    ("ghfast.top", "https://ghfast.top/"),
 )

@@ -10,10 +10,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from dataclasses import dataclass
 from typing import Optional
+
+_logger = logging.getLogger(__name__)
 
 import hid
 
@@ -25,12 +28,14 @@ from .base import (
     KIND_MOUSE,
     KIND_OTHER,
     STATUS_PROTOCOL,
+    STATUS_UNSUPPORTED,
     get_hid_report_lengths,
     hid_drain,
     interpolate_voltage,
     make_cached_device,
     pad_report,
 )
+from .hid_topology import hid_physical_groups, is_bluetooth_hid
 
 LOGITECH_VID = 0x046D
 SW_ID = 0x0C  # 与 Solaar(0x0B)/G HUB(0x0D) 区分
@@ -151,20 +156,35 @@ class _HidppLink:
     def __init__(self, short_path: Optional[bytes], long_path: Optional[bytes]) -> None:
         self.short_dev: Optional[hid.device] = None
         self.long_dev: Optional[hid.device] = None
-        try:
-            if short_path:
-                d = hid.device()
+        last_err: Optional[OSError] = None
+        if short_path:
+            d = hid.device()
+            try:
                 d.open_path(short_path)
                 hid_drain(d, 7, 4, 5)
                 self.short_dev = d
-            if long_path:
-                d = hid.device()
+            except OSError as exc:
+                last_err = exc
+                try:
+                    d.close()
+                except Exception:
+                    pass
+        if long_path:
+            d = hid.device()
+            try:
                 d.open_path(long_path)
                 hid_drain(d, 20, 4, 5)
                 self.long_dev = d
-        except Exception:
-            self.close()
-            raise
+            except OSError as exc:
+                last_err = exc
+                try:
+                    d.close()
+                except Exception:
+                    pass
+        if self.short_dev is None and self.long_dev is None:
+            if last_err is not None:
+                raise last_err
+            raise OSError("未找到可用的 Logitech HID++ 通道")
 
     def close(self) -> None:
         for d in (self.short_dev, self.long_dev):
@@ -191,36 +211,44 @@ class _HidppLink:
         return None
 
     def ping(self, dev_idx: int) -> str:
-        """返回 'hidpp20' / 'hidpp10' / 'offline' / 'empty'。"""
+        """循环过滤无关异步事件/G HUB 噪声包，精准区分空槽、休眠与无有效应答。"""
         mark = 0xAA
         if self.short_dev is not None:
             pkt = [0x10, dev_idx, 0x00, 0x10 | SW_ID, 0x00, 0x00, mark]
             try:
                 self.short_dev.write(pkt)
             except OSError:
-                return "empty"
+                return "unavailable"
         elif self.long_dev is not None:
             pkt = pad_report(20, [0x11, dev_idx, 0x00, 0x10 | SW_ID, 0x00, 0x00, mark])
             try:
                 self.long_dev.write(pkt)
             except OSError:
-                return "empty"
+                return "unavailable"
         else:
-            return "empty"
+            return "unavailable"
 
-        r = self._read_reply(dev_idx, 350)
-        if not r:
-            return "empty"
-        if r[2] == 0x8F:  # HID++ 1.0 error
-            err = r[5] if len(r) > 5 else 0
-            if err == 0x01:
-                return "hidpp10"
-            if err in (0x04, 0x09):
-                return "offline"
-            return "empty"
-        if r[2] == 0x00 and (r[3] & 0x0F) == SW_ID and len(r) >= 7 and r[6] == mark:
-            return "hidpp20"
-        return "empty"
+        deadline = time.monotonic() + 0.42
+        while time.monotonic() < deadline:
+            rem_ms = max(25, int((deadline - time.monotonic()) * 1000))
+            r = self._read_reply(dev_idx, min(200, rem_ms))
+            if not r:
+                break
+            if r[2] == 0x8F:  # HID++ 1.0 error: [10/11, idx, 8F, orig_subid, orig_addr, err, ...]
+                # 仅接受匹配本次 ping 请求 (subid=0x00, sw_id=SW_ID) 的错误回包，忽略其他软件的噪声包
+                if len(r) < 6 or r[3] != 0x00 or (r[4] & 0x0F) != SW_ID:
+                    continue
+                err = r[5]
+                if err == 0x01:
+                    return "hidpp10"
+                if err in (0x04, 0x09):
+                    return "offline"
+                return "empty" if err == 0x08 else "unavailable"
+            if r[2] == 0x00 and (r[3] & 0x0F) == SW_ID and len(r) >= 7 and r[6] == mark:
+                return "hidpp20"
+            if r[2] == 0xFF and len(r) >= 6 and r[3] == 0x00 and (r[4] & 0x0F) == SW_ID:
+                return "unavailable"
+        return "unavailable"
 
     def call_20(self, dev_idx: int, feat_idx: int, func_id: int, params: list[int] | None = None) -> Optional[list[int]]:
         if self.long_dev is None:
@@ -237,7 +265,7 @@ class _HidppLink:
                 break
             if r[0] == 0x11 and r[2] == feat_idx and (r[3] & 0x0F) == SW_ID and ((r[3] >> 4) & 0x0F) == (func_id & 0x0F):
                 return r[4:]
-            if r[2] == 0xFF and len(r) >= 6:  # HID++ 2.0 error
+            if r[2] == 0xFF and len(r) >= 6 and r[3] == feat_idx and (r[4] & 0x0F) == SW_ID:
                 return None
         return None
 
@@ -253,14 +281,26 @@ class LogitechHidppProvider(BatteryProvider):
     def __init__(self) -> None:
         self._slots: dict[str, _SlotCache] = {}
         self._headset_cache: dict[str, DeviceBattery] = {}
+        self._channel_indices: dict[int, dict[str, int]] = {}
+        self.disconnected_device_ids: set[str] = set()
+        self._last_query_stats: dict[str, object] = {}
 
-    def on_device_change(self) -> None:
-        self._slots.clear()
-        self._headset_cache.clear()
+    def get_last_query_stats(self) -> dict[str, object]:
+        return dict(self._last_query_stats)
 
-    def on_power_resume(self) -> None:
-        self._slots.clear()
-        self._headset_cache.clear()
+    def _slot_unavailable(self, slot: _SlotCache, device_id: str, pid: int, path, *, asleep: bool) -> DeviceBattery:
+        return DeviceBattery(
+            device_id=device_id, name=slot.name, brand="Logitech", kind=slot.kind,
+            connection_mode="休眠" if asleep else ("2.4G" if 0xC500 <= pid <= 0xC5FF else "有线"),
+            vid=LOGITECH_VID, pid=pid, connected=True, online=False, asleep=asleep,
+            percent=slot.last_percent if asleep else None, charging=slot.last_charging if asleep else False,
+            full=slot.last_full if asleep else False, voltage_mv=slot.last_voltage if asleep else None,
+            support_status=STATUS_PROTOCOL, status_detail="休眠中" if asleep else "读取失败",
+            provider_name=self.name, timestamp=slot.last_success_ts or time.time(),
+            last_success_ts=slot.last_success_ts, from_cache=asleep and slot.last_success_ts is not None,
+            stale=True, hid_path=path,
+            diagnostic={"failure_reason": "device_asleep" if asleep else "read_failed"},
+        )
 
     def _describe_slot(self, link: _HidppLink, dev_idx: int, pid: int) -> Optional[_SlotCache]:
         slot = _SlotCache(
@@ -326,6 +366,7 @@ class LogitechHidppProvider(BatteryProvider):
         for pid, colls in grouped.items():
             name, _up, _u, fidx, cmd, curve = LOGITECH_HEADSETS[pid]
             parsed = None
+            matched_path = colls[0]["path"] if colls else None
             for c in colls:
                 path = c["path"]
                 in_len, out_len, _ = get_hid_report_lengths(path)
@@ -344,10 +385,12 @@ class LogitechHidppProvider(BatteryProvider):
                             continue
                         if len(raw) >= 7 and raw[0] == 0x11 and raw[2] == fidx:
                             parsed = parse_logitech_headset_voltage(raw, curve)
+                            matched_path = path
                             break
                     if parsed is not None and parsed[0]:
                         break
                 except OSError:
+                    self._last_query_stats["io_error"] = True
                     continue
                 finally:
                     try:
@@ -381,6 +424,7 @@ class LogitechHidppProvider(BatteryProvider):
                     last_success_ts=now_ts,
                     from_cache=False,
                     stale=False,
+                    hid_path=matched_path,
                 )
                 self._headset_cache[dev_id] = item
                 out.append(item)
@@ -421,15 +465,19 @@ class LogitechHidppProvider(BatteryProvider):
                         last_success_ts=None,
                         from_cache=False,
                         stale=True,
+                        hid_path=matched_path,
                     )
                 )
         return out
 
     def poll(self, hid_snapshot: list[dict]) -> list[DeviceBattery]:
+        self.disconnected_device_ids.clear()
+        self._last_query_stats = {"timeouts": 0, "retries": 0, "io_error": False}
         results = self._poll_headsets(hid_snapshot)
 
         # 按 USB 接口分组处理 HID++ 接收器与有线设备（排除摄像头 0x0800..0x09FF 与已处理的耳机）
         channels: dict[str, list[dict]] = {}
+        logitech_collections = []
         for d in hid_snapshot:
             if d.get("vendor_id") != LOGITECH_VID:
                 continue
@@ -440,9 +488,11 @@ class LogitechHidppProvider(BatteryProvider):
             if not path:
                 continue
             # 跳过 BLE HID（由 Windows Bluetooth 统一读取）
-            if b"{00001812-" in path.lower():
+            if is_bluetooth_hid(d):
                 continue
-            channels.setdefault(_channel_key(path), []).append(d)
+            logitech_collections.append(d)
+        for (_, _, identity), rows in hid_physical_groups(logitech_collections).items():
+            channels.setdefault(identity, []).extend(rows)
 
         # 清理已拔出通道的历史槽位缓存，防止重插/更换接收器串线
         present_ch_keys = set(channels.keys())
@@ -450,19 +500,12 @@ class LogitechHidppProvider(BatteryProvider):
             if old_sk.rsplit("#", 1)[0] not in present_ch_keys:
                 del self._slots[old_sk]
 
-        # 统计同 PID 接收器数量，若插入多个同 PID 接收器则附加通道短序号防 device_id 冲突
-        pid_channel_counts: dict[int, int] = {}
-        for _ck, _cols in channels.items():
-            p0 = int(_cols[0].get("product_id", 0))
-            pid_channel_counts[p0] = pid_channel_counts.get(p0, 0) + 1
-        pid_seen_idx: dict[int, int] = {}
-
         for ch_key, colls in channels.items():
             short_path: Optional[bytes] = None
             long_path: Optional[bytes] = None
             pid = colls[0].get("product_id", 0)
-            ch_ord = pid_seen_idx.get(pid, 0)
-            pid_seen_idx[pid] = ch_ord + 1
+            indices_by_channel = self._channel_indices.setdefault(pid, {})
+            ch_ord = indices_by_channel.setdefault(ch_key, len(indices_by_channel))
             for c in colls:
                 if c.get("usage_page", 0) < 0xFF00:
                     continue
@@ -477,59 +520,40 @@ class LogitechHidppProvider(BatteryProvider):
             is_receiver = 0xC500 <= pid <= 0xC5FF
             conn_mode = "2.4G" if is_receiver else "有线"
             indices = (1, 2, 3, 4, 5, 6) if is_receiver else (0xFF,)
+            source_path = long_path or short_path
 
             link: Optional[_HidppLink] = None
             try:
                 link = _HidppLink(short_path, long_path)
                 for dev_idx in indices:
                     slot_key = f"{ch_key}#{dev_idx}"
-                    dev_id = (
-                        f"logitech:{pid:04x}:{dev_idx}"
-                        if pid_channel_counts.get(pid, 1) <= 1 or ch_ord == 0
-                        else f"logitech:{pid:04x}:{dev_idx}:r{ch_ord}"
-                    )
+                    dev_id = f"logitech:{pid:04x}:{dev_idx}" + (f":r{ch_ord}" if ch_ord else "")
                     ping_res = link.ping(dev_idx)
                     if ping_res == "empty":
-                        continue
-                    if ping_res == "offline":
-                        cached = self._slots.get(slot_key)
-                        if cached and cached.feature_index:
-                            last_ok = cached.last_success_ts
-                            results.append(
-                                DeviceBattery(
-                                    device_id=dev_id,
-                                    name=cached.name,
-                                    brand="Logitech",
-                                    kind=cached.kind,
-                                    connection_mode="休眠",
-                                    vid=LOGITECH_VID,
-                                    pid=pid,
-                                    connected=True,
-                                    online=False,
-                                    asleep=True,
-                                    percent=cached.last_percent,
-                                    charging=cached.last_charging,
-                                    full=cached.last_full,
-                                    voltage_mv=cached.last_voltage,
-                                    support_status=STATUS_PROTOCOL,
-                                    status_detail="休眠中",
-                                    provider_name=self.name,
-                                    timestamp=last_ok if last_ok is not None else time.time(),
-                                    last_success_ts=last_ok,
-                                    from_cache=last_ok is not None,
-                                    stale=True,
-                                )
-                            )
-                        continue
-                    if ping_res != "hidpp20":
+                        # 对已知配对槽位复核一次，避免总线上瞬态错误码误删正在使用的设备
+                        if slot_key in self._slots:
+                            self._last_query_stats["retries"] = int(self._last_query_stats.get("retries", 0)) + 1
+                            ping_res = link.ping(dev_idx)
+                        if ping_res == "empty":
+                            self._slots.pop(slot_key, None)
+                            self.disconnected_device_ids.add(dev_id)
+                            continue
+                    if ping_res in ("offline", "unavailable"):
+                        if ping_res == "unavailable":
+                            self._last_query_stats["timeouts"] = int(self._last_query_stats.get("timeouts", 0)) + 1
+                        if cached := self._slots.get(slot_key):
+                            results.append(self._slot_unavailable(
+                                cached, dev_id, pid, source_path, asleep=ping_res == "offline",
+                            ))
                         continue
 
                     slot = self._slots.get(slot_key)
-                    if slot is None:
+                    if ping_res == "hidpp20" and (slot is None or not slot.feature_index):
                         slot = self._describe_slot(link, dev_idx, pid)
-                        if slot:
+                        if slot and slot.feature_index:
                             self._slots[slot_key] = slot
                     if not slot or not slot.feature_index:
+                        # 天生无电量特性的基础款罗技有线设备默认不污染主列表
                         continue
 
                     func_id = 1 if slot.feature_id == 0x1004 else 0
@@ -537,32 +561,8 @@ class LogitechHidppProvider(BatteryProvider):
                     parsed = parse_hidpp_battery(slot.feature_id, params) if params else None
                     now_ts = time.time()
                     if parsed is None:
-                        if slot.last_success_ts is not None:
-                            results.append(
-                                DeviceBattery(
-                                    device_id=dev_id,
-                                    name=slot.name,
-                                    brand="Logitech",
-                                    kind=slot.kind,
-                                    connection_mode=conn_mode,
-                                    vid=LOGITECH_VID,
-                                    pid=pid,
-                                    connected=True,
-                                    online=False,
-                                    asleep=False,
-                                    percent=slot.last_percent,
-                                    charging=slot.last_charging,
-                                    full=slot.last_full,
-                                    voltage_mv=slot.last_voltage,
-                                    support_status=STATUS_PROTOCOL,
-                                    status_detail="读取失败",
-                                    provider_name=self.name,
-                                    timestamp=slot.last_success_ts,
-                                    last_success_ts=slot.last_success_ts,
-                                    from_cache=True,
-                                    stale=True,
-                                )
-                            )
+                        self._last_query_stats["timeouts"] = int(self._last_query_stats.get("timeouts", 0)) + 1
+                        results.append(self._slot_unavailable(slot, dev_id, pid, source_path, asleep=False))
                         continue
                     online, pct, charging, full, mv = parsed
                     if online:
@@ -597,10 +597,18 @@ class LogitechHidppProvider(BatteryProvider):
                             last_success_ts=slot.last_success_ts,
                             from_cache=not online and slot.last_success_ts is not None,
                             stale=not online,
+                            hid_path=source_path,
                         )
                     )
-            except OSError:
-                pass
+            except OSError as exc:
+                # 通道打开失败或路径失效时，主动上报 io_error 触发自动重扫，并保留该通道已识别设备绝不消失
+                self._last_query_stats["io_error"] = True
+                _logger.warning("Logitech HID++ 通道访问失败 pid=0x%04X: %s", pid, exc)
+                for dev_idx in indices:
+                    slot_key = f"{ch_key}#{dev_idx}"
+                    if cached := self._slots.get(slot_key):
+                        dev_id = f"logitech:{pid:04x}:{dev_idx}" + (f":r{ch_ord}" if ch_ord else "")
+                        results.append(self._slot_unavailable(cached, dev_id, pid, source_path, asleep=False))
             finally:
                 if link is not None:
                     link.close()

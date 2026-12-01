@@ -21,12 +21,20 @@ KIND_MOUSE = "mouse"
 KIND_HEADSET = "headset"
 KIND_EARBUDS = "earbuds"
 KIND_KEYBOARD = "keyboard"
+KIND_GAMEPAD = "gamepad"
 KIND_OTHER = "other"
 
 # 兼容性验证状态（严格区分三类，绝不虚报真实硬件验证）
 STATUS_VERIFIED = "verified_hardware"   # 已在真实硬件上验证
 STATUS_PROTOCOL = "protocol_ready"      # 协议已实现，待实机验证
 STATUS_UNSUPPORTED = "unsupported"      # 暂不支持读取真实电量
+
+# 设备识别与电量读取解耦状态机
+DEVICE_STATE_RECOGNIZED = "recognized"
+DEVICE_STATE_BATTERY_SUPPORTED = "battery_supported"
+DEVICE_STATE_BATTERY_UNSUPPORTED = "battery_unsupported"
+DEVICE_STATE_BATTERY_READ_FAILED = "battery_read_failed"
+DEVICE_STATE_DISCONNECTED = "disconnected"
 
 
 @dataclass
@@ -72,10 +80,36 @@ class DeviceBattery:
     from_cache: bool = False                 # 本次结果是否来自适配器/节流/系统缓存
     stale: bool = False                      # 数据是否已过期/读取失败后不可再作为实时电量使用
     diagnostic: Optional[dict[str, Any]] = None  # 脱敏原始读取、充电切换与跳变复核诊断数据
+    hid_path: bytes | str | None = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         d = asdict(self)
+        d.pop("hid_path")
+        d["device_state"] = self.device_state
         return d
+
+    @property
+    def device_state(self) -> str:
+        """统一设备状态机：将设备存在性与电量读取状态严格解耦。"""
+        if not self.connected:
+            return DEVICE_STATE_DISCONNECTED
+        if self.support_status == STATUS_UNSUPPORTED and self.percent is None and self.sub_batteries is None:
+            return DEVICE_STATE_BATTERY_UNSUPPORTED
+        if self.asleep or self.stale or not self.online:
+            return DEVICE_STATE_BATTERY_READ_FAILED
+        if self.percent is not None or self.sub_batteries is not None:
+            return DEVICE_STATE_BATTERY_SUPPORTED
+        return DEVICE_STATE_RECOGNIZED
+
+    @property
+    def battery_status_text(self) -> str:
+        if not self.connected or self.asleep or self.percent is not None:
+            return ""
+        if self.support_status == STATUS_UNSUPPORTED:
+            return "电量不可读"
+        if self.stale and self.status_detail == "读取失败":
+            return "电量读取失败"
+        return ""
 
 
 def make_cached_device(
@@ -138,6 +172,7 @@ def make_cached_device(
         from_cache=True,
         stale=stale,
         diagnostic=diag,
+        hid_path=prev.hid_path,
     )
 
 

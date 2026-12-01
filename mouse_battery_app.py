@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -38,15 +39,19 @@ from app_config import (
     is_autostart_enabled,
     load_config,
     migrate_legacy_autostart,
+    normalize_manual_device_rules,
     normalize_tiers,
+    remove_manual_device_rule,
     resolve_effective_animations,
     resolve_effective_theme,
     save_config,
     set_autostart,
     set_device_pref,
+    upsert_manual_device_rule,
 )
 from brand import (
     APP_ALERT_TITLE,
+    APP_EXE_NAME,
     APP_MAIN_TITLE,
     APP_NAME,
     APP_SETTINGS_TITLE,
@@ -71,12 +76,16 @@ from device_icons import get_device_icons_svg_map, render_device_icon_pil
 from floating_widget import (
     DesktopFloatingWidget,
     EDGE_MARGIN,
+    EXCLUDED_EXTERNAL_WINDOW_CLASSES,
     FloatingDeviceItem,
     _try_win11_round_corners,
     apply_non_activating_tool_style,
     apply_window_rounded_corners,
     draw_battery_icon,
+    get_window_class_name,
+    get_window_process_id,
     is_exclusive_fullscreen_active,
+    is_own_process_window,
     is_windows_11,
     paint_winforms_rounded_border,
     play_alert_sound,
@@ -88,6 +97,7 @@ from providers import (
     DeviceBattery,
     DeviceManager,
     KIND_EARBUDS,
+    KIND_GAMEPAD,
     KIND_HEADSET,
     KIND_KEYBOARD,
     KIND_MOUSE,
@@ -262,6 +272,21 @@ def _get_tray_work_area() -> tuple[int, int, int, int]:
     return _get_tray_monitor_metrics()[0]
 
 
+def _get_rect_monitor_work_area_and_scale(x: int, y: int, w: int, h: int) -> tuple[tuple[int, int, int, int], float]:
+    """获取指定矩形所在显示器的可用工作区与 DPI 缩放比（支持多显示器悬浮窗贴边与拖放）。"""
+    if sys.platform != "win32":
+        return _get_monitor_work_area_and_scale(0)
+    try:
+        user32 = ctypes.windll.user32
+        rc = wintypes.RECT(int(x), int(y), int(x) + max(1, int(w)), int(y) + max(1, int(h)))
+        hmon = user32.MonitorFromRect(ctypes.byref(rc), 2)  # MONITOR_DEFAULTTONEAREST
+        if hmon:
+            return _get_monitor_work_area_and_scale(hmon)
+    except Exception:
+        pass
+    return _get_tray_monitor_metrics()
+
+
 def _get_work_area_for_window(hwnd: int) -> tuple[int, int, int, int]:
     work, _ = _get_window_monitor_work_area_and_scale(hwnd)
     return work
@@ -291,6 +316,8 @@ def _get_dpi_scale(hwnd: int) -> float:
 
 
 def _set_window_pos(hwnd: int, x: int, y: int, w: int, h: int, topmost: Optional[bool] = None) -> None:
+    if not is_own_process_window(hwnd):
+        return
     SWP_NOACTIVATE = 0x0010
     SWP_NOZORDER = 0x0004
     flags = SWP_NOACTIVATE
@@ -320,13 +347,11 @@ def _ensure_taskbar_toggle_style(hwnd: int) -> bool:
       保持纯无边框尺寸与 Win10/11 圆角零破坏，且不干扰任务栏右键菜单与关闭拦截。
     - 幂等操作：样式位已齐全时直接返回 True，不触发额外消息或界面闪动。
     """
-    if sys.platform != "win32" or not hwnd:
+    if not is_own_process_window(hwnd):
         return False
     try:
         user32 = ctypes.windll.user32
         hw = wintypes.HWND(hwnd)
-        if not user32.IsWindow(hw):
-            return False
         GWL_STYLE = -16
         WS_MINIMIZEBOX = 0x00020000
         WS_SYSMENU = 0x00080000
@@ -365,7 +390,7 @@ def _ensure_taskbar_toggle_style(hwnd: int) -> bool:
 
 def _apply_window_chrome(hwnd: int, is_dark: bool, radius_dip: int = 10) -> None:
     """Windows 10/11 通用轻量窗口装饰：补齐任务栏切换样式，Win11 原生 DWM 圆角，Win10 高 DPI 区域圆角。"""
-    if sys.platform != "win32" or not hwnd:
+    if not is_own_process_window(hwnd):
         return
     _ensure_taskbar_toggle_style(hwnd)
     try:
@@ -752,7 +777,7 @@ def _is_window_alive(win: Optional[webview.Window], hwnd: int = 0) -> bool:
                 h = int(hwnd or 0)
         if not h:
             return False
-        if sys.platform == "win32" and not ctypes.windll.user32.IsWindow(wintypes.HWND(h)):
+        if sys.platform == "win32" and not is_own_process_window(h):
             return False
         return True
     except Exception:
@@ -798,13 +823,11 @@ def _clear_native_pointer_state(win: Optional[webview.Window]) -> None:
 
 def _bring_hwnd_to_foreground(hwnd: int, keep_topmost: bool = False) -> None:
     """将主窗口可靠置于前台（兼容从系统托盘或重复运行 EXE 唤出，避免 Windows 前台锁阻拦）。"""
-    if sys.platform != "win32" or not hwnd:
+    if not is_own_process_window(hwnd):
         return
     try:
         user32 = ctypes.windll.user32
         hw = wintypes.HWND(hwnd)
-        if not user32.IsWindow(hw):
-            return
         if user32.IsIconic(hw):
             user32.ShowWindow(hw, 9)  # SW_RESTORE
         SWP_NOMOVE = 0x0002
@@ -884,6 +907,7 @@ def _kind_cn(kind: str) -> str:
         KIND_HEADSET: "耳机",
         KIND_EARBUDS: "耳机",
         KIND_KEYBOARD: "键盘",
+        KIND_GAMEPAD: "手柄",
     }.get(kind, "外设")
 
 
@@ -970,11 +994,21 @@ def evaluate_tiered_alerts(
 class MouseBatteryApp:
     def __init__(self, start_hidden: bool = False) -> None:
         self.cfg: AppConfig = load_config()
+        self.cfg.manual_devices = normalize_manual_device_rules(getattr(self.cfg, "manual_devices", []))
         self.start_hidden = start_hidden
         self._allow_show = not start_hidden
         self.manager = DeviceManager(debug_log_path=DATA_DIR / "hid_diagnostics.log")
         self.manager.set_debug_logging(self.cfg.debug_logging, DATA_DIR / "hid_diagnostics.log")
+        self.manager.set_manual_rules(self.cfg.manual_devices)
         self.devices: list[DeviceBattery] = []
+        self._manual_scan_lock = threading.Lock()
+        self._manual_scan_state: dict[str, Any] = {
+            "scanning": False,
+            "probing": False,
+            "candidates": [],
+            "probe_result": None,
+            "error": "",
+        }
         self._known_devices: dict[str, DeviceBattery] = {}
         self._last_poll_ts: float = 0.0
 
@@ -1000,7 +1034,7 @@ class MouseBatteryApp:
         self._active_bg_threads: set[str] = set()
         self._poll_lock = threading.Lock()
         self._poll_running = threading.Event()
-        self._pending_lock = threading.Lock()
+        self._pending_lock = threading.RLock()
         self._pending_poll: Optional[tuple[str, bool, bool]] = None
         self._last_applied_poll_seq: int = 0
         self._charging_boost_until_mono: float = 0.0
@@ -1008,6 +1042,7 @@ class MouseBatteryApp:
         self._last_manual_refresh_mono: float = 0.0
         self._last_wakeup_poll_mono: float = 0.0
         self._device_change_hwnd: int = 0
+        self._device_watch_error: str = ""
         self._device_change_timer: Optional[threading.Timer] = None
         self._device_change_first_mono: float = 0.0
         self._session_hooked = False
@@ -1017,6 +1052,9 @@ class MouseBatteryApp:
         self._alert_lock = threading.Lock()
         self._tray_lock = threading.RLock()
         self._tray: Optional[TrayIconController] = None
+        self._floating_save_lock = threading.Lock()
+        self._floating_save_pending = False
+        self._floating_save_active = False
         self._stop_event = threading.Event()
         self._alerted_tiers: dict[str, set[int]] = {}
         self._last_alert_ts: dict[str, float] = {}
@@ -1062,6 +1100,8 @@ class MouseBatteryApp:
             get_dpi_scale=lambda: _get_tray_monitor_metrics()[1],
             on_position_saved=self._on_floating_position_saved,
             on_double_click=self.show_main_window,
+            get_work_area_for_rect=_get_rect_monitor_work_area_and_scale,
+            on_dock_edge_changed=self._on_floating_dock_edge_changed,
         )
 
         # 系统托盘悬停紧凑电量浮层（独立非激活工具窗，复用当前设备快照，零新增轮询）
@@ -1104,6 +1144,7 @@ class MouseBatteryApp:
             d["display_name"] = display_name
             d["connection_label"] = _connection_label(dev)
             d["live_percent"] = live_pct
+            d["battery_status_text"] = dev.battery_status_text
             d["last_success_str"] = (
                 datetime.fromtimestamp(last_ok_ts).strftime("%H:%M") if last_ok_ts else ""
             )
@@ -1115,8 +1156,10 @@ class MouseBatteryApp:
                 charging=dev.charging if not is_stale else False,
                 full=dev.full if not is_stale else False,
                 percent=live_pct,
+                battery_status=dev.battery_status_text,
             )
             d["support_label"] = _support_label(dev.support_status)
+            d["manual_rule_id"] = dev.device_id if dev.provider_name == "manual_binding" else ""
             d["pref"] = asdict(pref)
             d["effective_tiers"] = tiers
             d["alert_level"] = self._compute_alert_level(dev, tiers)
@@ -1196,6 +1239,8 @@ class MouseBatteryApp:
 
         with self._update_lock:
             upd_snapshot = dict(self._update_state)
+        with self._manual_scan_lock:
+            manual_scan_snapshot = dict(self._manual_scan_state)
 
         return {
             "app_name": APP_NAME,
@@ -1208,6 +1253,8 @@ class MouseBatteryApp:
             "config": asdict(self.cfg),
             "devices": visible_devices,
             "all_devices": all_devices,
+            "manual_devices": normalize_manual_device_rules(getattr(self.cfg, "manual_devices", [])),
+            "manual_scan_state": manual_scan_snapshot,
             "device_icons": get_device_icons_svg_map(20),
             "updated_str": updated_str,
             "auto_monitor": bool(self.cfg.auto_monitor),
@@ -1412,26 +1459,66 @@ class MouseBatteryApp:
             pass
 
     def _on_floating_position_saved(self, x: int, y: int) -> None:
-        fcfg = get_floating_config(self.cfg)
-        fcfg.position_preset = "custom"
-        fcfg.x = int(x)
-        fcfg.y = int(y)
-        self.cfg.floating = asdict(fcfg)
-        save_config(self.cfg)
-        self._push_state_to_ui()
+        """WinForms 事件中只更新内存位置。后台合并持久化和界面同步。"""
+        with self._floating_save_lock:
+            if self._quitting:
+                return
+            self.cfg.floating = {**self.cfg.floating, "position_preset": "custom", "x": int(x), "y": int(y)}
+            self._floating_save_pending = True
+            if self._floating_save_active:
+                return
+            self._floating_save_active = True
+        threading.Thread(target=self._flush_floating_position, daemon=True, name="BattDock-FloatingSave").start()
+
+    def _on_floating_dock_edge_changed(self, edge: str) -> None:
+        """记录贴边方向而不覆盖正常展开坐标或预设位置。"""
+        clean_edge = str(edge or "").strip()
+        with self._floating_save_lock:
+            if self._quitting:
+                return
+            if str(self.cfg.floating.get("dock_edge", "") or "") == clean_edge:
+                return
+            self.cfg.floating = {**self.cfg.floating, "dock_edge": clean_edge}
+            self._floating_save_pending = True
+            if self._floating_save_active:
+                return
+            self._floating_save_active = True
+        threading.Thread(target=self._flush_floating_position, daemon=True, name="BattDock-FloatingSave").start()
+
+    def _flush_floating_position(self) -> None:
+        try:
+            while True:
+                with self._floating_save_lock:
+                    if not self._floating_save_pending:
+                        self._floating_save_active = False
+                        return
+                    self._floating_save_pending = False
+                try:
+                    save_config(self.cfg)
+                    if not self._quitting:
+                        self._push_state_to_ui()
+                except Exception:
+                    logging.getLogger(__name__).exception("后台保存悬浮窗位置或推送界面失败")
+        finally:
+            with self._floating_save_lock:
+                self._floating_save_active = False
 
     def _find_hwnd_for(self, win: Optional[webview.Window], title: str) -> int:
+        """优先读取自身 WinForms/pywebview 句柄；仅在必要时用进程隔离的 EnumWindows 兜底。"""
         if win is not None:
             native = getattr(win, "native", None)
-            if native is not None:
+            if native is not None and not getattr(native, "IsDisposed", False):
+                hwnd = 0
                 try:
-                    return int(native.Handle.ToInt64())
+                    hwnd = int(native.Handle.ToInt64())
                 except Exception:
                     try:
-                        return int(native.Handle)
+                        hwnd = int(native.Handle)
                     except Exception:
-                        pass
-        return int(ctypes.windll.user32.FindWindowW(None, title) or 0)
+                        hwnd = 0
+                if hwnd and is_own_process_window(hwnd):
+                    return hwnd
+        return _find_own_window_hwnd_by_title(title)
 
     # ================= 窗口控制（主窗口 & 独立设置窗口） =================
 
@@ -1452,7 +1539,7 @@ class MouseBatteryApp:
 
     def _center_main_hwnd(self) -> None:
         """将主窗口无闪烁居中对齐到当前显示器可用工作区。"""
-        if not self.hwnd:
+        if not is_own_process_window(self.hwnd):
             return
         user32 = ctypes.windll.user32
         work, scale = _get_current_monitor_work_area_and_scale()
@@ -1862,12 +1949,12 @@ class MouseBatteryApp:
                 return
             except Exception:
                 pass
-        if hwnd and ctypes.windll.user32.IsWindow(wintypes.HWND(hwnd)):
+        if is_own_process_window(hwnd):
             ctypes.windll.user32.ShowWindow(wintypes.HWND(hwnd), 6)
 
     def toggle_maximize(self, target: str = "main") -> None:
         hwnd = self.settings_hwnd if target == "settings" else self.hwnd
-        if not hwnd or not ctypes.windll.user32.IsWindow(wintypes.HWND(hwnd)):
+        if not is_own_process_window(hwnd):
             return
         user32 = ctypes.windll.user32
         is_max = bool(user32.IsZoomed(wintypes.HWND(hwnd)))
@@ -1991,16 +2078,21 @@ class MouseBatteryApp:
             self._alerted_tiers.clear()
 
         if "floating" in patch and isinstance(patch["floating"], dict):
-            fcfg = get_floating_config(self.cfg)
-            for fk, fv in patch["floating"].items():
-                if hasattr(fcfg, fk):
-                    if fk == "opacity":
-                        setattr(fcfg, fk, max(40, min(100, int(fv))))
-                    elif fk in ("enabled", "topmost", "locked"):
-                        setattr(fcfg, fk, bool(fv))
-                    else:
-                        setattr(fcfg, fk, fv)
-            self.cfg.floating = asdict(fcfg)
+            with self._floating_save_lock:
+                fcfg = get_floating_config(self.cfg)
+                for fk, fv in patch["floating"].items():
+                    if hasattr(fcfg, fk):
+                        if fk == "opacity":
+                            setattr(fcfg, fk, max(40, min(100, int(fv))))
+                        elif fk in ("enabled", "topmost", "locked", "auto_hide_edge"):
+                            setattr(fcfg, fk, bool(fv))
+                        else:
+                            setattr(fcfg, fk, fv)
+                if not fcfg.auto_hide_edge:
+                    fcfg.dock_edge = ""
+                if "position_preset" in patch["floating"] and fcfg.position_preset != "custom":
+                    fcfg.dock_edge = ""
+                self.cfg.floating = asdict(fcfg)
 
         save_config(self.cfg)
         self.manager.set_debug_logging(self.cfg.debug_logging, DATA_DIR / "hid_diagnostics.log")
@@ -2095,6 +2187,131 @@ class MouseBatteryApp:
             ids[idx], ids[target_idx] = ids[target_idx], ids[idx]
             return self.reorder_devices(ids)
         return self._build_state_dict()
+
+    def scan_manual_candidates(self) -> dict[str, Any]:
+        """在后台线程执行绕过缓存的深度只读枚举，返回未入主列表的真实物理外设候选，不阻塞 UI。"""
+        with self._manual_scan_lock:
+            if self._manual_scan_state["scanning"]:
+                return dict(self._manual_scan_state)
+            self._manual_scan_state = {
+                "scanning": True,
+                "probing": False,
+                "candidates": [],
+                "probe_result": None,
+                "error": "",
+            }
+        self._push_state_to_ui()
+
+        def _worker() -> None:
+            try:
+                cands = self.manager.scan_manual_candidates()
+                with self._manual_scan_lock:
+                    self._manual_scan_state = {
+                        "scanning": False,
+                        "probing": False,
+                        "candidates": cands,
+                        "probe_result": None,
+                        "error": "",
+                    }
+            except Exception as exc:
+                logging.getLogger(__name__).warning("后台手动识别深度枚举失败: %s", exc)
+                with self._manual_scan_lock:
+                    self._manual_scan_state = {
+                        "scanning": False,
+                        "probing": False,
+                        "candidates": [],
+                        "probe_result": None,
+                        "error": f"枚举失败：{exc}",
+                    }
+            finally:
+                if not self._quitting:
+                    self._push_state_to_ui()
+
+        threading.Thread(target=_worker, daemon=True, name="BattDock-ManualScan").start()
+        with self._manual_scan_lock:
+            return dict(self._manual_scan_state)
+
+    def probe_manual_device(
+        self,
+        candidate: dict[str, Any],
+        kind: str = "other",
+        custom_name: str = "",
+        commit_if_no_battery: bool = False,
+    ) -> dict[str, Any]:
+        """在后台线程对选中外设执行只读探测；探测到电量或用户明确确认时持久化规则并立即刷新。"""
+        if not isinstance(candidate, dict):
+            return {"ok": False, "message": "无效的候选设备"}
+        with self._manual_scan_lock:
+            if self._manual_scan_state["probing"]:
+                return dict(self._manual_scan_state)
+            self._manual_scan_state["probing"] = True
+            self._manual_scan_state["error"] = ""
+        self._push_state_to_ui()
+
+        def _worker() -> None:
+            committed = False
+            try:
+                res = self.manager.probe_manual_candidate(
+                    candidate,
+                    kind=str(kind or "other"),
+                    custom_name=str(custom_name or ""),
+                )
+                if res.get("ok") and (res.get("battery_found") or commit_if_no_battery):
+                    rule = res["rule"]
+                    upsert_manual_device_rule(self.cfg, rule)
+                    save_config(self.cfg)
+                    self.manager.set_manual_rules(self.cfg.manual_devices)
+                    committed = True
+                    res["committed"] = True
+                else:
+                    res["committed"] = False
+                with self._manual_scan_lock:
+                    self._manual_scan_state["probing"] = False
+                    self._manual_scan_state["probe_result"] = res
+                    if committed:
+                        cid = str(candidate.get("candidate_id") or "")
+                        self._manual_scan_state["candidates"] = [
+                            c for c in self._manual_scan_state.get("candidates", [])
+                            if str(c.get("candidate_id") or "") != cid
+                        ]
+            except Exception as exc:
+                logging.getLogger(__name__).warning("手动只读探测外设失败: %s", exc)
+                with self._manual_scan_lock:
+                    self._manual_scan_state["probing"] = False
+                    self._manual_scan_state["error"] = f"只读探测失败：{exc}"
+            finally:
+                if not self._quitting:
+                    if committed:
+                        self._poll_once(reason="manual_refresh", force_rescan=True, force_query=True)
+                    self._push_state_to_ui()
+
+        threading.Thread(target=_worker, daemon=True, name="BattDock-ManualProbe").start()
+        with self._manual_scan_lock:
+            return dict(self._manual_scan_state)
+
+    def remove_manual_device(self, rule_id: str) -> dict[str, Any]:
+        """移除已绑定的手动识别外设规则，同步持久化并刷新全部界面。"""
+        remove_manual_device_rule(self.cfg, str(rule_id or ""))
+        save_config(self.cfg)
+        self.manager.set_manual_rules(self.cfg.manual_devices)
+        self.devices = [d for d in self.devices if d.device_id != str(rule_id or "")]
+        self._update_tray_visual()
+        self._sync_floating_widget()
+        self._push_state_to_ui()
+        threading.Thread(
+            target=self._poll_once,
+            kwargs={"reason": "manual_refresh", "force_rescan": True, "force_query": False},
+            daemon=True,
+        ).start()
+        return self._build_state_dict()
+
+    def copy_device_fingerprint(self, fingerprint_text: str) -> dict[str, Any]:
+        """一键复制脱敏设备指纹 JSON 到系统剪贴板。"""
+        text = str(fingerprint_text or "").strip()
+        if not text:
+            return {"ok": False, "text": ""}
+        copied = self._copy_text_to_clipboard(text)
+        return {"ok": copied, "text": text}
 
     def preview_sound(self, sound_name: str = "default") -> None:
         threading.Thread(target=play_alert_sound, args=(sound_name,), daemon=True).start()
@@ -2790,10 +3007,15 @@ class MouseBatteryApp:
                 self._device_change_timer = None
             if self._device_change_hwnd and sys.platform == "win32":
                 try:
-                    ctypes.windll.user32.PostMessageW(wintypes.HWND(self._device_change_hwnd), 0x0012, 0, 0)
+                    ctypes.windll.user32.PostMessageW(wintypes.HWND(self._device_change_hwnd), 0x0010, 0, 0)
                 except Exception:
                     pass
 
+        with self._floating_save_lock:
+            position_pending = self._floating_save_pending
+            self._floating_save_pending = False
+        if position_pending:
+            save_config(self.cfg)
         self._close_alert_window(instant=True)
         self.tray_hover_popup.close()
         self.floating_widget.close()
@@ -2953,6 +3175,7 @@ class MouseBatteryApp:
                         and any(
                             d.kind == KIND_MOUSE
                             and d.connected
+                            and d.support_status != STATUS_UNSUPPORTED
                             and (d.asleep or getattr(d, "stale", False) or d.percent is None)
                             for d in self.devices
                         )
@@ -2967,7 +3190,7 @@ class MouseBatteryApp:
         """USB/HID 设备插拔防抖回调：优先快速响应插线充电（0.35s），防止连续总线事件无限推迟刷新。"""
         if self._stop_event.is_set():
             return
-        self.manager.mark_hid_dirty("device_change")
+        self.manager.mark_hid_dirty("interface_change" if fast else "device_change")
         if not self.cfg.auto_monitor:
             return
         now_mono = time.monotonic()
@@ -2992,6 +3215,9 @@ class MouseBatteryApp:
         delay_sec = 0.35 if fast else 0.55
 
         def _fire() -> None:
+            if self._device_change_timer is not timer or self._stop_event.is_set():
+                return
+            self._device_change_timer = None
             self._device_change_first_mono = 0.0
             self._poll_once(reason="device_change", force_rescan=True, force_query=True)
 
@@ -3031,12 +3257,25 @@ class MouseBatteryApp:
             return
         self._active_bg_threads.add("device_change_watch")
         hwnd = 0
-        hdev_notify = None
+        hdev_notifies: list[int] = []
+        atom = 0
         try:
-            user32 = ctypes.windll.user32
-            k32 = ctypes.windll.kernel32
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
             user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
             user32.DefWindowProcW.restype = ctypes.c_ssize_t
+            k32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+            k32.GetModuleHandleW.restype = wintypes.HMODULE
+            user32.CreateWindowExW.argtypes = [
+                wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, ctypes.c_void_p,
+            ]
+            user32.CreateWindowExW.restype = wintypes.HWND
+            user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+            user32.GetMessageW.restype = ctypes.c_int
+            user32.UnregisterClassW.argtypes = [wintypes.LPCWSTR, wintypes.HINSTANCE]
+            user32.UnregisterClassW.restype = wintypes.BOOL
 
             WM_POWERBROADCAST = 0x0218
             PBT_APMSUSPEND = 0x0004
@@ -3083,6 +3322,9 @@ class MouseBatteryApp:
                 ]
 
             def _wnd_proc(h, msg, wp, lp):
+                if msg == 0x0010:  # WM_CLOSE
+                    user32.PostQuitMessage(0)
+                    return 0
                 if msg == WM_DEVICECHANGE:
                     if wp in (DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE):
                         self._on_hardware_device_change(fast=True)
@@ -3108,7 +3350,11 @@ class MouseBatteryApp:
             wc.lpfnWndProc = cb
             wc.hInstance = hinst
             wc.lpszClassName = cls_name
-            user32.RegisterClassW(ctypes.byref(wc))
+            user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASSW)]
+            user32.RegisterClassW.restype = wintypes.WORD
+            atom = user32.RegisterClassW(ctypes.byref(wc))
+            if not atom:
+                raise ctypes.WinError(ctypes.get_last_error())
 
             WS_POPUP = 0x80000000
             WS_EX_TOOLWINDOW = 0x00000080
@@ -3131,36 +3377,52 @@ class MouseBatteryApp:
                 or 0
             )
             self._device_change_hwnd = hwnd
+            if not hwnd:
+                raise ctypes.WinError(ctypes.get_last_error())
             if hwnd:
-                # 注册 GUID_DEVINTERFACE_HID = {4D1E55B2-F16F-11CF-88CB-001111000030}
-                hid_guid = _GUID(0x4D1E55B2, 0xF16F, 0x11CF, (ctypes.c_ubyte * 8)(0x88, 0xCB, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30))
-                flt = _DEV_BROADCAST_DEVICEINTERFACE()
-                flt.dbcc_size = ctypes.sizeof(_DEV_BROADCAST_DEVICEINTERFACE)
-                flt.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE
-                flt.dbcc_classguid = hid_guid
+                # 同时监听 HID 与 USB 设备接口插拔通知，覆盖 2.4G 接收器、复合键鼠与 XInput 手柄
+                watch_guids = (
+                    ("HID", _GUID(0x4D1E55B2, 0xF16F, 0x11CF, (ctypes.c_ubyte * 8)(0x88, 0xCB, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30))),
+                    ("USB", _GUID(0xA5DCBF10, 0x6530, 0x11D2, (ctypes.c_ubyte * 8)(0x90, 0x1F, 0x00, 0xC0, 0x4F, 0xB9, 0x51, 0xED))),
+                )
+                user32.RegisterDeviceNotificationW.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
                 user32.RegisterDeviceNotificationW.restype = ctypes.c_void_p
-                hdev_notify = user32.RegisterDeviceNotificationW(wintypes.HWND(hwnd), ctypes.byref(flt), 0)
+                user32.UnregisterDeviceNotification.argtypes = [ctypes.c_void_p]
+                user32.UnregisterDeviceNotification.restype = wintypes.BOOL
+                for label, guid in watch_guids:
+                    flt = _DEV_BROADCAST_DEVICEINTERFACE()
+                    flt.dbcc_size = ctypes.sizeof(_DEV_BROADCAST_DEVICEINTERFACE)
+                    flt.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE
+                    flt.dbcc_classguid = guid
+                    handle = user32.RegisterDeviceNotificationW(wintypes.HWND(hwnd), ctypes.byref(flt), 0)
+                    if handle:
+                        hdev_notifies.append(handle)
+                    else:
+                        self._device_watch_error = f"RegisterDeviceNotificationW({label}): {ctypes.get_last_error()}"
+                        logging.getLogger(__name__).warning(self._device_watch_error)
 
                 msg = wintypes.MSG()
                 while not self._stop_event.is_set():
                     res = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
-                    if res <= 0:
+                    if res == -1:
+                        raise ctypes.WinError(ctypes.get_last_error())
+                    if res == 0:
                         break
                     user32.TranslateMessage(ctypes.byref(msg))
                     user32.DispatchMessageW(ctypes.byref(msg))
-        except Exception:
-            pass
+        except Exception as exc:
+            self._device_watch_error = f"{type(exc).__name__}: {exc}"
+            logging.getLogger(__name__).warning("设备通知窗口异常 %s", self._device_watch_error)
         finally:
-            try:
-                if hdev_notify:
-                    ctypes.windll.user32.UnregisterDeviceNotification(ctypes.c_void_p(hdev_notify))
-            except Exception:
-                pass
-            try:
-                if hwnd:
-                    ctypes.windll.user32.DestroyWindow(wintypes.HWND(hwnd))
-            except Exception:
-                pass
+            for handle in hdev_notifies:
+                try:
+                    user32.UnregisterDeviceNotification(ctypes.c_void_p(handle))
+                except Exception:
+                    pass
+            if hwnd:
+                user32.DestroyWindow(wintypes.HWND(hwnd))
+            if atom:
+                user32.UnregisterClassW(cls_name, hinst)
             self._device_change_hwnd = 0
             self._active_bg_threads.discard("device_change_watch")
 
@@ -3522,6 +3784,24 @@ class _JsApi:
     def move_device_order(self, device_id: str, direction: int) -> dict[str, Any]:
         return self._app.move_device_order(device_id, direction)
 
+    def scan_manual_candidates(self) -> dict[str, Any]:
+        return self._app.scan_manual_candidates()
+
+    def probe_manual_device(
+        self,
+        candidate: dict[str, Any],
+        kind: str = "other",
+        custom_name: str = "",
+        commit_if_no_battery: bool = False,
+    ) -> dict[str, Any]:
+        return self._app.probe_manual_device(candidate, kind, custom_name, commit_if_no_battery)
+
+    def remove_manual_device(self, rule_id: str) -> dict[str, Any]:
+        return self._app.remove_manual_device(rule_id)
+
+    def copy_device_fingerprint(self, fingerprint_text: str) -> dict[str, Any]:
+        return self._app.copy_device_fingerprint(fingerprint_text)
+
     def refresh_now(self) -> None:
         self._app.refresh_now()
 
@@ -3562,6 +3842,145 @@ class _JsApi:
         self._app.quit_app()
 
 
+def _get_window_text(hwnd: int) -> str:
+    """获取指定 HWND 的 Win32 窗口标题文本。"""
+    if sys.platform != "win32" or not hwnd:
+        return ""
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowTextW.restype = ctypes.c_int
+        buf = ctypes.create_unicode_buffer(512)
+        length = int(user32.GetWindowTextW(wintypes.HWND(hwnd), buf, 512) or 0)
+        return str(buf.value[:length]) if length > 0 else ""
+    except Exception:
+        return ""
+
+
+def _get_process_image_basename(pid: int) -> str:
+    """获取指定 PID 的进程可执行文件名（小写）；无法获取时返回空字符串。"""
+    if sys.platform != "win32" or not pid:
+        return ""
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    k32 = ctypes.windll.kernel32
+    hproc = None
+    try:
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        k32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CloseHandle.restype = wintypes.BOOL
+        hproc = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, wintypes.DWORD(pid))
+        if not hproc:
+            return ""
+        size = wintypes.DWORD(520)
+        buf = ctypes.create_unicode_buffer(520)
+        if k32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+            return os.path.basename(buf.value[: size.value]).lower()
+    except Exception:
+        pass
+    finally:
+        if hproc:
+            try:
+                k32.CloseHandle(hproc)
+            except Exception:
+                pass
+    return ""
+
+
+def _find_own_window_hwnd_by_title(title: str) -> int:
+    """仅枚举当前进程顶层窗口查找指定标题句柄，严格排除资源管理器等外部同名窗口。"""
+    if sys.platform != "win32" or not title:
+        return 0
+    try:
+        user32 = ctypes.windll.user32
+        enum_cb_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        try:
+            user32.EnumWindows.argtypes = [enum_cb_type, wintypes.LPARAM]
+            user32.EnumWindows.restype = wintypes.BOOL
+        except Exception:
+            pass
+        found = 0
+        cur_pid = os.getpid()
+
+        def _cb(hwnd, _lp):
+            nonlocal found
+            hw = int(hwnd or 0)
+            if not hw:
+                return True
+            if not is_own_process_window(hw, expected_pid=cur_pid):
+                return True
+            if _get_window_text(hw) == title:
+                found = hw
+                return False
+            return True
+
+        cb = enum_cb_type(_cb)
+        user32.EnumWindows(cb, 0)
+        return found
+    except Exception:
+        return 0
+
+
+def _find_existing_app_window_for_activation(titles: tuple[str, ...] = (WINDOW_TITLE, "外设电量")) -> int:
+    """在单实例事件不可用时通过 EnumWindows 精准查找已运行的 BattDock 窗口，绝不误激活外部同名窗口。"""
+    if sys.platform != "win32" or not titles:
+        return 0
+    try:
+        user32 = ctypes.windll.user32
+        enum_cb_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        try:
+            user32.EnumWindows.argtypes = [enum_cb_type, wintypes.LPARAM]
+            user32.EnumWindows.restype = wintypes.BOOL
+            user32.IsWindow.argtypes = [wintypes.HWND]
+            user32.IsWindow.restype = wintypes.BOOL
+        except Exception:
+            pass
+        found = 0
+        cur_pid = os.getpid()
+        allowed_exes = {APP_EXE_NAME.lower(), LEGACY_EXE_NAME.lower()}
+        python_exes = {"python.exe", "pythonw.exe", "py.exe"}
+
+        def _cb(hwnd, _lp):
+            nonlocal found
+            hw = int(hwnd or 0)
+            if not hw or not user32.IsWindow(wintypes.HWND(hw)):
+                return True
+            cls_name = get_window_class_name(hw)
+            if cls_name in EXCLUDED_EXTERNAL_WINDOW_CLASSES:
+                return True
+            pid = get_window_process_id(hw)
+            if not pid or pid == cur_pid:
+                return True
+            if _get_window_text(hw) not in titles:
+                return True
+            exe_name = _get_process_image_basename(pid)
+            if exe_name:
+                if exe_name in allowed_exes:
+                    found = hw
+                    return False
+                if exe_name in python_exes and cls_name.startswith("WindowsForms10."):
+                    found = hw
+                    return False
+                return True
+            if cls_name.startswith("WindowsForms10."):
+                found = hw
+                return False
+            return True
+
+        cb = enum_cb_type(_cb)
+        user32.EnumWindows(cb, 0)
+        return found
+    except Exception:
+        return 0
+
+
 def _activate_existing_window() -> None:
     if sys.platform != "win32":
         return
@@ -3572,13 +3991,11 @@ def _activate_existing_window() -> None:
             k32.SetEvent(wintypes.HANDLE(ev))
             k32.CloseHandle(wintypes.HANDLE(ev))
             return
-    user32 = ctypes.windll.user32
-    for title in (WINDOW_TITLE, "外设电量"):
-        hwnd = user32.FindWindowW(None, title)
-        if hwnd:
-            user32.ShowWindow(wintypes.HWND(hwnd), 9)
-            user32.SetForegroundWindow(wintypes.HWND(hwnd))
-            return
+    hwnd = _find_existing_app_window_for_activation((WINDOW_TITLE, "外设电量"))
+    if hwnd:
+        user32 = ctypes.windll.user32
+        user32.ShowWindow(wintypes.HWND(hwnd), 9)
+        user32.SetForegroundWindow(wintypes.HWND(hwnd))
 
 
 def _acquire_single_instance() -> Optional[list[int]]:

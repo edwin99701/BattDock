@@ -18,7 +18,7 @@ from typing import Optional
 
 from PIL import Image, ImageDraw
 
-from providers.base import KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
+from providers.base import KIND_EARBUDS, KIND_GAMEPAD, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
 
 # 统一设备类型归一化：每种设备仅保留一种标准图标（耳塞统一归类为标准耳机图标）
 def canonical_device_icon_kind(kind: str) -> str:
@@ -29,6 +29,8 @@ def canonical_device_icon_kind(kind: str) -> str:
         return KIND_HEADSET
     if k == KIND_KEYBOARD:
         return KIND_KEYBOARD
+    if k in (KIND_GAMEPAD, "controller", "joystick"):
+        return KIND_GAMEPAD
     return KIND_OTHER
 
 
@@ -72,6 +74,22 @@ SVG_ICONS: dict[str, str] = {
         '"/>'
         '</svg>'
     ),
+    # 实心游戏手柄：圆润双握把剪影 + 左侧镂空十字方向键 + 右侧菱形四键（evenodd）
+    KIND_GAMEPAD: (
+        '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true">'
+        '<path d="'
+        'M7.5 5.6H16.5C19.4 5.6 21.1 7.4 21.6 10.2L22.3 14.8C22.6 16.8 21.2 18.4 19.3 18.4'
+        'C18.0 18.4 16.9 17.6 16.2 16.4L15.4 15.1C15.0 14.5 14.3 14.2 13.5 14.2H10.5'
+        'C9.7 14.2 9.0 14.5 8.6 15.1L7.8 16.4C7.1 17.6 6.0 18.4 4.7 18.4'
+        'C2.8 18.4 1.4 16.8 1.7 14.8L2.4 10.2C2.9 7.4 4.6 5.6 7.5 5.6Z'
+        ' M6.65 8.5H8.15V9.85H9.5V11.35H8.15V12.7H6.65V11.35H5.3V9.85H6.65V8.5Z'
+        ' M16.6 7.77A0.88 0.88 0 1 0 16.6 9.53A0.88 0.88 0 1 0 16.6 7.77Z'
+        ' M16.6 11.67A0.88 0.88 0 1 0 16.6 13.43A0.88 0.88 0 1 0 16.6 11.67Z'
+        ' M14.65 9.72A0.88 0.88 0 1 0 14.65 11.48A0.88 0.88 0 1 0 14.65 9.72Z'
+        ' M18.55 9.72A0.88 0.88 0 1 0 18.55 11.48A0.88 0.88 0 1 0 18.55 9.72Z'
+        '"/>'
+        '</svg>'
+    ),
     # 通用其他无线外设（同套实心剪影风格：简洁圆角机身 + 顶部无线指示小孔）
     KIND_OTHER: (
         '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true">'
@@ -99,6 +117,7 @@ def get_device_icons_svg_map(size: int = 20) -> dict[str, str]:
         KIND_HEADSET: get_device_svg(KIND_HEADSET, size),
         KIND_EARBUDS: get_device_svg(KIND_HEADSET, size),
         KIND_KEYBOARD: get_device_svg(KIND_KEYBOARD, size),
+        KIND_GAMEPAD: get_device_svg(KIND_GAMEPAD, size),
         KIND_OTHER: get_device_svg(KIND_OTHER, size),
     }
 
@@ -207,6 +226,40 @@ def render_device_icon_pil(
         # 4. 底行 3 键（左键 + 长空格 + 右键）
         for x0, x1 in ((3.5, 6.1), (7.1, 16.9), (17.9, 20.5)):
             md.rounded_rectangle(_box(x0, 14.6, x1, 17.0), radius=kr, fill=0)
+
+    elif canon == KIND_GAMEPAD:
+        # 与 SVG_ICONS[KIND_GAMEPAD] 完全同源的三次贝塞尔外轮廓采样 + 十字键/四键镂空
+        def _cubic(p0: tuple[float, float], p1: tuple[float, float], p2: tuple[float, float], p3: tuple[float, float], steps: int = 24) -> list[tuple[float, float]]:
+            pts: list[tuple[float, float]] = []
+            for i in range(1, steps + 1):
+                t = i / float(steps)
+                mt = 1.0 - t
+                x = (mt ** 3) * p0[0] + 3 * (mt ** 2) * t * p1[0] + 3 * mt * (t ** 2) * p2[0] + (t ** 3) * p3[0]
+                y = (mt ** 3) * p0[1] + 3 * (mt ** 2) * t * p1[1] + 3 * mt * (t ** 2) * p2[1] + (t ** 3) * p3[1]
+                pts.append(_xy(x, y))
+            return pts
+
+        outline = [_xy(7.5, 5.6), _xy(16.5, 5.6)]
+        outline.extend(_cubic((16.5, 5.6), (19.4, 5.6), (21.1, 7.4), (21.6, 10.2)))
+        outline.append(_xy(22.3, 14.8))
+        outline.extend(_cubic((22.3, 14.8), (22.6, 16.8), (21.2, 18.4), (19.3, 18.4)))
+        outline.extend(_cubic((19.3, 18.4), (18.0, 18.4), (16.9, 17.6), (16.2, 16.4)))
+        outline.append(_xy(15.4, 15.1))
+        outline.extend(_cubic((15.4, 15.1), (15.0, 14.5), (14.3, 14.2), (13.5, 14.2)))
+        outline.append(_xy(10.5, 14.2))
+        outline.extend(_cubic((10.5, 14.2), (9.7, 14.2), (9.0, 14.5), (8.6, 15.1)))
+        outline.append(_xy(7.8, 16.4))
+        outline.extend(_cubic((7.8, 16.4), (7.1, 17.6), (6.0, 18.4), (4.7, 18.4)))
+        outline.extend(_cubic((4.7, 18.4), (2.8, 18.4), (1.4, 16.8), (1.7, 14.8)))
+        outline.append(_xy(2.4, 10.2))
+        outline.extend(_cubic((2.4, 10.2), (2.9, 7.4), (4.6, 5.6), (7.5, 5.6)))
+        md.polygon(outline, fill=255)
+        # 左侧镂空十字方向键
+        md.rectangle(_box(6.65, 8.5, 8.15, 12.7), fill=0)
+        md.rectangle(_box(5.3, 9.85, 9.5, 11.35), fill=0)
+        # 右侧镂空菱形四圆按键
+        for cx, cy in ((16.6, 8.65), (16.6, 12.55), (14.65, 10.6), (18.55, 10.6)):
+            md.ellipse(_box(cx - 0.88, cy - 0.88, cx + 0.88, cy + 0.88), fill=0)
 
     else:
         md.rounded_rectangle(_box(3.0, 6.5, 21.0, 17.5), radius=2.5 * s, fill=255)
