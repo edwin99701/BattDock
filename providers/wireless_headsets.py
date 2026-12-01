@@ -442,13 +442,21 @@ AIROHA_RACE_HEADSETS: dict[tuple[int, int], tuple[str, str, str, bool]] = {
     (0x3329, 0x4B19): ("audeze-maxwell", "Audeze Maxwell", "Audeze", False),
     (0x3329, 0x4B18): ("audeze-maxwell", "Audeze Maxwell", "Audeze", False),
     (0x3329, 0x4B1A): ("audeze-maxwell", "Audeze Maxwell", "Audeze", True),
+    (0x3329, 0x4B1E): ("audeze-maxwell", "Audeze Maxwell", "Audeze", True),
     (0x3329, 0x4B29): ("audeze-maxwell-2", "Audeze Maxwell 2", "Audeze", False),
     (0x3329, 0x4B28): ("audeze-maxwell-2", "Audeze Maxwell 2", "Audeze", False),
+    (0x3329, 0x4BA9): ("audeze-maxwell-2-anc", "Audeze Maxwell 2 ANC", "Audeze", False),
     (0x0ECB, 0x20D9): ("akg-n9-hybrid", "AKG N9 Hybrid", "AKG", False),
     (0x34F0, 0x3210): ("skullcandy-plyr", "Skullcandy PLYR", "Skullcandy", False),
     (0x34F0, 0x5310): ("skullcandy-crusher-plyr-720", "Skullcandy Crusher PLYR 720", "Skullcandy", False),
 }
 
+# Sapd/HeadsetControl：lib/device.hpp 的 VID，lib/devices/audeze_maxwell.hpp 与
+# lib/devices/audeze_maxwell2.hpp 的 PID/集合，lib/devices/audeze_maxwell_device.hpp 的报告。
+AIROHA_RACE_EXACT_INTERFACES = {
+    (0x3329, 0x4B1E): 0,
+    (0x3329, 0x4BA9): 5,
+}
 
 MCHOSE_GENERIC_HEADSET_VIDS = {0x3837, 0x291D}
 
@@ -1476,6 +1484,11 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 continue
             if int(d.get("usage_page", 0)) != 0xFF13:
                 continue
+            interface = AIROHA_RACE_EXACT_INTERFACES.get(vp)
+            if interface is not None and (
+                d.get("interface_number") != interface or d.get("usage") != 0x0001
+            ):
+                continue
             grouped.setdefault(vp, []).append(d)
 
         out: list[DeviceBattery] = []
@@ -1488,7 +1501,7 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 in_len, out_len, _ = get_hid_report_lengths(path)
                 if out_len == 0 or in_len == 0:
                     continue
-                out_rid = get_hid_output_report_id(path)
+                out_rid = 0x06 if vp in AIROHA_RACE_EXACT_INTERFACES else get_hid_output_report_id(path)
                 wlen = max(62, out_len)
                 rlen = max(62, in_len)
                 dev = hid.device()

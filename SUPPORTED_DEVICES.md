@@ -57,6 +57,24 @@
 | **Razer** | BlackWidow V3 Pro / V3 Mini / V4 Mini / V4 TKL / V4 Low-Profile / TKL HyperSpeed、DeathStalker V2 Pro / TKL、Pro Type Ultra / Ergo、Joro（VID `0x1532`） | 无线键盘 | 2.4GHz / USB 有线 | Razer 91 字节 Feature Report（`razer_hid.py`） | 协议已实现 | 缺少实体设备验证 | 部分老固件电量步进受硬件限制 |
 | **Razer** | BlackShark V2 Pro (2020/2023) / V2 HyperSpeed / V3 / V3 X HyperSpeed、Kraken V4 / V4 Pro / Kitty V3 Pro、Barracuda Pro（VID `0x1532`） | 无线耳机 | 2.4GHz / USB 有线 | Razer Audio HID 协议（`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | BlackShark V3 内置 5 分钟防断连节流 |
 
+2026-12-01 巡检新增下列 Razer 鼠标 PID。模式以 USB 接收器和有线直连分别登记，沿用 `razer_hid.py` 的 91 字节电量查询。
+
+| 设备型号 | 2.4GHz VID:PID | USB 有线 VID:PID | 查询范围 | 验证状态 |
+| :--- | :--- | :--- | :--- | :--- |
+| Razer Lancehead Wireless | `1532:006F` | `1532:0070` | 电量、充电状态 | 协议已实现，待真机验证 |
+| Razer Mamba Wireless | `1532:0072` | `1532:0073` | 电量、充电状态 | 协议已实现，待真机验证 |
+| Razer Pro Click | `1532:0077` | `1532:0080` | 电量、充电状态 | 协议已实现，待真机验证 |
+| Razer DeathAdder V2 X HyperSpeed | `1532:009C` | — | 电量 | 协议已实现，待真机验证 |
+| Razer Naga V2 HyperSpeed | `1532:00B4` | — | 电量 | 协议已实现，待真机验证 |
+| Razer Basilisk V3 X HyperSpeed | `1532:00B9` | — | 电量 | 协议已实现，待真机验证 |
+| Razer Pro Click V2 Vertical Edition | `1532:00C8` | `1532:00C7` | 电量、充电状态 | 协议已实现，待真机验证 |
+| Razer Pro Click V2 | `1532:00D1` | `1532:00D0` | 电量、充电状态 | 协议已实现，待真机验证 |
+| Razer Basilisk V3 Pro 35K Phantom Green Edition | `1532:00D7` | `1532:00D6` | 电量、充电状态 | 协议已实现，待真机验证 |
+| Razer Cobra HyperSpeed | `1532:00DB` | `1532:00DA` | 电量、充电状态 | 协议已实现，待真机验证 |
+| Razer Viper V3 Pro SE | `1532:00DF` | `1532:00DE` | 电量、充电状态 | 协议已实现，待真机验证 |
+
+上游 openrazer/openrazer 的 [鼠标 PID 与时序定义](https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razermouse_driver.h)、[设备分支与只读查询](https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razermouse_driver.c)、[电量与充电命令定义](https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razerchromacommon.c)。
+
 ### 5. SteelSeries / Corsair / HyperX / ASUS ROG / Sony
 
 | 品牌 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
@@ -73,6 +91,15 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **JBL / EPOS / Audeze / AKG / Skullcandy / FIFINE / Lenovo** | JBL Quantum 350/360/520/520X/610/650/650X/810/850/910/950/950X、EPOS H3PRO Hybrid、Audeze Maxwell（含有线 `0x4B1A`）/ Maxwell 2、AKG N9 Hybrid、Skullcandy PLYR / Crusher PLYR 720、FIFINE HT6、Lenovo Wireless VoIP | 无线耳机 | 2.4GHz / USB 有线 | 专用只读 HID & Airoha RACE 控制管道 `HidD_GetInputReport(0x07)`（`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | 需固件未加密对应 HID 集合 |
 | **Alienware / Poly / Jabra / Fractal / 水月雨** | Alienware AW920H (`413C:A515`)、Poly Voyager BT600 (`047F:02EE/02F7`)、Jabra Link 380 / 390 / Evolve2 65 Flex / Evolve3 75 (`0B0E`)、Fractal Design Scape (`36BC`)、MOONDROP 水月雨 GM01 Pro (`35D8:0133`) | 无线耳机 | 2.4GHz / USB 有线 | 专用只读 HID（Poly BT600 含 Hello ACK 握手与标准四舍五入，`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | 依赖对应接收器 HID 接口 |
+
+2026-12-01 巡检新增下列 Audeze PID，沿用 `wireless_headsets.py` 的 Airoha RACE 电量查询。上游电量响应提供百分比，充电状态待有独立公开依据后再评估。
+
+| 设备型号 | VID:PID | 连接方式 | HID 集合 | 验证状态 | 上游出处 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Audeze Maxwell（Xbox 耳机本体） | `3329:4B1E` | USB 有线 | `FF13:0001`，Interface 0 | 协议已实现，待真机验证 | [Sapd/HeadsetControl · lib/devices/audeze_maxwell.hpp](https://github.com/Sapd/HeadsetControl/blob/bfe7376734bf996b23afdd3dad536b7216c04b1a/lib/devices/audeze_maxwell.hpp) |
+| Audeze Maxwell 2 ANC（PlayStation 接收器） | `3329:4BA9` | 2.4GHz | `FF13:0001`，Interface 5 | 协议已实现，待真机验证 | [Sapd/HeadsetControl · lib/devices/audeze_maxwell2.hpp](https://github.com/Sapd/HeadsetControl/blob/bfe7376734bf996b23afdd3dad536b7216c04b1a/lib/devices/audeze_maxwell2.hpp) |
+
+两款共用的电量请求及响应定义见 [Sapd/HeadsetControl · lib/devices/audeze_maxwell_device.hpp](https://github.com/Sapd/HeadsetControl/blob/bfe7376734bf996b23afdd3dad536b7216c04b1a/lib/devices/audeze_maxwell_device.hpp)。
 
 ### 7. Apple / 标准蓝牙外设（iKF、漫步者、Keychron 等）与标准 USB HID 通用设备
 
