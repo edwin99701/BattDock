@@ -91,8 +91,8 @@ class FloatingWidgetConfig:
     device_id: str = "auto"  # "auto" 表示跟随最优先/最低电量设备
     locked: bool = True
     custom_label: str = ""  # 悬浮窗自定义设备显示名称（空则自动展示品牌名）
-    auto_hide_edge: bool = False  # 靠屏幕四边时自动缩进为细胶囊条，鼠标移入滑出
-    dock_edge: str = ""  # 拖动贴边后的临时停靠边（仅配合 auto_hide_edge 使用，不覆盖正常坐标）
+    auto_hide_edge: bool = False  # 靠屏幕左右边缘时自动缩进为细胶囊条，鼠标移入滑出
+    dock_edge: str = ""  # 拖动贴边后的临时停靠边（仅 left / right，不覆盖正常坐标）
 
 
 @dataclass

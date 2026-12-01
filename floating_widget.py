@@ -15,7 +15,7 @@ import time
 from ctypes import wintypes
 from typing import Callable, Optional
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from app_config import FloatingWidgetConfig
 from brand import APP_FLOATING_TITLE
@@ -36,7 +36,7 @@ AUTO_HIDE_COLLAPSE_DELAY_MS = 350
 AUTO_HIDE_EXPAND_DELAY_MS = 110
 AUTO_HIDE_SLIDE_DURATION_MS = 160
 
-_EDGE_PRIORITY = {"left": 0, "right": 1, "top": 2, "bottom": 3}
+_EDGE_PRIORITY = {"left": 0, "right": 1}
 
 _FONT_FAMILY_CACHE: dict[bool, str] = {}
 
@@ -319,6 +319,8 @@ def apply_window_rounded_corners(
     if is_windows_11() and not force_region:
         try:
             dwmapi = ctypes.windll.dwmapi
+            ncrp_default = ctypes.c_int(0)  # DWMNCRP_USEWINDOWSTYLE
+            dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 2, ctypes.byref(ncrp_default), ctypes.sizeof(ncrp_default))
             corner = ctypes.c_int(2)  # DWMWCP_ROUND
             dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 33, ctypes.byref(corner), ctypes.sizeof(corner))
             no_border = ctypes.c_uint(0xFFFFFFFE)
@@ -717,22 +719,19 @@ def detect_dock_edge(
     scale: float = 1.0,
     threshold_dip: int = AUTO_HIDE_EDGE_THRESHOLD_DIP,
 ) -> Optional[str]:
-    """判定悬浮窗是否靠近所在显示器工作区（避开任务栏）的左/右/上/下边。
+    """判定悬浮窗是否靠近所在显示器工作区（避开任务栏）的左、右两侧边缘。
 
-    - 任一边距离工作区边缘 <= 12px（逻辑像素，按 DPI 缩放）即命中；
-    - 角落同时靠近多条边时优先距离更近的一边；等距时优先左/右边。
+    - 仅支持左/右边缘贴边缩进，拖到屏幕顶边或底边不触发缩进；
+    - 距离左或右工作区边缘 <= 12px（逻辑像素，按 DPI 缩放）即命中，等距时优先左边。
     """
-    wl, wt, wr, wb = map(int, work_area)
+    wl, _wt, wr, _wb = map(int, work_area)
     eff_scale = max(1.0, float(scale or 1.0))
     thresh = int(round(max(0, int(threshold_dip)) * eff_scale))
     cx = max(wl, min(int(x), max(wl, wr - int(w))))
-    cy = max(wt, min(int(y), max(wt, wb - int(h))))
 
     distances = {
         "left": max(0, cx - wl),
         "right": max(0, wr - (cx + int(w))),
-        "top": max(0, cy - wt),
-        "bottom": max(0, wb - (cy + int(h))),
     }
     candidates = [
         (dist, _EDGE_PRIORITY[edge], edge)
@@ -752,15 +751,12 @@ def find_nearest_work_edge(
     h: int,
     work_area: tuple[int, int, int, int],
 ) -> str:
-    """计算距离悬浮窗最近的工作区边缘（等距时优先左/右水平边）。"""
-    wl, wt, wr, wb = map(int, work_area)
+    """计算距离悬浮窗最近的左或右工作区边缘（等距时优先左边）。"""
+    wl, _wt, wr, _wb = map(int, work_area)
     cx = max(wl, min(int(x), max(wl, wr - int(w))))
-    cy = max(wt, min(int(y), max(wt, wb - int(h))))
     distances = {
         "left": max(0, cx - wl),
         "right": max(0, wr - (cx + int(w))),
-        "top": max(0, cy - wt),
-        "bottom": max(0, wb - (cy + int(h))),
     }
     return min(distances.keys(), key=lambda edge: (distances[edge], _EDGE_PRIORITY[edge]))
 
@@ -775,38 +771,31 @@ def compute_edge_dock_geometry(
     scale: float = 1.0,
     peek_dip: int = AUTO_HIDE_PEEK_DIP,
 ) -> dict[str, tuple[int, ...]]:
-    """计算指定贴边方向下的展开坐标、缩回坐标及屏幕/局部 6px 感应热区。"""
+    """计算左/右贴边方向下的展开坐标、缩回坐标及精准贴合胶囊条的露边感应热区。"""
     wl, wt, wr, wb = map(int, work_area)
     eff_scale = max(1.0, float(scale or 1.0))
     ww = max(1, int(w))
     hh = max(1, int(h))
     peek = max(4, min(min(ww, hh), int(round(max(1, int(peek_dip)) * eff_scale))))
+    cap_len = min(max(12, int(round(AUTO_HIDE_CAPSULE_LEN_DIP * eff_scale))), max(12, hh))
+    hy_pad = max(2, int(round(2 * eff_scale)))
+    ry0 = max(0, int(math.floor((hh - cap_len) / 2.0)) - hy_pad)
+    ry1 = min(hh, int(math.ceil((hh + cap_len) / 2.0)) + hy_pad)
 
-    nx = max(wl, min(int(ex), max(wl, wr - ww)))
     ny = max(wt, min(int(ey), max(wt, wb - hh)))
 
     if edge == "left":
         nx = wl
         cx, cy = wl - ww + peek, ny
-        hot_screen = (wl, ny, wl + peek, ny + hh)
-        hot_local = (ww - peek, 0, ww, hh)
+        hot_screen = (wl, ny + ry0, wl + peek, ny + ry1)
+        hot_local = (ww - peek, ry0, ww, ry1)
     elif edge == "right":
         nx = max(wl, wr - ww)
         cx, cy = wr - peek, ny
-        hot_screen = (wr - peek, ny, wr, ny + hh)
-        hot_local = (0, 0, peek, hh)
-    elif edge == "top":
-        ny = wt
-        cx, cy = nx, wt - hh + peek
-        hot_screen = (nx, wt, nx + ww, wt + peek)
-        hot_local = (0, hh - peek, ww, hh)
-    elif edge == "bottom":
-        ny = max(wt, wb - hh)
-        cx, cy = nx, wb - peek
-        hot_screen = (nx, wb - peek, nx + ww, wb)
-        hot_local = (0, 0, ww, peek)
+        hot_screen = (wr - peek, ny + ry0, wr, ny + ry1)
+        hot_local = (0, ry0, peek, ry1)
     else:
-        raise ValueError(f"未知贴边方向: {edge}")
+        raise ValueError(f"仅支持左右贴边方向，收到: {edge}")
 
     return {
         "expanded_pos": (int(nx), int(ny)),
@@ -820,13 +809,13 @@ def resolve_capsule_battery_state(
     items: list[FloatingDeviceItem],
     is_dark: bool,
 ) -> dict[str, object]:
-    """根据「方式一」解析缩回胶囊条的代表设备、电量比例与主题/预警色。
+    """根据「方式一」解析缩回竖向胶囊条的代表设备、液面比例与主题/预警色。
 
     - 指定设备模式（单条目）：直接显示该设备电量比例与状态色；
     - 自动/多设备模式：取当前有效电量最低的在线设备；无有效电量时显示低调中性灰。
     """
     pal = _floating_palette(is_dark)
-    track_rgba = (220, 224, 232, 64) if is_dark else (36, 40, 52, 56)
+    track_rgba = (210, 218, 230, 86) if is_dark else (48, 56, 70, 76)
 
     picked: Optional[FloatingDeviceItem] = None
     if len(items) == 1:
@@ -849,7 +838,7 @@ def resolve_capsule_battery_state(
             "ratio": 1.0,
             "inactive": True,
             "fill_rgb": pal["muted"],
-            "fill_alpha": 145,
+            "fill_alpha": 160,
             "track_rgba": track_rgba,
             "device_id": picked.device_id if picked is not None else "_empty",
             "percent": None,
@@ -861,7 +850,7 @@ def resolve_capsule_battery_state(
         "ratio": max(0.0, min(1.0, float(pct) / 100.0)),
         "inactive": False,
         "fill_rgb": bar_rgb,
-        "fill_alpha": 235,
+        "fill_alpha": 248,
         "track_rgba": track_rgba,
         "device_id": picked.device_id,
         "percent": pct,
@@ -878,72 +867,104 @@ def render_edge_capsule_pil(
     scale: float = 1.0,
     opacity: float = 0.92,
 ) -> Image.Image:
-    """渲染缩回态 32 位 RGBA 图像：整窗尺寸不变，仅 6px 露边热区含 1/255 隐形感应底与中央细胶囊条。"""
+    """渲染缩回态 32 位 RGBA 竖向胶囊条：
+    - 仅支持 left / right 两侧贴边，整窗其余区域全透明（零大灰框）；
+    - 4px × 30px（逻辑像素，按 DPI 缩放）底槽代表 100% 满格容量；
+    - 满电 100% 从底到顶整条填满绿色、上下零空隙；电量下降严格贴底向上液面填充，上方清晰露出底槽。
+    """
+    if edge not in _EDGE_PRIORITY:
+        raise ValueError(f"仅支持左右贴边方向，收到: {edge}")
     ww = max(8, int(w))
     hh = max(8, int(h))
     eff_scale = max(1.0, float(scale or 1.0))
     eff_op = max(0.4, min(1.0, float(opacity)))
     peek = max(4, min(min(ww, hh), int(round(AUTO_HIDE_PEEK_DIP * eff_scale))))
     thick = max(3, min(peek, int(round(AUTO_HIDE_CAPSULE_THICK_DIP * eff_scale))))
+    cap_len = min(max(12, int(round(AUTO_HIDE_CAPSULE_LEN_DIP * eff_scale))), max(12, hh))
+    hy_pad = max(2, int(round(2 * eff_scale)))
+    hot_y0 = max(0, int(math.floor((hh - cap_len) / 2.0)) - hy_pad)
+    hot_y1 = min(hh, int(math.ceil((hh + cap_len) / 2.0)) + hy_pad)
 
     if edge == "left":
-        lx0, ly0, lx1, ly1 = ww - peek, 0, ww, hh
-        vertical = True
-    elif edge == "right":
-        lx0, ly0, lx1, ly1 = 0, 0, peek, hh
-        vertical = True
-    elif edge == "top":
-        lx0, ly0, lx1, ly1 = 0, hh - peek, ww, hh
-        vertical = False
+        lx0, lx1 = ww - peek, ww
     else:
-        lx0, ly0, lx1, ly1 = 0, 0, ww, peek
-        vertical = False
+        lx0, lx1 = 0, peek
 
     base = Image.new("RGBA", (ww, hh), (0, 0, 0, 0))
     hot_draw = ImageDraw.Draw(base)
-    # 露边热区使用 alpha=1 隐形底，视觉完全透明且稳定接收 Win32 鼠标感应
-    hot_draw.rectangle((lx0, ly0, max(lx0, lx1 - 1), max(ly0, ly1 - 1)), fill=(0, 0, 0, 1))
+    # 仅在紧贴胶囊条的 6px 露边热区内使用 alpha=1 隐形感应底，彻底杜绝外层多余大框
+    hot_draw.rectangle((lx0, hot_y0, max(lx0, lx1 - 1), max(hot_y0, hot_y1 - 1)), fill=(0, 0, 0, 1))
 
     state = resolve_capsule_battery_state(items, is_dark)
     track_rgb = state["track_rgba"][:3]
-    track_a = max(24, min(255, int(round(state["track_rgba"][3] * eff_op))))
+    track_a = max(32, min(255, int(round(state["track_rgba"][3] * eff_op))))
     fill_rgb = state["fill_rgb"]
-    fill_a = max(48, min(255, int(round(int(state["fill_alpha"]) * eff_op))))
+    fill_a = max(64, min(255, int(round(int(state["fill_alpha"]) * eff_op))))
     ratio = float(state["ratio"])
+    inactive = bool(state["inactive"])
 
-    ss = 4
-    if vertical:
-        cap_len = min(max(12, int(round(AUTO_HIDE_CAPSULE_LEN_DIP * eff_scale))), max(12, hh - 4))
-        cx0 = lx0 + (peek - thick) / 2.0
-        cy0 = (hh - cap_len) / 2.0
-        cw, ch = float(thick), float(cap_len)
+    cx0 = lx0 + (peek - thick) / 2.0
+    cy0 = (hh - cap_len) / 2.0
+
+    # 在胶囊局部区域使用 8x 超采样，保证圆角边缘丝滑、满电上下零空隙、液面截线精准平直
+    ss = 8
+    pad_x = 1
+    pad_y = 1
+    bx0 = max(0, int(math.floor(cx0)) - pad_x)
+    by0 = max(0, int(math.floor(cy0)) - pad_y)
+    bx1 = min(ww, int(math.ceil(cx0 + thick)) + pad_x)
+    by1 = min(hh, int(math.ceil(cy0 + cap_len)) + pad_y)
+    bw = max(1, bx1 - bx0)
+    bh = max(1, by1 - by0)
+
+    hi_w, hi_h = bw * ss, bh * ss
+    rx0 = int(round((cx0 - bx0) * ss))
+    ry0 = int(round((cy0 - by0) * ss))
+    rx1 = max(rx0 + ss, int(round((cx0 + thick - bx0) * ss)) - 1)
+    ry1 = max(ry0 + ss, int(round((cy0 + cap_len - by0) * ss)) - 1)
+    rad = max(ss, int(round((rx1 - rx0 + 1) / 2.0)))
+
+    capsule_mask = Image.new("L", (hi_w, hi_h), 0)
+    ImageDraw.Draw(capsule_mask).rounded_rectangle((rx0, ry0, rx1, ry1), radius=rad, fill=255)
+
+    hi = Image.new("RGBA", (hi_w, hi_h), (0, 0, 0, 0))
+    if inactive or ratio >= 0.999:
+        # 100% 满电或中性灰状态直接用整条胶囊遮罩 100% 填满，上下零空隙
+        fill_layer = Image.new("RGBA", (hi_w, hi_h), (*fill_rgb, fill_a))
+        hi.paste(fill_layer, (0, 0), capsule_mask)
     else:
-        cap_len = min(max(12, int(round(AUTO_HIDE_CAPSULE_LEN_DIP * eff_scale))), max(12, ww - 4))
-        cx0 = (ww - cap_len) / 2.0
-        cy0 = ly0 + (peek - thick) / 2.0
-        cw, ch = float(cap_len), float(thick)
+        track_layer = Image.new("RGBA", (hi_w, hi_h), (*track_rgb, track_a))
+        hi.paste(track_layer, (0, 0), capsule_mask)
+        if ratio > 0.005:
+            total_h = ry1 - ry0 + 1
+            fill_h = max(ss, int(round(total_h * ratio)))
+            fy0 = max(ry0, ry1 - fill_h + 1)
+            level_clip = Image.new("L", (hi_w, hi_h), 0)
+            ImageDraw.Draw(level_clip).rectangle((rx0, fy0, rx1, ry1), fill=255)
+            liquid_mask = ImageChops.darker(capsule_mask, level_clip)
+            fill_layer = Image.new("RGBA", (hi_w, hi_h), (*fill_rgb, fill_a))
+            hi.paste(fill_layer, (0, 0), liquid_mask)
 
-    hi = Image.new("RGBA", (ww * ss, hh * ss), (0, 0, 0, 0))
-    hd = ImageDraw.Draw(hi)
-    rx0, ry0 = round(cx0 * ss), round(cy0 * ss)
-    rx1, ry1 = max(rx0 + ss, round((cx0 + cw) * ss) - 1), max(ry0 + ss, round((cy0 + ch) * ss) - 1)
-    rad = max(ss, round((thick * ss) / 2.0))
-
-    hd.rounded_rectangle((rx0, ry0, rx1, ry1), radius=rad, fill=(*track_rgb, track_a))
-
-    if ratio > 0.005:
-        if vertical:
-            fh = max(thick * ss, round((ry1 - ry0 + 1) * ratio))
-            fy0 = max(ry0, ry1 - fh + 1)
-            hd.rounded_rectangle((rx0, fy0, rx1, ry1), radius=min(rad, max(1, (ry1 - fy0 + 1) // 2)), fill=(*fill_rgb, fill_a))
-        else:
-            fw = max(thick * ss, round((rx1 - rx0 + 1) * ratio))
-            fx1 = min(rx1, rx0 + fw - 1)
-            hd.rounded_rectangle((rx0, ry0, fx1, ry1), radius=min(rad, max(1, (fx1 - rx0 + 1) // 2)), fill=(*fill_rgb, fill_a))
-
-    cap_img = hi.resize((ww, hh), Image.Resampling.LANCZOS)
-    base.alpha_composite(cap_img)
+    cap_img = hi.resize((bw, bh), Image.Resampling.LANCZOS)
+    base.alpha_composite(cap_img, dest=(bx0, by0))
     return base
+
+
+def _clear_dwm_border_for_capsule_ui(hwnd: int) -> None:
+    """缩回胶囊态时关闭 Win11/Win10 DWM 非客户区边框、圆角与阴影，彻底消除外层多余大灰框。"""
+    if sys.platform != "win32" or not is_own_process_window(hwnd):
+        return
+    try:
+        dwmapi = ctypes.windll.dwmapi
+        ncrp_disabled = ctypes.c_int(1)  # DWMNCRP_DISABLED
+        dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 2, ctypes.byref(ncrp_disabled), ctypes.sizeof(ncrp_disabled))
+        if is_windows_11():
+            no_round = ctypes.c_int(1)  # DWMWCP_DONOTROUND
+            dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 33, ctypes.byref(no_round), ctypes.sizeof(no_round))
+            no_border = ctypes.c_uint(0xFFFFFFFE)  # DWMWA_COLOR_NONE
+            dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 34, ctypes.byref(no_border), ctypes.sizeof(no_border))
+    except Exception:
+        pass
 
 
 def _set_window_rect_rgn_ui(hwnd: int, lx0: int, ly0: int, lx1: int, ly1: int) -> bool:
@@ -1149,10 +1170,6 @@ def snap_floating_position(
             nx = wl
         elif edge == "right":
             nx = max(wl, wr - w)
-        elif edge == "top":
-            ny = wt
-        elif edge == "bottom":
-            ny = max(wt, wb - h)
         return (nx, ny)
 
     margin = int(round(EDGE_MARGIN * max(1.0, float(scale or 1.0))))
@@ -1433,6 +1450,7 @@ class DesktopFloatingWidget:
         hwnd = int(handle.ToInt64()) if hasattr(handle, "ToInt64") else int(handle)
         if not is_own_process_window(hwnd):
             return
+        _clear_dwm_border_for_capsule_ui(hwnd)
         lx0, ly0, lx1, ly1 = self._hot_zone_local
         _set_window_rect_rgn_ui(hwnd, lx0, ly0, lx1, ly1)
         pil_img = render_edge_capsule_pil(
@@ -2012,6 +2030,8 @@ class DesktopFloatingWidget:
 
     def _paint_surface_ui(self, g, width: int, height: int) -> None:
         """双缓冲单表面绘制统一风格的桌面悬浮窗（保留设备图标、名称、百分比、精致圆角进度条与充电闪电）。"""
+        if self._edge_state == "collapsed":
+            return
         from System.Drawing import (
             Color,
             PointF,

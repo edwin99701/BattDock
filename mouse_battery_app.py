@@ -1473,6 +1473,8 @@ class MouseBatteryApp:
     def _on_floating_dock_edge_changed(self, edge: str) -> None:
         """记录贴边方向而不覆盖正常展开坐标或预设位置。"""
         clean_edge = str(edge or "").strip()
+        if clean_edge not in ("left", "right"):
+            clean_edge = ""
         with self._floating_save_lock:
             if self._quitting:
                 return

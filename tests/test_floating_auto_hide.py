@@ -117,41 +117,47 @@ class TestFloatingAutoHide(unittest.TestCase):
                 self.assertFalse(get_floating_config(reloaded).auto_hide_edge)
 
         settings_html = (Path(__file__).resolve().parent.parent / "ui" / "settings.html").read_text(encoding="utf-8")
-        self.assertIn("贴边自动隐藏（靠屏幕边缘缩进）", settings_html)
+        self.assertIn("贴边自动隐藏（靠屏幕左右边缘缩进）", settings_html)
         self.assertIn("toggleFloating('auto_hide_edge')", settings_html)
         self.assertIn("sw-fltAutoHide", settings_html)
 
-    def test_four_edges_corner_priority_and_multimonitor_work_area(self):
+    def test_left_right_only_edges_and_multimonitor_work_area(self):
         wa_primary = (0, 0, 1920, 1040)  # 底部留出 40px 任务栏
         wa_second = (1920, 0, 3840, 1080)  # 第二屏工作区
         w, h = 232, 64
 
-        # 1. 四边 12px 逻辑阈值判定（含 DPI 缩放）
+        # 1. 仅左/右两边缘触发 12px 逻辑阈值判定（含 DPI 缩放），顶/底边不触发缩进
         self.assertEqual(detect_dock_edge(12, 300, w, h, wa_primary, scale=1.0), "left")
         self.assertIsNone(detect_dock_edge(13, 300, w, h, wa_primary, scale=1.0))
         self.assertEqual(detect_dock_edge(1920 - w - 12, 300, w, h, wa_primary, scale=1.0), "right")
-        self.assertEqual(detect_dock_edge(400, 12, w, h, wa_primary, scale=1.0), "top")
-        self.assertEqual(detect_dock_edge(400, 1040 - h - 12, w, h, wa_primary, scale=1.0), "bottom")
+        self.assertIsNone(detect_dock_edge(400, 0, w, h, wa_primary, scale=1.0))
+        self.assertIsNone(detect_dock_edge(400, 12, w, h, wa_primary, scale=1.0))
+        self.assertIsNone(detect_dock_edge(400, 1040 - h, w, h, wa_primary, scale=1.0))
+        self.assertIsNone(detect_dock_edge(400, 1040 - h - 12, w, h, wa_primary, scale=1.0))
         # 150% DPI 下阈值为 18px
         self.assertEqual(detect_dock_edge(18, 300, w, h, wa_primary, scale=1.5), "left")
         self.assertIsNone(detect_dock_edge(19, 300, w, h, wa_primary, scale=1.5))
 
-        # 2. 角落优先距离更近的一边；等距时优先左/右边
-        self.assertEqual(detect_dock_edge(10, 3, w, h, wa_primary, scale=1.0), "top")
+        # 2. 角落靠近顶/底但同时靠近左/右时，只认左/右边
+        self.assertEqual(detect_dock_edge(10, 3, w, h, wa_primary, scale=1.0), "left")
         self.assertEqual(detect_dock_edge(2, 9, w, h, wa_primary, scale=1.0), "left")
         self.assertEqual(detect_dock_edge(5, 5, w, h, wa_primary, scale=1.0), "left")
         self.assertEqual(detect_dock_edge(1920 - w - 5, 1040 - h - 5, w, h, wa_primary, scale=1.0), "right")
-        self.assertEqual(detect_dock_edge(1920 - w - 9, 1040 - h - 2, w, h, wa_primary, scale=1.0), "bottom")
+        self.assertEqual(detect_dock_edge(1920 - w - 9, 1040 - h - 2, w, h, wa_primary, scale=1.0), "right")
 
         # 3. 贴边开启与关闭的拖动吸附语义
         self.assertEqual(
             snap_floating_position(1920 - w - 8, 500, w, h, wa_primary, scale=1.0, auto_hide_edge=True),
             (1920 - w, 500),
         )
-        # 拖离超过 12px 不强行吸附边缘
+        # 拖到顶边/底边中间（不在左右 12px 内）不吸附到 0 像素
         self.assertEqual(
-            snap_floating_position(500, 300, w, h, wa_primary, scale=1.0, auto_hide_edge=True),
-            (500, 300),
+            snap_floating_position(500, 5, w, h, wa_primary, scale=1.0, auto_hide_edge=True),
+            (500, 5),
+        )
+        self.assertEqual(
+            snap_floating_position(500, 1040 - h - 5, w, h, wa_primary, scale=1.0, auto_hide_edge=True),
+            (500, 1040 - h - 5),
         )
         # 多屏工作区右贴边独立计算
         self.assertEqual(
@@ -159,7 +165,7 @@ class TestFloatingAutoHide(unittest.TestCase):
             "right",
         )
 
-    def test_four_direction_hot_zone_and_bottom_respects_working_area(self):
+    def test_left_right_capsule_hot_zone_and_rejects_top_bottom(self):
         wa = (0, 0, 1920, 1040)
         w, h = 232, 64
         peek = AUTO_HIDE_PEEK_DIP
@@ -167,28 +173,27 @@ class TestFloatingAutoHide(unittest.TestCase):
         g_left = compute_edge_dock_geometry(10, 300, w, h, "left", wa, scale=1.0)
         self.assertEqual(g_left["expanded_pos"], (0, 300))
         self.assertEqual(g_left["collapsed_pos"], (-w + peek, 300))
-        self.assertEqual(g_left["hot_zone_screen"], (0, 300, peek, 300 + h))
+        # 垂直热区精准贴合 30px 胶囊（加 2px 上下抗锯齿/命中余量），不再拉满整个大卡片 64px 高度
+        self.assertEqual(g_left["hot_zone_local"], (w - peek, 15, w, 49))
+        self.assertEqual(g_left["hot_zone_screen"], (0, 315, peek, 349))
 
         g_right = compute_edge_dock_geometry(1920 - w, 300, w, h, "right", wa, scale=1.0)
         self.assertEqual(g_right["expanded_pos"], (1920 - w, 300))
         self.assertEqual(g_right["collapsed_pos"], (1920 - peek, 300))
-        self.assertEqual(g_right["hot_zone_screen"], (1920 - peek, 300, 1920, 300 + h))
+        self.assertEqual(g_right["hot_zone_local"], (0, 15, peek, 49))
+        self.assertEqual(g_right["hot_zone_screen"], (1920 - peek, 315, 1920, 349))
 
-        g_top = compute_edge_dock_geometry(500, 0, w, h, "top", wa, scale=1.0)
-        self.assertEqual(g_top["expanded_pos"], (500, 0))
-        self.assertEqual(g_top["collapsed_pos"], (500, -h + peek))
-        self.assertEqual(g_top["hot_zone_screen"], (500, 0, 500 + w, peek))
+        with self.assertRaises(ValueError):
+            compute_edge_dock_geometry(500, 0, w, h, "top", wa, scale=1.0)
+        with self.assertRaises(ValueError):
+            compute_edge_dock_geometry(500, 1040 - h, w, h, "bottom", wa, scale=1.0)
 
-        g_bottom = compute_edge_dock_geometry(500, 1040 - h, w, h, "bottom", wa, scale=1.0)
-        self.assertEqual(g_bottom["expanded_pos"], (500, 1040 - h))
-        self.assertEqual(g_bottom["collapsed_pos"], (500, 1040 - peek))
-        # 下贴边热区严格位于 WorkingArea.Bottom (1040) 之上，绝不钻入任务栏底层
-        self.assertEqual(g_bottom["hot_zone_screen"], (500, 1040 - peek, 500 + w, 1040))
-
-    def test_capsule_multidevice_lowest_battery_semantics_and_rendering(self):
+    def test_capsule_multidevice_lowest_battery_semantics_and_liquid_rendering(self):
         pal_dark = _floating_palette(True)
         pal_light = _floating_palette(False)
 
+        full_dev = FloatingDeviceItem("m0", KIND_MOUSE, "Mouse0", 100, False, True, True, True, False, False)
+        half_dev = FloatingDeviceItem("m_half", KIND_MOUSE, "MouseHalf", 50, False, False, True, True, False, False)
         normal = FloatingDeviceItem("m1", KIND_MOUSE, "Mouse", 80, False, False, True, True, False, False)
         t1 = FloatingDeviceItem("k1", KIND_KEYBOARD, "KB", 28, False, False, True, True, False, False, low_t1=30, low_t2=20, low_t3=10)
         t2 = FloatingDeviceItem("h1", KIND_HEADSET, "Headset", 16, False, False, True, True, False, False, low_t1=30, low_t2=20, low_t3=10)
@@ -215,21 +220,48 @@ class TestFloatingAutoHide(unittest.TestCase):
         self.assertTrue(st_off["inactive"])
         self.assertEqual(st_off["fill_rgb"], pal_light["muted"])
 
-        # 缩回态图像保持整窗尺寸不变，仅 6px 热区含隐形感应像素，热区外全透明
+        # 验证仅 left / right 渲染，胶囊热区之外（含同列大卡片上下留白）全透明，绝无大灰框
         w, h = 232, 64
-        for edge, hot_pt, out_pt in (
-            ("left", (w - 2, 2), (10, 10)),
-            ("right", (2, 2), (w - 10, 10)),
-            ("top", (2, h - 2), (10, 10)),
-            ("bottom", (2, 2), (10, h - 10)),
+        bar_top = (h - fw.AUTO_HIDE_CAPSULE_LEN_DIP) // 2       # 17
+        bar_bot = bar_top + fw.AUTO_HIDE_CAPSULE_LEN_DIP - 1    # 46
+        bar_mid_upper = bar_top + 6                             # 23 (上半段)
+        bar_mid_lower = bar_bot - 6                             # 40 (下半段)
+
+        for edge, bar_x, outside_card_pt, outside_above_bar_pt in (
+            ("left", w - 3, (10, 10), (w - 3, 2)),
+            ("right", 3, (w - 10, 10), (3, 2)),
         ):
-            img = render_edge_capsule_pil(w, h, edge, [normal, t1], is_dark=True, scale=1.0)
-            self.assertEqual(img.size, (w, h))
-            self.assertEqual(img.getpixel(out_pt)[3], 0)
-            self.assertGreaterEqual(img.getpixel(hot_pt)[3], 1)
-            # 确认中央胶囊存在可见填充/底槽像素
-            cx, cy = (w - 3, h // 2) if edge == "left" else ((3, h // 2) if edge == "right" else ((w // 2, h - 3) if edge == "top" else (w // 2, 3)))
-            self.assertGreater(img.getpixel((cx, cy))[3], 20)
+            # A. 100% 满电：整条从底到顶 100% 填满绿色，上下零空隙
+            img_full = render_edge_capsule_pil(w, h, edge, [full_dev], is_dark=True, scale=1.0)
+            self.assertEqual(img_full.size, (w, h))
+            self.assertEqual(img_full.getpixel(outside_card_pt)[3], 0)
+            self.assertEqual(img_full.getpixel(outside_above_bar_pt)[3], 0)
+            for py in (bar_top + 1, bar_mid_upper, bar_mid_lower, bar_bot - 1):
+                r, g, b, a = img_full.getpixel((bar_x, py))
+                self.assertGreater(a, 180)
+                self.assertGreater(g, r + 40, f"100% 满电在 y={py} 应为纯绿无底槽空隙，实际={(r, g, b, a)}")
+                self.assertGreater(g, b + 40)
+
+            # B. 50% 电量：严格贴底占下半段（下半段绿色液面，上半段为清晰底槽而非绿色）
+            img_half = render_edge_capsule_pil(w, h, edge, [half_dev], is_dark=True, scale=1.0)
+            ur, ug, ub, ua = img_half.getpixel((bar_x, bar_mid_upper))
+            lr, lg, lb, la = img_half.getpixel((bar_x, bar_mid_lower))
+            self.assertGreater(ua, 35, "50% 上半段应露出清晰底槽")
+            self.assertLess(abs(ug - ur), 25, f"50% 上半段应为中性底槽而非绿色，实际={(ur, ug, ub, ua)}")
+            self.assertGreater(la, 180, "50% 下半段应为饱满绿色液面")
+            self.assertGreater(lg, lr + 40, f"50% 下半段应为绿色液面，实际={(lr, lg, lb, la)}")
+            self.assertGreater(lg, lb + 40)
+
+            # C. 离线/无有效电量：整条显示低调中性灰
+            img_off = render_edge_capsule_pil(w, h, edge, [offline], is_dark=False, scale=1.0)
+            orr, org, orb, ora = img_off.getpixel((bar_x, bar_mid_lower))
+            self.assertGreater(ora, 80)
+            self.assertLess(abs(org - orr), 20)
+
+        with self.assertRaises(ValueError):
+            render_edge_capsule_pil(w, h, "top", [full_dev], is_dark=True, scale=1.0)
+        with self.assertRaises(ValueError):
+            render_edge_capsule_pil(w, h, "bottom", [full_dev], is_dark=True, scale=1.0)
 
     def test_state_machine_delays_drag_exclusion_locked_hover_and_expanded_persistence(self):
         saved = []
@@ -298,19 +330,29 @@ class TestFloatingAutoHide(unittest.TestCase):
             self.assertTrue(widget._dragging)
             self.assertEqual(widget._step_edge_hover_state((10, 10), now=10.0, fullscreen_active=False), "noop")
 
-            # 拖至底边附近（距离 <= 12px）释放：临时展开在底边，但持久化为标准 16px 边距坐标 + dock_edge="bottom"
-            cursor.Position = _point(1920 - 100, 1040 - 30)
+            # 拖至底边附近（非左右 12px 内）释放：上下边不再触发贴边，自动解除贴边状态
+            cursor.Position = _point(1050, 1040 - 30)
             form.Location = _point(1000, 1040 - 64 - 5)
             widget._drag_moved = True
             form.MouseUp.fire(left)
             self.assertFalse(widget._dragging)
-            self.assertEqual(widget._dock_edge, "bottom")
-            self.assertEqual((form.Location.X, form.Location.Y), (1000, 1040 - 64))
+            self.assertIsNone(widget._dock_edge)
             self.assertEqual(saved[-1], (1000, 1040 - 64 - fw.EDGE_MARGIN))
-            self.assertEqual(dock_edges[-1], "bottom")
+            self.assertEqual(dock_edges[-1], "")
+
+            # 拖至左边 5px 内释放：临时展开在左边，但持久化为标准 16px 边距坐标 + dock_edge="left"
+            cursor.Position = _point(50, 400)
+            form.MouseDown.fire(left)
+            form.Location = _point(5, 400)
+            widget._drag_moved = True
+            form.MouseUp.fire(left)
+            self.assertEqual(widget._dock_edge, "left")
+            self.assertEqual((form.Location.X, form.Location.Y), (0, 400))
+            self.assertEqual(saved[-1], (fw.EDGE_MARGIN, 400))
+            self.assertEqual(dock_edges[-1], "left")
 
             # 再次拖到屏幕中央（> 12px）释放：自动解除贴边状态并清空 dock_edge
-            cursor.Position = _point(1050, 1000)
+            cursor.Position = _point(650, 420)
             form.MouseDown.fire(left)
             form.Location = _point(600, 400)
             widget._drag_moved = True
@@ -537,11 +579,11 @@ class TestFloatingAutoHide(unittest.TestCase):
         import sys
 
         wa = (0, 0, 1920, 1040)
-        # 1. find_nearest_work_edge：等距优先左/右边，非等距取最近边
+        # 1. find_nearest_work_edge：仅在 left / right 中择近，上下位置按水平距离归左或右
         self.assertEqual(find_nearest_work_edge(1920 - 232 - 16, 1040 - 58 - 16, 232, 58, wa), "right")
         self.assertEqual(find_nearest_work_edge(16, 1040 - 58 - 16, 232, 58, wa), "left")
-        self.assertEqual(find_nearest_work_edge(500, 60, 232, 58, wa), "top")
-        self.assertEqual(find_nearest_work_edge(500, 900, 232, 58, wa), "bottom")
+        self.assertEqual(find_nearest_work_edge(500, 60, 232, 58, wa), "left")
+        self.assertEqual(find_nearest_work_edge(1200, 900, 232, 58, wa), "right")
 
         saved = []
         dock_edges = []
@@ -610,7 +652,7 @@ class TestFloatingAutoHide(unittest.TestCase):
             self.assertIsNone(widget._dock_edge)
             self.assertEqual((form.Location.X, form.Location.Y), (1920 - 232 - 16, 1040 - 58 - 16))
 
-        # 3. 首次启动（尚未可见）即已开启 auto_hide_edge=True 且带自定义坐标 (500, 60)（>12px，距顶边最近）
+        # 3. 首次启动（尚未可见）即已开启 auto_hide_edge=True 且带自定义坐标 (500, 60)（距左边更近，绝不贴顶）
         widget2 = DesktopFloatingWidget(lambda: None, lambda: wa, lambda: 1.0, lambda x, y: saved.append((x, y)), lambda: None)
         form2 = _FakeForm(x=0, y=0, w=232, h=58)
         form2.Handle = SimpleNamespace(ToInt64=lambda: 0)
@@ -626,8 +668,8 @@ class TestFloatingAutoHide(unittest.TestCase):
              patch.object(fw, "set_layered_window_alpha"), \
              patch.object(fw, "set_window_topmost_noactivate"):
             widget2.sync(fcfg_start, None, "VGN F2", "dark", animations_enabled=False, items=[item])
-            self.assertEqual(widget2._dock_edge, "top")
-            self.assertEqual((form2.Location.X, form2.Location.Y), (500, 0))
+            self.assertEqual(widget2._dock_edge, "left")
+            self.assertEqual((form2.Location.X, form2.Location.Y), (0, 60))
             self.assertEqual(saved, [])
 
             # 关闭开关后立刻回到原始 (500, 60)
