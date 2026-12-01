@@ -32,6 +32,7 @@ from .base import (
 
 HP_VID = 0x03F0
 KINGSTON_VID = 0x0951
+HASTE_USB_PID = 0x048E
 
 # (vid, pid) -> (key, name, kind, proto, usage_page, usage)
 HYPERX_DEVICES: dict[tuple[int, int], tuple[str, str, str, str, int, int]] = {
@@ -63,6 +64,8 @@ HYPERX_DEVICES: dict[tuple[int, int], tuple[str, str, str, str, int, int]] = {
     (HP_VID, 0x0AB5): ("pulsefire-haste-2-core", "HyperX Pulsefire Haste 2 Core", KIND_MOUSE, "universal", 0, 0),
     (HP_VID, 0x0DA0): ("pulsefire-haste-2-mini", "HyperX Pulsefire Haste 2 Mini", KIND_MOUSE, "universal", 0, 0),
     (HP_VID, 0x028E): ("pulsefire-haste", "HyperX Pulsefire Haste Wireless", KIND_MOUSE, "ngenuity2", 0xFF00, 0x0001),
+    # qu1ncky/BatteryTray src/providers/devices/hyperx.rs，OpenMouse-Project/mouse-protocol src/hyperx/index.ts。
+    (HP_VID, HASTE_USB_PID): ("pulsefire-haste", "HyperX Pulsefire Haste Wireless", KIND_MOUSE, "ngenuity2", 0xFF00, 0x0001),
     (KINGSTON_VID, 0x16E1): ("pulsefire-dart", "HyperX Pulsefire Dart", KIND_MOUSE, "ngenuity2", 0xFF00, 0x0001),
 }
 
@@ -309,6 +312,9 @@ class HyperXHidProvider(BatteryProvider):
                     continue
                 if not up and d.get("usage_page", 0) < 0xFF00:
                     continue
+            if (vid, pid) == (HP_VID, HASTE_USB_PID):
+                if d.get("interface_number") != 2 or get_hid_report_lengths(path)[:2] != (65, 65):
+                    continue
             grouped.setdefault((vid, pid), []).append(d)
 
         present_ids = {f"hyperx:{HYPERX_DEVICES[vp][0]}" for vp in grouped.keys()}
@@ -318,6 +324,8 @@ class HyperXHidProvider(BatteryProvider):
 
         for (vid, pid), colls in grouped.items():
             key, name, kind, proto, _up, _u = HYPERX_DEVICES[(vid, pid)]
+            haste_usb = (vid, pid) == (HP_VID, HASTE_USB_PID)
+            connection_mode = "有线" if haste_usb else "2.4G"
             res = None
             for c in colls:
                 cand = self._query_device(c["path"], proto)
@@ -326,6 +334,8 @@ class HyperXHidProvider(BatteryProvider):
                     if cand[0]:
                         break
             online, pct, charging, full = res if res else (False, None, False, False)
+            if haste_usb and pct == 0:
+                pct = None
             dev_id = f"hyperx:{key}"
             prev = self._cache.get(dev_id)
             now_ts = time.time()
@@ -335,7 +345,7 @@ class HyperXHidProvider(BatteryProvider):
                     name=name,
                     brand="HyperX",
                     kind=kind,
-                    connection_mode="2.4G",
+                    connection_mode=connection_mode,
                     vid=vid,
                     pid=pid,
                     connected=True,
@@ -354,7 +364,7 @@ class HyperXHidProvider(BatteryProvider):
                 )
                 self._cache[dev_id] = item
                 out.append(item)
-            elif prev is not None:
+            elif prev is not None and (not haste_usb or prev.pid == pid):
                 out.append(
                     make_cached_device(
                         prev,
@@ -375,7 +385,7 @@ class HyperXHidProvider(BatteryProvider):
                         name=name,
                         brand="HyperX",
                         kind=kind,
-                        connection_mode="2.4G",
+                        connection_mode=connection_mode,
                         vid=vid,
                         pid=pid,
                         connected=True,

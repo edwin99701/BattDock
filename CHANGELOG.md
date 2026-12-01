@@ -5,6 +5,7 @@
 ## 未发布
 
 ### 兼容性改进
+- 新增 Sony DualShock 4、DualSense、DualSense Edge 和指定雷柏 VT 鼠标的被动读取。扩充盖世小鸡、八位堂、飞智、狼蛛、迈从、漫步者、Poly 与 HyperX 的只读电量兼容。新增设备待真机验证。
 - 复用现有只读协议适配 19 个 Razer 鼠标 PID 和 2 个 Audeze 耳机 PID。自动化单测通过，待真机验证。型号和上游依据见 [支持设备清单](SUPPORTED_DEVICES.md)。
 
 ## BattDock v2.7.9（2026-11-29）— 改善在线更新下载速度和安装可靠性

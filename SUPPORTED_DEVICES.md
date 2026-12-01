@@ -111,11 +111,55 @@
 
 ---
 
+### 8. 第二轮新增的无线手柄与外设
+
+下表设备均为「协议已实现，待真机验证」。Sony 与雷柏适配仅接收输入报告。其余设备使用表中来源公开的只读请求或沿用仓库已有的只读协议。
+
+| 型号 | VID:PID 和连接方式 | 适配器及已知限制 | 固定上游出处 |
+| :--- | :--- | :--- | :--- |
+| Sony DualShock 4 v1 / v2 | `054C:05C4` / `054C:09CC`，USB 和蓝牙 | `controller_hid.py`。按分档估计百分比，读取充电及满电标志。蓝牙须已收到完整报告。 | [Linux · hid-ids.h][r2-linux-ids]、[hid-playstation.c][r2-linux-ps] |
+| Sony DualShock 4 官方 USB 无线接收器 | `054C:0BA0`，USB 接收器 | `controller_hid.py`。收到接收器的未连接标志时不显示电量。 | [Linux · hid-playstation.c][r2-linux-ps] |
+| Sony DualSense / DualSense Edge | `054C:0CE6` / `054C:0DF2`，USB 和蓝牙 | `controller_hid.py`。按分档估计百分比，读取充电及满电标志，校验蓝牙 CRC。仅有蓝牙简报时电量未知。 | [Linux · hid-playstation.c][r2-linux-ps]、[BatteryTray · playstation.rs][r2-batterytray-ps] |
+| 盖世小鸡 GameSir Nova 2 / Nova 2 Lite | `3537:1098`，2.4G 接收器。Nova 2 Lite 有线为 `3537:100F`。 | `controller_hid.py`。读取设备信息中的电量。充电标记出现时百分比未知。 | [GamesirBatteryTray · GameSirDevice.cs][r2-nova]、[Nova 2 Lite Battery Detection · NovaBatteryReader.cs][r2-novalite] |
+| 盖世小鸡 GameSir Super Nova / Tarantula Pro | `3537:103E`，2.4G 共享接收器 | `controller_hid.py`。读取设备信息，接收器名称保留两款型号。 | [BatteryTray · controllers.rs][r2-controllers] |
+| 八位堂 8BitDo Ultimate 2 Wireless | `2DC8:6013` / `2DC8:310B`，2.4G 接收器的已知枚举形态 | `controller_hid.py`。读取接收器后的手柄电量。与有线模式共享的 PID 上可能只有占位。 | [8bitdo-ultimate2-linux · PROTOCOL.md][r2-8bitdo]、[BatteryTray · controllers.rs][r2-controllers] |
+| 飞智 Flydigi Apex 5 / Apex 6 系列 | `37D7:2501` / `37D7:2502`，USB 和 2.4G | `controller_hid.py`。分别按五档和十档估计电量，按各自格式校验回复。充电中百分比未知。 | [openflydigi · motion.py][r2-apex5]、[gpa6.py][r2-apex6]、[findings-apex6.md][r2-apex6-hw] |
+| 雷柏 Rapoo VT9 Pro（一代） | `24AE:1205`（2.4G）／`24AE:4405`（USB） | `rapoo_hid.py`。被动读 `BB` 报告中的电量和充电标志。 | [OpenMouse · rapoo-vt9-pro-testing.md][r2-rapoo-old] |
+| 雷柏 Rapoo VT9 / VT3 MAX | VT9 `24AE:1414/4614`，VT3 MAX `24AE:1417/4617`，各为 2.4G／USB | `rapoo_hid.py`。被动读 Nordic `07` 状态报告。未收到有效报告时保留设备并显示未知。 | [BatteryTray · passive_mice.rs][r2-rapoo] |
+| 狼蛛 AULA F108 Pro | `05AC:024F`，2.4G | `wireless_keyboards.py`。精确产品串 `F108Pro Dongle`、接口 3 和 `FF60:0061` 集合，无充电字段。 | [BrimDeck · SonixQuery.cs][r2-aula] |
+| 迈从 MCHOSE V9 Turbo+ | `3837:600A`，2.4G | `wireless_headsets.py`。只在接口 0 的 `FF90:0001` 使用现有 C-Media 查询。上游实机样本只确认了放电，充电语义沿用同协议。 | [MyFinder · upstream-protocols.md][r2-mchose] |
+| 漫步者 Edifier Halo Space | `2D99:E049`，2.4G | `wireless_headsets.py`。只读取电量。上游报告无充电字段。 | [BrimDeck · Edifier.cs][r2-edifier] |
+| Poly Voyager Focus 2／BT700 | `047F:02E6`，USB 蓝牙适配器 | `wireless_headsets.py`。在接口 3 / `FFA2:0003` 使用 504 字节报告，先确认两段握手，再读取电量和充电。 | [HeadsetControl · plantronics_bt700.hpp][r2-poly]、[poly_protocol.hpp][r2-poly-protocol] |
+| HyperX Pulsefire Haste Wireless | `03F0:048E`，USB 有线模式 | `hyperx_hid.py`。复用 NGENUITY 电量查询。部分固件有线供电时电量未知。 | [BatteryTray · hyperx.rs][r2-haste]、[OpenMouse · src/hyperx/index.ts][r2-haste-ids] |
+
+[r2-linux-ids]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-ids.h
+[r2-linux-ps]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-playstation.c
+[r2-batterytray-ps]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/playstation.rs
+[r2-nova]: https://github.com/WWWyyy452/GamesirBatteryTray/blob/bab189d29a7b60305ce57552067f0eeb5c713aa7/GamesirBatteryTray/GameSirDevice.cs
+[r2-novalite]: https://github.com/AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection/blob/782903ca550a0ce5b46e7a52d88184d42ac80e1c/NovaBatteryReader.cs
+[r2-controllers]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/controllers.rs
+[r2-8bitdo]: https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux/blob/03957a0c165b214a501337279149144e36764af3/docs/PROTOCOL.md
+[r2-apex5]: https://github.com/mkaliaha/openflydigi/blob/ae1a6f03d36fcdade1397614d9fa00219f0a188f/flydigi/motion.py
+[r2-apex6]: https://github.com/mkaliaha/openflydigi/blob/ae1a6f03d36fcdade1397614d9fa00219f0a188f/flydigi/gpa6.py
+[r2-apex6-hw]: https://github.com/mkaliaha/openflydigi/blob/ae1a6f03d36fcdade1397614d9fa00219f0a188f/docs/findings-apex6.md
+[r2-rapoo-old]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/docs/rapoo-vt9-pro-testing.md
+[r2-rapoo]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/passive_mice.rs
+[r2-aula]: https://github.com/MoFeng2223/BrimDeck/blob/f1510d09677492a13a31d26bc37c3509da1b818f/src/BrimDeck.Core/Brands/SonixQuery.cs
+[r2-mchose]: https://github.com/wushuai0802/myfinder-device-battery/blob/0448dd2f4cb988f63bb84ed62e726ef67be6c18d/engine/upstream-protocols.md
+[r2-edifier]: https://github.com/MoFeng2223/BrimDeck/blob/f1510d09677492a13a31d26bc37c3509da1b818f/src/BrimDeck.Core/Brands/Edifier.cs
+[r2-poly]: https://github.com/Sapd/HeadsetControl/blob/bfe7376734bf996b23afdd3dad536b7216c04b1a/lib/devices/plantronics_bt700.hpp
+[r2-poly-protocol]: https://github.com/Sapd/HeadsetControl/blob/bfe7376734bf996b23afdd3dad536b7216c04b1a/lib/devices/protocols/poly_protocol.hpp
+[r2-haste]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/hyperx.rs
+[r2-haste-ids]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/src/hyperx/index.ts
+
+---
+
 ## 三、已知协议但尚未实现（或需额外运行环境）
 
 | 品牌 / 设备类型 | 已知协议方向 | 当前状态 | 未实现 / 待补齐原因 |
 | :--- | :--- | :--- | :--- |
-| **雷柏（Rapoo）多代 2.4G 鼠标** | 各代 2.4G 接收器存在私有 HID 报告格式（`vgn_provider.py` 目前仅做安全识别，不盲发写入） | 已知协议方向，尚未实现完整电量读取 | 各代固件报告偏移与命令字差异大，遵循「禁止盲写」红线，需收集真实设备脱敏诊断报文确认安全只读命令后再实现 |
+| **雷柏（Rapoo）其他 2.4G 鼠标和固件** | `vgn_provider.py` 的旧识别条目与本轮已核对的 `rapoo_hid.py` 报告分开处理 | 待真机抓包 | 同名 VT 型号可能使用不同 PID 和报告版本，需记录目标 VID/PID、集合与被动状态帧 |
+| **Nintendo Switch Pro Controller / Joy-Con** | 完整蓝牙输入报告包含分档电量和充电标志 | 待真机抓包 | 默认蓝牙简报无电量，USB 完整报告涉及初始化。需先证明 Windows 存在默认被动路径。[Linux · hid-nintendo.c](https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-nintendo.c#L1348) |
 | **Apple AirPods / Beats 实时 BLE 广播被动监听** | Apple Continuity BLE `0x004C / 0x07` 广播报文（左/右/盒独立电量解析器已在 `bluetooth_provider.py` 实现并通过单测） | 报文解析已实现；实时 WinRT BLE 被动扫描未内置打包 | 需在具备蓝牙适配器的 Windows 机器上评估并集成可选 WinRT BLE 依赖（`winrt-Windows.Devices.Bluetooth.Advertisement`、`winrt-Windows.Storage.Streams`）并做真机验证 |
 
 ---

@@ -30,6 +30,7 @@ from .base import (
     make_cached_device,
     pad_report,
 )
+from .controller_hid import poll_controllers
 
 ASUS_VID = 0x0B05
 SONY_VID = 0x054C
@@ -379,7 +380,7 @@ def parse_sony_inzone_buds(raw: list[int] | bytes) -> tuple[bool, Optional[int],
 # ================= 统一适配器 =================
 
 class ExtraBrandsProvider(BatteryProvider):
-    """ASUS ROG / TUF 与 Sony INZONE 系列统一只读 HID 适配器。"""
+    """ASUS、Sony INZONE 和独立手柄协议的统一 HID 入口。"""
 
     name = "asus_sony_hid"
     brand = "ASUS / Sony"
@@ -1063,6 +1064,7 @@ class ExtraBrandsProvider(BatteryProvider):
             self._poll_asus_headsets(asus_entries, results)
         if sony_entries:
             self._poll_sony_inzone(sony_entries, results)
+        results.extend(poll_controllers(hid_snapshot, self.name))
 
         present_ids = {d.device_id for d in results}
         for old_id in list(self._cache.keys()):

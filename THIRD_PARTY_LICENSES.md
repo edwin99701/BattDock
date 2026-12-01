@@ -18,6 +18,8 @@
 
 2026-12-01 巡检从 HeadsetControl 记录 Audeze 的 VID/PID、HID 集合与电量报告参数，沿用 BattDock 的 Airoha RACE 实现。对应源码路径和固定修订见 [支持设备清单](SUPPORTED_DEVICES.md)。
 
+第二轮从 Linux、HeadsetControl、BatteryTray、OpenMouse、BrimDeck、MyFinder、GamesirBatteryTray、Nova 2 Lite Battery Detection、8bitdo-ultimate2-linux 和 openflydigi 核查硬件标识、报告结构及只读命令。BattDock 按协议事实独立实现。每款设备的源码路径和固定修订见 [第二轮支持设备清单](SUPPORTED_DEVICES.md#8-第二轮新增的无线手柄与外设)。
+
 ### MIT 参考项目版权声明
 
 以下 MIT 协议项目为本项目整理硬件只读报文格式提供了重要参考，特此保留其 MIT 许可证声明：

@@ -12,6 +12,7 @@ from __future__ import annotations
 import ctypes
 import sys
 import time
+from hashlib import sha256
 from typing import Optional
 
 import hid
@@ -27,6 +28,7 @@ from .base import (
     make_cached_device,
     pad_report,
 )
+from .device_naming import normalize_device_display_name
 
 # ================= 1. CompX BY 2.4G 无线键盘 (Report ID 0x13, 20B, FF02:0002) =================
 # 覆盖 AULA F75 / F75 Max、MCHOSE G75/G87/K87/K99/G98/X75/Z75/GX87、VGN V98 Pro V3/V87 V2/N75 V2/V108、Redragon Horus Pro
@@ -110,6 +112,9 @@ SONIX_DONGLES: dict[tuple[int, int], tuple[int, int, bool]] = {
     (0x0C45, 0xFEFC): (0xFF80, 0x0001, False),
     (0x05AC, 0x024F): (0xFF60, 0x0061, True),  # 仅限 Interface 3，绝不误触 QMK/VIA Interface 1
 }
+
+# MoFeng2223/BrimDeck src/BrimDeck.Core/Brands/SonixQuery.cs 的实机产品串。
+AULA_F108_RECEIVER_NAME = "f108pro dongle"
 
 
 def build_sonix_battery_request() -> list[int]:
@@ -613,7 +618,7 @@ class WirelessKeyboardsProvider(BatteryProvider):
 
     def _poll_sonix_keyboards(self, hid_snapshot: list[dict], now_mono: float, force: bool) -> list[DeviceBattery]:
         out: list[DeviceBattery] = []
-        grouped: dict[tuple[int, int], list[dict]] = {}
+        grouped: dict[tuple[int, int, Optional[bytes]], list[dict]] = {}
         for d in hid_snapshot:
             vid = int(d.get("vendor_id", 0))
             pid = int(d.get("product_id", 0))
@@ -630,11 +635,15 @@ class WirelessKeyboardsProvider(BatteryProvider):
             in_len, out_len, _ = get_hid_report_lengths(path)
             if in_len != 33 or out_len != 33:
                 continue
-            grouped.setdefault((vid, pid), []).append(d)
+            product = str(d.get("product_string") or "").strip().casefold()
+            exact_path = path if (vid, pid) == (0x05AC, 0x024F) and product == AULA_F108_RECEIVER_NAME else None
+            grouped.setdefault((vid, pid, exact_path), []).append(d)
 
-        for (vid, pid), colls in grouped.items():
+        for (vid, pid, exact_path), colls in grouped.items():
             _req_up, _req_u, shared = SONIX_DONGLES[(vid, pid)]
             dev_id = f"kb-sonix:{vid:04x}:{pid:04x}"
+            if exact_path is not None:
+                dev_id += f":{sha256(exact_path.lower()).hexdigest()[:16]}"
             cached = self._get_throttled(dev_id, now_mono, force)
             if cached is not None:
                 out.append(cached)
@@ -644,7 +653,10 @@ class WirelessKeyboardsProvider(BatteryProvider):
             hit_entry = colls[0]
             for d in colls:
                 path = d["path"]
-                forms = [self._sonix_form[path]] if path in self._sonix_form else [0, 1]
+                if exact_path is not None:
+                    forms = [0]
+                else:
+                    forms = [self._sonix_form[path]] if path in self._sonix_form else [0, 1]
                 dev = hid.device()
                 try:
                     dev.open_path(path)
@@ -658,10 +670,15 @@ class WirelessKeyboardsProvider(BatteryProvider):
                                 break
                             if not any(raw):
                                 continue
+                            if exact_path is not None:
+                                data = raw[1:] if raw[0] == 0 else raw
+                                if len(data) != 32 or sum(data[:-1]) & 0xFF != data[-1]:
+                                    continue
                             val = parse_sonix_battery_reply(raw) if form == 0 else parse_sonix_info_reply(raw)
                             if val is not None:
                                 pct = val
-                                self._sonix_form[path] = form
+                                if exact_path is None:
+                                    self._sonix_form[path] = form
                                 hit_entry = d
                                 break
                         if pct is not None:
@@ -678,11 +695,13 @@ class WirelessKeyboardsProvider(BatteryProvider):
 
             if pct is not None:
                 self._proven_shared.add(dev_id)
-            elif shared and dev_id not in self._proven_shared:
+            elif shared and exact_path is None and dev_id not in self._proven_shared:
                 continue
 
             prod = str(hit_entry.get("product_string") or "").strip()
             name = prod if (prod and prod.lower() not in ("2.4g dongle", "2.4g wireless receiver")) else "SONiX 2.4G 无线键盘"
+            if exact_path is not None:
+                name = normalize_device_display_name(prod, vid, pid)
             brand = _infer_kb_brand(name, "SONiX")
             prev = self._cache.get(dev_id)
             if pct is not None:

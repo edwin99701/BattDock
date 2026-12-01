@@ -157,13 +157,13 @@ BattDock/
 ## 7. HID / 蓝牙设备识别与电量读取架构
 
 - **统一调度层（`providers/manager.py`）**：按顺序调度 11 个只读适配器：
-  1. `VgnCompxProvider`（封装已真机验证的 `vgn_battery.py`）
+  1. `VgnCompxProvider`（封装已真机验证的 `vgn_battery.py`，由 `rapoo_hid.py` 单独读取已确认的 Rapoo 被动状态报告）
   2. `LogitechHidppProvider`
   3. `RazerHidProvider`
   4. `SteelSeriesHidProvider`
   5. `CorsairHidProvider`
   6. `HyperXHidProvider`
-  7. `ExtraBrandsProvider`（ASUS ROG / TUF、Sony INZONE）
+  7. `ExtraBrandsProvider`（ASUS ROG / TUF、Sony INZONE，`controller_hid.py` 处理 Sony 手柄输入报告和有公开依据的 USB 手柄电量查询）
   8. `WirelessHeadsetsProvider`（多品牌 2.4G/有线无线耳机，含迈从受控探测与 Sony PULSE 3D 常驻只读句柄）
   9. `WirelessKeyboardsProvider`（多品牌 2.4G/蓝牙键盘，180s 低打扰节流）
   10. `StandardHidBatteryProvider`（标准 USB HID `0x06:0x20` 通用只读兜底）

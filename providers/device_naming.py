@@ -30,6 +30,11 @@ OFFICIAL_BRAND_SOURCES: dict[str, str] = {
     "HyperX": "https://hyperx.com/",
     "ASUS": "https://rog.asus.com/",
     "Sony": "https://www.sony.com/",
+    "GameSir": "https://gamesir.com/",
+    "8BitDo": "https://www.8bitdo.com/",
+    "Flydigi": "https://www.flydigi.com/",
+    "Edifier": "https://www.edifier.com/",
+    "Poly": "https://www.hp.com/poly",
     "Apple": "https://www.apple.com/",
     "AULA": "https://www.aulastar.com/",
     "AJAZZ": "https://www.a-jazz.com/",
@@ -97,6 +102,36 @@ VID_PID_OFFICIAL_NAMES: dict[tuple[int, int], tuple[str, str]] = {
     # Sapd/HeadsetControl：lib/device.hpp、lib/devices/audeze_maxwell.hpp、lib/devices/audeze_maxwell2.hpp。
     (0x3329, 0x4B1E): ("Audeze Maxwell", OFFICIAL_BRAND_SOURCES["Audeze"]),
     (0x3329, 0x4BA9): ("Audeze Maxwell 2 ANC", OFFICIAL_BRAND_SOURCES["Audeze"]),
+    # torvalds/linux：drivers/hid/hid-ids.h、drivers/hid/hid-playstation.c。
+    (0x054C, 0x05C4): ("Sony DualShock 4 v1", OFFICIAL_BRAND_SOURCES["Sony"]),
+    (0x054C, 0x09CC): ("Sony DualShock 4 v2", OFFICIAL_BRAND_SOURCES["Sony"]),
+    (0x054C, 0x0BA0): ("Sony DualShock 4 (USB 接收器)", OFFICIAL_BRAND_SOURCES["Sony"]),
+    (0x054C, 0x0CE6): ("Sony DualSense", OFFICIAL_BRAND_SOURCES["Sony"]),
+    (0x054C, 0x0DF2): ("Sony DualSense Edge", OFFICIAL_BRAND_SOURCES["Sony"]),
+    # qu1ncky/BatteryTray：src/providers/devices/controllers.rs。
+    (0x3537, 0x1098): ("GameSir Nova 2 / Nova 2 Lite", OFFICIAL_BRAND_SOURCES["GameSir"]),
+    (0x3537, 0x100F): ("GameSir Nova 2 Lite", OFFICIAL_BRAND_SOURCES["GameSir"]),
+    (0x3537, 0x103E): ("GameSir Super Nova / Tarantula Pro", OFFICIAL_BRAND_SOURCES["GameSir"]),
+    (0x2DC8, 0x6013): ("8BitDo Ultimate 2 Wireless", OFFICIAL_BRAND_SOURCES["8BitDo"]),
+    (0x2DC8, 0x310B): ("8BitDo Ultimate 2 Wireless", OFFICIAL_BRAND_SOURCES["8BitDo"]),
+    (0x37D7, 0x2501): ("Flydigi Apex 5", OFFICIAL_BRAND_SOURCES["Flydigi"]),
+    (0x37D7, 0x2502): ("Flydigi Apex 6", OFFICIAL_BRAND_SOURCES["Flydigi"]),
+    # OpenMouse-Project/mouse-protocol：docs/rapoo-vt9-pro-testing.md。
+    # qu1ncky/BatteryTray：src/providers/devices/passive_mice.rs。
+    (0x24AE, 0x1205): ("Rapoo VT9 Pro", OFFICIAL_BRAND_SOURCES["Rapoo"]),
+    (0x24AE, 0x4405): ("Rapoo VT9 Pro", OFFICIAL_BRAND_SOURCES["Rapoo"]),
+    (0x24AE, 0x1414): ("Rapoo VT9", OFFICIAL_BRAND_SOURCES["Rapoo"]),
+    (0x24AE, 0x4614): ("Rapoo VT9", OFFICIAL_BRAND_SOURCES["Rapoo"]),
+    (0x24AE, 0x1417): ("Rapoo VT3 MAX", OFFICIAL_BRAND_SOURCES["Rapoo"]),
+    (0x24AE, 0x4617): ("Rapoo VT3 MAX", OFFICIAL_BRAND_SOURCES["Rapoo"]),
+    # MoFeng2223/BrimDeck：src/BrimDeck.Core/Brands/Edifier.cs。
+    (0x2D99, 0xE049): ("Edifier Halo Space", OFFICIAL_BRAND_SOURCES["Edifier"]),
+    # Sapd/HeadsetControl：lib/devices/plantronics_bt700.hpp。
+    (0x047F, 0x02E6): ("Poly Voyager Focus 2 (BT700)", OFFICIAL_BRAND_SOURCES["Poly"]),
+    # wushuai0802/myfinder-device-battery：engine/upstream-protocols.md。
+    (0x3837, 0x600A): ("MCHOSE V9 Turbo+", OFFICIAL_BRAND_SOURCES["MCHOSE"]),
+    # qu1ncky/BatteryTray：src/providers/devices/hyperx.rs。
+    (0x03F0, 0x048E): ("HyperX Pulsefire Haste Wireless", OFFICIAL_BRAND_SOURCES["HyperX"]),
     # Sony INZONE
     (0x054C, 0x0EBF): ("Sony INZONE H5", "https://www.sony.com/"),
     (0x054C, 0x0FA8): ("Sony INZONE H9 II", "https://www.sony.com/"),
@@ -105,6 +140,8 @@ VID_PID_OFFICIAL_NAMES: dict[tuple[int, int], tuple[str, str]] = {
 
 # 2. 精确原始固件/蓝牙报告名称（去首尾空白并转大写作为精确键，绝不做模糊子串匹配）
 EXACT_RAW_NAME_MAP: dict[str, str] = {
+    # MoFeng2223/BrimDeck：src/BrimDeck.Core/Brands/SonixQuery.cs。此 VID/PID 为共享值。
+    "F108PRO DONGLE": "AULA F108 Pro",
     # Logitech HID++ 0x0005 常见官方全大写固件名（严格区分不同型号）
     "PRO 2 LIGHTSPEED": "Logitech G Pro 2 Lightspeed",
     "G PRO 2 LIGHTSPEED": "Logitech G Pro 2 Lightspeed",
