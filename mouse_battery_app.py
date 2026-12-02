@@ -137,7 +137,6 @@ if sys.platform == "win32":
             pass
 
 UI_MAIN_HTML = RESOURCE_DIR / "ui" / "index.html"
-UI_SETTINGS_HTML = RESOURCE_DIR / "ui" / "settings.html"
 APP_ICON_ICO = RESOURCE_DIR / "assets" / "app_icon.ico"
 
 WINDOW_TITLE = APP_MAIN_TITLE
@@ -398,18 +397,40 @@ def _ensure_taskbar_toggle_style(hwnd: int) -> bool:
         return False
 
 
-def _apply_window_chrome(hwnd: int, is_dark: bool, radius_dip: int = 10) -> None:
-    """Windows 10/11 通用轻量窗口装饰：补齐任务栏切换样式，Win11 原生 DWM 圆角，Win10 高 DPI 区域圆角。"""
+class _DwmMargins(ctypes.Structure):
+    _fields_ = [
+        ("cxLeftWidth", ctypes.c_int),
+        ("cxRightWidth", ctypes.c_int),
+        ("cyTopHeight", ctypes.c_int),
+        ("cyBottomHeight", ctypes.c_int),
+    ]
+
+
+def _apply_window_chrome(hwnd: int, is_dark: bool, radius_dip: int = 0) -> None:
+    """Windows 10/11 统一利落直角无边框装饰：补齐任务栏切换样式，禁用强裁圆角与 1px 异色框。"""
+    del radius_dip
     if not is_own_process_window(hwnd):
         return
     _ensure_taskbar_toggle_style(hwnd)
     try:
         dwmapi = ctypes.windll.dwmapi
+        hw = wintypes.HWND(hwnd)
         dark_val = ctypes.c_int(1 if is_dark else 0)
-        dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
+        dwmapi.DwmSetWindowAttribute(hw, 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
+        if is_windows_11():
+            # DWMWA_WINDOW_CORNER_PREFERENCE=33, DWMWCP_DONOTROUND=1；DWMWA_BORDER_COLOR=34, DWMWA_COLOR_NONE
+            corner_pref = ctypes.c_int(1)
+            dwmapi.DwmSetWindowAttribute(hw, 33, ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
+            no_border = ctypes.c_uint(0xFFFFFFFE)
+            dwmapi.DwmSetWindowAttribute(hw, 34, ctypes.byref(no_border), ctypes.sizeof(no_border))
+        else:
+            # Windows 10：禁用非客户区 DWM 渲染并清零边距，保持原生利落直角且零白边，绝不调用 SetWindowRgn 强裁圆角
+            nc_disabled = ctypes.c_int(1)
+            dwmapi.DwmSetWindowAttribute(hw, 2, ctypes.byref(nc_disabled), ctypes.sizeof(nc_disabled))
+            margins = _DwmMargins(0, 0, 0, 0)
+            dwmapi.DwmExtendFrameIntoClientArea(hw, ctypes.byref(margins))
     except Exception:
         pass
-    apply_window_rounded_corners(hwnd, radius_dip=radius_dip, scale=_get_dpi_scale(hwnd))
 
 
 def _sync_native_form_backcolor(win: Optional[webview.Window], is_dark: bool) -> None:
@@ -1026,7 +1047,7 @@ class MouseBatteryApp:
         self._last_poll_ts: float = 0.0
 
         self.window: Optional[webview.Window] = None
-        self.settings_window: Optional[webview.Window] = None
+        self.settings_window: Optional[webview.Window] = None  # 单窗口双视图架构下始终为 None（不再创建第二个 WebView2 窗口）
         self.hwnd: int = 0
         self.settings_hwnd: int = 0
         self._main_maximized = False
@@ -1034,6 +1055,8 @@ class MouseBatteryApp:
         self._main_revealed = False
         self._settings_ready = False
         self._settings_pending_reveal = False
+        self._active_view: str = "main"  # main | settings
+        self._active_settings_section: str = "general"
         self._reveal_lock = threading.Lock()
         self._window_lock = threading.Lock()
         self._recreating_main = False
@@ -1128,9 +1151,8 @@ class MouseBatteryApp:
         )
 
     def _get_alive_native_host(self):
-        for win, h in ((self.window, self.hwnd), (self.settings_window, self.settings_hwnd)):
-            if _is_window_alive(win, h):
-                return getattr(win, "native", None)
+        if _is_window_alive(self.window, self.hwnd):
+            return getattr(self.window, "native", None)
         return None
 
     def _effective_theme(self) -> str:
@@ -1276,7 +1298,9 @@ class MouseBatteryApp:
             "updated_str": updated_str,
             "auto_monitor": bool(self.cfg.auto_monitor),
             "main_maximized": self._main_maximized,
-            "settings_maximized": self._settings_maximized,
+            "settings_maximized": self._main_maximized,
+            "active_view": self._active_view,
+            "active_settings_section": self._active_settings_section,
             "github_repo_url": GITHUB_REPO_URL,
             "releases_page_url": RELEASES_PAGE_URL,
             "update_state": upd_snapshot,
@@ -1302,18 +1326,13 @@ class MouseBatteryApp:
             return False
 
     def _push_state_to_ui(self, force: bool = False) -> None:
-        targets = []
-        for win, h in ((self.window, self.hwnd), (self.settings_window, self.settings_hwnd)):
-            if not _is_window_alive(win, h):
-                continue
-            if force or self._is_ui_window_visible(win, h):
-                targets.append(win)
-        if not targets:
+        if not _is_window_alive(self.window, self.hwnd):
+            return
+        if not force and not self._is_ui_window_visible(self.window, self.hwnd):
             return
         payload = json.dumps(self._build_state_dict(), ensure_ascii=False)
         script = f"window.applyState && applyState({payload});"
-        for win in targets:
-            _safe_eval_js(win, script)
+        _safe_eval_js(self.window, script)
 
     def _get_active_tier_thresholds(self, device_id: Optional[str] = None) -> tuple[int, int, int]:
         """读取当前生效的三级低电量阈值（支持单设备覆盖与用户自定义阈值）。"""
@@ -1607,28 +1626,10 @@ class MouseBatteryApp:
         if self.hwnd:
             _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
 
-    def _reveal_settings_if_needed(self) -> None:
-        """在设置窗口完成定位与常规设置页渲染后，播放 220ms 淡入 + 8px 内容轻位移。"""
-        with self._reveal_lock:
-            if not self._settings_pending_reveal or not _is_window_alive(self.settings_window, self.settings_hwnd):
-                return
-            self._settings_pending_reveal = False
-            self._settings_ready = True
-        if self.settings_hwnd:
-            px, py, pw, ph, _ = self._compute_settings_target_phys_rect()
-            _set_window_pos(self.settings_hwnd, px, py, pw, ph)
-            _apply_window_chrome(self.settings_hwnd, self._effective_theme() == "dark")
-        anim = self._effective_animations()
-        if anim and _is_window_alive(self.settings_window, self.settings_hwnd):
-            _safe_eval_js(self.settings_window, "window.playWindowEnter && playWindowEnter();")
-        _set_form_visibility(self.settings_window, visible=True, opacity=1.0, activate=True, fade_ms=220 if anim else 0)
-
     def on_ui_ready(self, target: str) -> None:
         """前端首帧渲染完毕（双 requestAnimationFrame）后的就绪通知，触发无闪烁显现。"""
-        if target == "settings":
-            self._reveal_settings_if_needed()
-        else:
-            self._reveal_main_if_needed()
+        del target
+        self._reveal_main_if_needed()
 
     def _reset_window_interaction_state(
         self, win: Optional[webview.Window], hiding: bool = False, *, minimized: bool = False
@@ -1695,7 +1696,7 @@ class MouseBatteryApp:
         return False
 
     def _setup_main_window_visuals(self, win: webview.Window) -> None:
-        """主窗口加载完成后的定位、Win10/11 圆角及显现处理（与后台监控服务启动解耦）。"""
+        """主窗口加载完成后的定位、利落直角外框装饰及显现处理（与后台监控服务启动解耦）。"""
         for _ in range(20):
             hwnd = self._find_hwnd_for(win, WINDOW_TITLE)
             if hwnd:
@@ -1710,13 +1711,13 @@ class MouseBatteryApp:
             target_h = int(round(max(380, int(self.cfg.height or MAIN_DEFAULT_SIZE[1])) * scale))
             tpx, tpy, tpw, tph = _compute_centered_rect(work, target_w, target_h)
             _set_window_pos(self.hwnd, tpx, tpy, tpw, tph, topmost=self.cfg.topmost)
-            apply_window_rounded_corners(self.hwnd, radius_dip=10, scale=scale)
-            _attach_rounded_resize_hook(win, radius_dip=10)
             if not self._allow_show:
                 self._reset_window_interaction_state(win, hiding=True)
                 _set_form_visibility(win, visible=False, opacity=0.0)
 
         self._push_state_to_ui(force=True)
+        if self._active_view == "settings":
+            self._sync_single_window_view_js("settings", self._active_settings_section, suppress_anim=True)
         if self._allow_show:
             # 兜底定时器：确保最迟 0.8s 显现，正常情况下由前端 ui_ready() 在首帧就绪时立刻显现
             threading.Timer(0.8, self._reveal_main_if_needed).start()
@@ -1800,11 +1801,29 @@ class MouseBatteryApp:
                 self._recreating_main = False
             return False
 
-    def show_main_window(self) -> None:
-        """从系统托盘、悬浮窗双击或重复运行 EXE 唤出主窗口：检测实例有效性、自动恢复/重建并清除残留状态。"""
+    def set_active_view(self, view: str = "main", section: str = "general") -> None:
+        """同步记录单窗口当前处于主视图或设置视图。"""
+        self._active_view = "settings" if str(view or "").strip().lower() == "settings" else "main"
+        if section:
+            self._active_settings_section = str(section).strip() or "general"
+
+    def _sync_single_window_view_js(self, view: Optional[str], section: Optional[str], suppress_anim: bool = False) -> None:
+        if not view or not _is_window_alive(self.window, self.hwnd):
+            return
+        sup = "true" if suppress_anim else "false"
+        if view == "settings":
+            sec_js = json.dumps(section or self._active_settings_section or "general", ensure_ascii=False)
+            _safe_eval_js(self.window, f"window.enterSettingsView && enterSettingsView({sec_js}, {sup});")
+        else:
+            _safe_eval_js(self.window, f"window.exitSettingsView && exitSettingsView({sup});")
+
+    def show_main_window(self, view: Optional[str] = "main", section: Optional[str] = None) -> None:
+        """从系统托盘、悬浮窗双击或重复运行 EXE 唤出单一主窗口并切换至目标视图。"""
         if self._quitting:
             return
         self._hide_tray_hover_popup(instant=True)
+        if view in ("main", "settings"):
+            self.set_active_view(view, section or ("general" if view == "settings" else self._active_settings_section))
 
         if not _is_window_alive(self.window, self.hwnd):
             self._recreate_main_window()
@@ -1833,6 +1852,7 @@ class MouseBatteryApp:
             _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
             self._main_maximized = bool(user32.IsZoomed(wintypes.HWND(self.hwnd)))
             self._push_state_to_ui(force=True)
+            self._sync_single_window_view_js(view, section, suppress_anim=not was_visible)
             fade = (180 if self._effective_animations() else 0) if not was_visible else 0
             _set_form_visibility(win, visible=True, opacity=1.0, activate=True, fade_ms=fade)
             _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
@@ -1843,126 +1863,35 @@ class MouseBatteryApp:
                 self._center_main_hwnd()
                 _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
             self._push_state_to_ui(force=True)
+            self._sync_single_window_view_js(view, section, suppress_anim=True)
             fade = 180 if self._effective_animations() else 0
             _set_form_visibility(win, visible=True, opacity=1.0, activate=True, fade_ms=fade)
             if self.hwnd:
                 _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
             return
 
-        # 窗口已处于可见态：前置并同步最新状态
+        # 窗口已处于可见态：前置并切换到目标视图
         if self.hwnd:
             _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
             _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
         self._push_state_to_ui(force=True)
+        self._sync_single_window_view_js(view, section, suppress_anim=False)
 
     def open_settings_window(self, section: str = "general") -> None:
-        """打开或前置独立设置窗口：默认进入“常规设置”，以主窗口为基准居中显示且零闪烁。"""
+        """单窗口双视图架构：复用唯一主窗口并切入设置视图（绝不创建第二个 WebView2 窗口）。"""
         if self._quitting:
             return
-        self._hide_tray_hover_popup(instant=True)
-        target_sec = section or "general"
-        px, py, pw, ph, scale = self._compute_settings_target_phys_rect()
-
-        # 若设置窗口实例已存在（隐藏复用），先保持 Opacity=0 完成切页、清理残留状态、同步数据与精准居中，再一次性显现
-        if _is_window_alive(self.settings_window, self.settings_hwnd):
-            try:
-                _set_form_visibility(self.settings_window, visible=True, opacity=0.0, activate=False)
-                if self.settings_hwnd:
-                    user32 = ctypes.windll.user32
-                    if user32.IsIconic(wintypes.HWND(self.settings_hwnd)):
-                        user32.ShowWindow(wintypes.HWND(self.settings_hwnd), 9)
-                    if user32.IsZoomed(wintypes.HWND(self.settings_hwnd)):
-                        user32.ShowWindow(wintypes.HWND(self.settings_hwnd), 9)
-                        self._settings_maximized = False
-                    _set_window_pos(self.settings_hwnd, px, py, pw, ph)
-                    _apply_window_chrome(self.settings_hwnd, self._effective_theme() == "dark")
-                _clear_native_pointer_state(self.settings_window)
-                payload = json.dumps(self._build_state_dict(), ensure_ascii=False)
-                with self._reveal_lock:
-                    self._settings_pending_reveal = True
-                _safe_eval_js(
-                    self.settings_window,
-                    f"window.resetInteractionState && resetInteractionState(false);"
-                    f"window.switchSection && switchSection({json.dumps(target_sec)}, true);"
-                    f"window.applyState && applyState({payload});"
-                    f"requestAnimationFrame(()=>requestAnimationFrame(()=>window.pywebview?.api?.ui_ready()));",
-                )
-                threading.Timer(0.15, self._reveal_settings_if_needed).start()
-                return
-            except Exception:
-                self.settings_window = None
-                self.settings_hwnd = 0
-        else:
-            self.settings_window = None
-            self.settings_hwnd = 0
-
-        # 首次创建设置窗口：通过 Opacity=0 预渲染，等首帧就绪后再一次性显现
-        log_x = int(round(px / scale))
-        log_y = int(round(py / scale))
-        log_w = max(680, int(round(pw / scale)))
-        log_h = max(460, int(round(ph / scale)))
-
-        with self._reveal_lock:
-            self._settings_ready = False
-            self._settings_pending_reveal = True
-
-        url = f"{UI_SETTINGS_HTML.as_uri()}#{target_sec}"
-        win = webview.create_window(
-            title=SETTINGS_WINDOW_TITLE,
-            url=url,
-            width=log_w,
-            height=log_h,
-            x=log_x,
-            y=log_y,
-            min_size=(680, 460),
-            frameless=True,
-            easy_drag=False,
-            shadow=is_windows_11(),
-            transparent=False,
-            background_color=self._theme_bg_hex(),
-            resizable=True,
-            js_api=_JsApi(self, "settings"),
-        )
-        self.settings_window = win
-
-        def _on_settings_loaded():
-            for _ in range(20):
-                self.settings_hwnd = self._find_hwnd_for(win, SETTINGS_WINDOW_TITLE)
-                if self.settings_hwnd:
-                    break
-                time.sleep(0.04)
-            if self.settings_hwnd:
-                _apply_window_chrome(self.settings_hwnd, self._effective_theme() == "dark")
-                tpx, tpy, tpw, tph, _ = self._compute_settings_target_phys_rect()
-                _set_window_pos(self.settings_hwnd, tpx, tpy, tpw, tph)
-                apply_window_rounded_corners(self.settings_hwnd, radius_dip=10, scale=_get_dpi_scale(self.settings_hwnd))
-                _attach_rounded_resize_hook(win, radius_dip=10)
-            self._push_state_to_ui(force=True)
-            # 兜底定时器：若前端回调异常延迟，最迟 0.8s 自动显现，绝不卡死
-            threading.Timer(0.8, self._reveal_settings_if_needed).start()
-
-        def _on_settings_closed():
-            self.settings_window = None
-            self.settings_hwnd = 0
-            self._settings_maximized = False
-            self._settings_ready = False
-
-        win.events.loaded += _on_settings_loaded
-        win.events.closing += self._on_settings_window_closing
-        win.events.closed += _on_settings_closed
+        self.show_main_window(view="settings", section=section or "general")
 
     def close_settings_window(self) -> None:
-        """140ms 平滑淡出后隐藏并复用设置窗口实例（快速重开时自动取消淡出并无缝衔接）。"""
-        self._drag_state.pop("settings", None)
-        if _is_window_alive(self.settings_window, self.settings_hwnd):
-            self._reset_window_interaction_state(self.settings_window, hiding=True)
-            fade = 140 if self._effective_animations() else 0
-            _set_form_visibility(self.settings_window, visible=False, opacity=0.0, fade_ms=fade)
-            self._settings_maximized = False
+        """从设置视图返回主视图（同一主窗口内平滑切换，不涉及第二窗口）。"""
+        self.set_active_view("main", "general")
+        self._sync_single_window_view_js("main", None, suppress_anim=False)
 
     def minimize_window(self, target: str = "main") -> None:
-        win = self.settings_window if target == "settings" else self.window
-        hwnd = self.settings_hwnd if target == "settings" else self.hwnd
+        del target
+        win = self.window
+        hwnd = self.hwnd
         if _is_window_alive(win, hwnd):
             self._reset_window_interaction_state(win, hiding=False)
             try:
@@ -1974,17 +1903,15 @@ class MouseBatteryApp:
             ctypes.windll.user32.ShowWindow(wintypes.HWND(hwnd), 6)
 
     def toggle_maximize(self, target: str = "main") -> None:
-        hwnd = self.settings_hwnd if target == "settings" else self.hwnd
+        del target
+        hwnd = self.hwnd
         if not is_own_process_window(hwnd):
             return
         user32 = ctypes.windll.user32
         is_max = bool(user32.IsZoomed(wintypes.HWND(hwnd)))
         user32.ShowWindow(wintypes.HWND(hwnd), 9 if is_max else 3)  # SW_RESTORE / SW_MAXIMIZE
-        apply_window_rounded_corners(hwnd, radius_dip=10, scale=_get_dpi_scale(hwnd))
-        if target == "settings":
-            self._settings_maximized = not is_max
-        else:
-            self._main_maximized = not is_max
+        _apply_window_chrome(hwnd, self._effective_theme() == "dark")
+        self._main_maximized = not is_max
         self._push_state_to_ui()
 
     def close_main_window(self) -> None:
@@ -1995,16 +1922,18 @@ class MouseBatteryApp:
             threading.Thread(target=self.quit_app, daemon=True).start()
 
     def begin_drag(self, target: str, _sx: int, _sy: int) -> None:
-        hwnd = self.settings_hwnd if target == "settings" else self.hwnd
+        del target
+        hwnd = self.hwnd
         if not hwnd:
             return
         if ctypes.windll.user32.IsZoomed(wintypes.HWND(hwnd)):
             return
-        self._drag_state[target] = (_get_cursor_pos(), _get_window_rect(hwnd)[:2], _get_window_rect(hwnd)[2:])
+        self._drag_state["main"] = (_get_cursor_pos(), _get_window_rect(hwnd)[:2], _get_window_rect(hwnd)[2:])
 
     def drag_move(self, target: str, _sx: int, _sy: int) -> None:
-        hwnd = self.settings_hwnd if target == "settings" else self.hwnd
-        state = self._drag_state.get(target)
+        del target
+        hwnd = self.hwnd
+        state = self._drag_state.get("main")
         if not hwnd or not state:
             return
         (cx0, cy0), (wx0, wy0), (ww, wh) = state
@@ -2012,8 +1941,9 @@ class MouseBatteryApp:
         _set_window_pos(hwnd, wx0 + (cx - cx0), wy0 + (cy - cy0), ww, wh)
 
     def end_drag(self, target: str) -> None:
-        self._drag_state.pop(target, None)
-        if target == "main" and self.hwnd:
+        del target
+        self._drag_state.pop("main", None)
+        if self.hwnd:
             wx, wy, ww, wh = _get_window_rect(self.hwnd)
             left, top, right, bottom = _get_work_area_for_window(self.hwnd)
             nx = max(left - ww + 120, min(wx, right - 120))
@@ -2124,14 +2054,11 @@ class MouseBatteryApp:
         # 应用窗口深浅色与置顶状态
         is_dark = self._effective_theme() == "dark"
         _sync_native_form_backcolor(self.window, is_dark)
-        _sync_native_form_backcolor(self.settings_window, is_dark)
         if self.hwnd:
             if "topmost" in patch:
                 wx, wy, ww, wh = _get_window_rect(self.hwnd)
                 _set_window_pos(self.hwnd, wx, wy, ww, wh, topmost=self.cfg.topmost)
             _apply_window_chrome(self.hwnd, is_dark)
-        if self.settings_hwnd:
-            _apply_window_chrome(self.settings_hwnd, is_dark)
 
         if not self.cfg.tray_hover_popup_enabled:
             self._hide_tray_hover_popup(instant=True)
@@ -2239,16 +2166,16 @@ class MouseBatteryApp:
                     return
                 res = self.set_device_custom_icon_from_path(did, selected)
                 msg = "设备图标已更新" if res.get("ok") else str(res.get("error") or "图片处理失败")
-                if _is_window_alive(self.settings_window, self.settings_hwnd):
+                if _is_window_alive(self.window, self.hwnd):
                     payload = json.dumps({"ok": bool(res.get("ok")), "error": res.get("error", "")}, ensure_ascii=False)
                     _safe_eval_js(
-                        self.settings_window,
+                        self.window,
                         f"window.onCustomIconPickDone && onCustomIconPickDone({payload}, {json.dumps(msg, ensure_ascii=False)});",
                     )
             except Exception as exc:
-                if _is_window_alive(self.settings_window, self.settings_hwnd):
+                if _is_window_alive(self.window, self.hwnd):
                     _safe_eval_js(
-                        self.settings_window,
+                        self.window,
                         f"window.onCustomIconPickDone && onCustomIconPickDone({{\"ok\": false}}, {json.dumps(str(exc), ensure_ascii=False)});",
                     )
             finally:
@@ -3136,11 +3063,6 @@ class MouseBatteryApp:
                 tray.stop(join_timeout=0.8)
             except Exception:
                 pass
-        if _is_window_alive(self.settings_window, self.settings_hwnd):
-            try:
-                self.settings_window.destroy()
-            except Exception:
-                pass
         if _is_window_alive(self.window, self.hwnd):
             try:
                 self.window.destroy()
@@ -3879,13 +3801,13 @@ class _JsApi:
         self._app.toggle_maximize(self._target)
 
     def close_window(self) -> None:
-        if self._target == "settings":
-            self._app.close_settings_window()
-        else:
-            self._app.close_main_window()
+        self._app.close_main_window()
 
     def open_settings(self, section: str = "general") -> None:
         self._app.open_settings_window(section or "general")
+
+    def set_active_view(self, view: str = "main", section: str = "general") -> None:
+        self._app.set_active_view(view or "main", section or "general")
 
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         return self._app.update_settings(patch)

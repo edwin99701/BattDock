@@ -60,8 +60,8 @@ class TestDeviceReorder(unittest.TestCase):
                     self.assertEqual([it.device_id for it in app2._build_floating_device_items(get_floating_config(app2.cfg))], expected)
 
     def test_settings_drag_algorithm_and_freeze_invariants(self):
-        """验证 ui/settings.html 拖拽中线插入纯函数（3/4 项首中末位）、冻结重绘与防飞顶飞底不变量。"""
-        html_path = Path(__file__).resolve().parent.parent / "ui" / "settings.html"
+        """验证单窗口 ui/index.html 设置视图拖拽中线插入纯函数（3/4 项首中末位）、冻结重绘与防飞顶飞底不变量。"""
+        html_path = Path(__file__).resolve().parent.parent / "ui" / "index.html"
         html = html_path.read_text(encoding="utf-8")
         self.assertIn("isDeviceDragging", html)
         self.assertIn("pendingDeviceMgrData", html)

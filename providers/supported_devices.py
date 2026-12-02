@@ -20,7 +20,14 @@ WIRELESS = "2.4GHz 无线连接"
 USB = "USB 有线连接"
 BLUETOOTH = "蓝牙连接"
 HID = "对应 HID 接口"
-KINDS = {"mouse": "鼠标", "headset": "耳机", "earbuds": "耳塞", "keyboard": "键盘", "gamepad": "手柄"}
+KINDS = {
+    "mouse": "鼠标",
+    "headset": "耳机",
+    "earbuds": "耳塞",
+    "keyboard": "键盘",
+    "gamepad": "游戏手柄",
+    "speaker": "蓝牙音箱",
+}
 VERIFIED_HARDWARE = {"3554:FB3D", "3554:FB3E"}
 DISPLAY_BRANDS = {
     "8BitDo": "8BitDo 八位堂", "AULA": "AULA 狼蛛", "AJAZZ": "AJAZZ 黑爵",
@@ -224,7 +231,9 @@ def device_entries() -> list[Entry]:
         if kind in ("mouse", "keyboard", "headset"):
             add("standard_hid", "HID 0006:0020", "标准 HID " + label, "通用协议", kind,
                 "USB / 2.4GHz（设备须提供电量）", "须有 Battery Strength 特征报告")
-            add("bluetooth_provider", "Windows BatteryLevel", "标准蓝牙" + label, "通用协议", kind,
+        if kind in ("mouse", "keyboard", "headset", "gamepad", "speaker"):
+            bt_name = f"标准{label}" if label.startswith("蓝牙") else f"标准蓝牙{label}"
+            add("bluetooth_provider", "Windows BatteryLevel", bt_name, "通用协议", kind,
                 "蓝牙（Windows 须提供电量）", "须由 Windows 上报电量属性")
         if kind in ("mouse", "keyboard"):
             add("logitech_hidpp", "HID++ 2.0", "Logitech HID++ 2.0 " + label, "Logitech", kind,
@@ -233,6 +242,7 @@ def device_entries() -> list[Entry]:
     for kind, name in (
         ("headset", "Sony WH/WF、iKF、Edifier 漫步者、Bose、Marshall 等蓝牙音频"),
         ("keyboard", "Keychron、NuPhy、Akko、Royal Kludge 等蓝牙键盘"),
+        ("speaker", "JBL Flip/Charge/Go/Clip/Pulse/Xtreme、Bose SoundLink、Marshall、Sony SRS 等蓝牙音箱"),
     ):
         add("bluetooth_provider", "Windows BatteryLevel", name, "通用协议", kind,
             "蓝牙（Windows 须提供电量）", "仅在 Windows 提供有效电量属性时可读")
@@ -291,7 +301,7 @@ def render_catalogs(root: Path) -> dict[Path, str]:
     entries = device_entries()
     replacements = (
         ("SUPPORTED_DEVICES.md", "<!-- BEGIN DEVICE INVENTORY -->", "<!-- END DEVICE INVENTORY -->", _markdown_data(entries)),
-        ("ui/settings.html", "  // BEGIN DEVICE INVENTORY", "  // END DEVICE INVENTORY", _ui_data(entries)),
+        ("ui/index.html", "  // BEGIN DEVICE INVENTORY", "  // END DEVICE INVENTORY", _ui_data(entries)),
     )
     result = {}
     for filename, start, end, body in replacements:

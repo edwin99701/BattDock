@@ -229,7 +229,8 @@ class TestWindowIsolation(unittest.TestCase):
 
         self.assertEqual(app.hwnd, own_hwnd)
         self.assertEqual(chrome_targets, [own_hwnd])
-        self.assertEqual(rgn_targets, [own_hwnd])
+        # 主窗口已改为利落直角外框，不再调用硬裁圆角 apply_window_rounded_corners
+        self.assertEqual(rgn_targets, [])
         self.assertNotIn(explorer_hwnd, chrome_targets)
         self.assertNotIn(explorer_hwnd, rgn_targets)
 

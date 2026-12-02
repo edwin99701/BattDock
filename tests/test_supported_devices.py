@@ -202,3 +202,64 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                     self.assertEqual((reading.percent, reading.charging), (73, True))
                     self.assertEqual(get_feature.call_count + get_output.call_count, 1)
                     self.assertEqual(manager.poll([]), [])
+
+    def test_supported_devices_five_categories_and_filter_counts(self):
+        """验证支持设备清单完整覆盖 5 大品类（鼠标/键盘/耳机/游戏手柄/蓝牙音箱），筛选无遗漏且计数精确。"""
+        import json
+        from collections import Counter
+        from providers.supported_devices import device_entries
+
+        entries = device_entries()
+        by_kind = Counter("headset" if e.kind == "earbuds" else e.kind for e in entries)
+        expected_buckets = {"mouse", "keyboard", "headset", "gamepad", "speaker"}
+        self.assertEqual(set(by_kind.keys()), expected_buckets)
+        for bucket in expected_buckets:
+            self.assertGreater(by_kind[bucket], 0, f"支持设备缺少分类: {bucket}")
+
+        # 验证所有已接入常见手柄均归入 gamepad
+        gamepad_names = " | ".join(f"{e.brand} {e.name}" for e in entries if e.kind == "gamepad")
+        for token in ("XInput", "DualShock 4", "DualSense", "DualSense Edge", "GameSir", "8BitDo", "Flydigi"):
+            self.assertIn(token, gamepad_names, f"游戏手柄分类缺少 {token}")
+
+        # 验证蓝牙音箱归入 speaker 且无重复字样
+        speaker_names = [e.name for e in entries if e.kind == "speaker"]
+        self.assertIn("标准蓝牙音箱", speaker_names)
+        self.assertFalse(any("蓝牙蓝牙" in n for n in speaker_names))
+        self.assertTrue(any("JBL" in n and "SoundLink" in n and "Marshall" in n for n in speaker_names))
+
+        # 验证 ui/index.html 筛选按钮与 BRAND_CATALOG 计数精确闭环
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "ui" / "index.html").read_text(encoding="utf-8")
+        seg_block = html.split('id="seg-supKind"', 1)[1].split("</div>", 1)[0]
+        for kind_val, label in (
+            ("all", "全部"),
+            ("mouse", "鼠标"),
+            ("keyboard", "键盘"),
+            ("headset", "耳机"),
+            ("gamepad", "游戏手柄"),
+            ("speaker", "蓝牙音箱"),
+        ):
+            self.assertIn(f'data-v="{kind_val}"', seg_block)
+            self.assertIn(label, seg_block)
+        self.assertIn('id="supSummaryText"', html)
+
+        inv_match = re.search(
+            r"// BEGIN DEVICE INVENTORY\s+const BRAND_CATALOG = (\[[\s\S]*?\]);\s+// END DEVICE INVENTORY",
+            html,
+        )
+        self.assertIsNotNone(inv_match)
+        # 去除尾逗号后按 JSON 严格解析
+        json_text = re.sub(r",(\s*[\]}])", r"\1", inv_match.group(1))
+        catalog = json.loads(json_text)
+        ui_counts = Counter()
+        total_items = 0
+        for grp in catalog:
+            for item in grp["items"]:
+                k = "headset" if item["kind"] == "earbuds" else item["kind"]
+                self.assertIn(k, expected_buckets, f"未知 UI 设备分类: {item}")
+                ui_counts[k] += 1
+                total_items += 1
+        self.assertEqual(set(ui_counts.keys()), expected_buckets)
+        self.assertEqual(sum(ui_counts.values()), total_items)
+        self.assertGreaterEqual(ui_counts["gamepad"], 10)
+        self.assertGreaterEqual(ui_counts["speaker"], 2)

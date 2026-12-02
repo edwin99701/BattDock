@@ -30,7 +30,7 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 <!-- BEGIN DEVICE INVENTORY -->
 | 品牌 | 型号或匹配范围 | 分类 | 连接方式 | 标识 | 适配器 | 验证状态 | 附加条件 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 8BitDo | 8BitDo Ultimate 2 Wireless | 手柄 | 2.4GHz 无线连接 | `2DC8:310B`、`2DC8:6013` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| 8BitDo | 8BitDo Ultimate 2 Wireless | 游戏手柄 | 2.4GHz 无线连接 | `2DC8:310B`、`2DC8:6013` | `controller_hid.py` | 协议已实现，待真机验证 | — |
 | AJAZZ | AJAZZ AK820 Max Plus | 键盘 | USB 有线连接 | `1A2C:A036` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
 | AJAZZ | AJAZZ AK980 PRO | 键盘 | USB 有线连接 | `0C45:8039` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `AK980 PRO` |
 | AJAZZ | AJAZZ AK980 PRO | 键盘 | 2.4GHz 无线连接 | `0C45:FEFE` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `AJAZZ AK980 PRO 2.4G` |
@@ -237,12 +237,12 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | EWEADN | EWEADN X23 Pro | 鼠标 | 2.4GHz 无线连接 | `04F3:026F` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `X23 Pro Receiver` |
 | EWEADN | EWEADN X87 | 键盘 | 2.4GHz 无线连接 | `0C45:FEFE` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 共享接收器，接口 3，须有有效电量回包 |
 | FIFINE | FIFINE HT6 | 耳机 | 2.4GHz 无线连接 | `3142:00C3` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
-| Flydigi | Flydigi Apex 5 | 手柄 | 2.4GHz 无线连接 | `37D7:2501` | `controller_hid.py` | 协议已实现，待真机验证 | — |
-| Flydigi | Flydigi Apex 6 | 手柄 | 2.4GHz 无线连接 | `37D7:2502` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| Flydigi | Flydigi Apex 5 | 游戏手柄 | 2.4GHz 无线连接 | `37D7:2501` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| Flydigi | Flydigi Apex 6 | 游戏手柄 | 2.4GHz 无线连接 | `37D7:2502` | `controller_hid.py` | 协议已实现，待真机验证 | — |
 | Fractal Design | Fractal Design Scape | 耳机 | 对应 HID 接口 | `36BC:0001`、`36BC:2001` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
-| GameSir | GameSir Nova 2 / Nova 2 Lite | 手柄 | 2.4GHz 无线连接 | `3537:1098` | `controller_hid.py` | 协议已实现，待真机验证 | — |
-| GameSir | GameSir Nova 2 Lite | 手柄 | USB 有线连接 | `3537:100F` | `controller_hid.py` | 协议已实现，待真机验证 | — |
-| GameSir | GameSir Super Nova / Tarantula Pro | 手柄 | 2.4GHz 无线连接 | `3537:103E` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| GameSir | GameSir Nova 2 / Nova 2 Lite | 游戏手柄 | 2.4GHz 无线连接 | `3537:1098` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| GameSir | GameSir Nova 2 Lite | 游戏手柄 | USB 有线连接 | `3537:100F` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| GameSir | GameSir Super Nova / Tarantula Pro | 游戏手柄 | 2.4GHz 无线连接 | `3537:103E` | `controller_hid.py` | 协议已实现，待真机验证 | — |
 | Glorious | Glorious Model D 2 PRO | 鼠标 | USB 有线连接 | `258A:201A` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Glorious | Glorious Model D 2 PRO | 鼠标 | 2.4GHz 无线连接 | `258A:2034` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Glorious | Glorious Model D 2 PRO 4K/8KHz Edition | 鼠标 | USB 有线连接 | `258A:201C` | `battery_queries.py` | 协议已实现，待真机验证 | — |
@@ -514,11 +514,11 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | Skullcandy | Skullcandy PLYR | 耳机 | 2.4GHz 无线连接 | `34F0:3210` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
 | SONiX | SONiX 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `05AC:024F`、`0C45:FEFE` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 型号取自产品串，须匹配协议集合与有效报告，仅接口 3 |
 | SONiX | SONiX 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `0C45:FDFD`、`0C45:FEFC` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 型号取自产品串，须匹配协议集合与有效报告 |
-| Sony | Sony DualSense | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:0CE6` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
-| Sony | Sony DualSense Edge | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:0DF2` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
-| Sony | Sony DualShock 4 (USB 接收器) | 手柄 | 2.4GHz 无线连接 | `054C:0BA0` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
-| Sony | Sony DualShock 4 v1 | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:05C4` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
-| Sony | Sony DualShock 4 v2 | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:09CC` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualSense | 游戏手柄 | USB 有线连接 / 蓝牙连接 | `054C:0CE6` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualSense Edge | 游戏手柄 | USB 有线连接 / 蓝牙连接 | `054C:0DF2` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualShock 4 (USB 接收器) | 游戏手柄 | 2.4GHz 无线连接 | `054C:0BA0` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualShock 4 v1 | 游戏手柄 | USB 有线连接 / 蓝牙连接 | `054C:05C4` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualShock 4 v2 | 游戏手柄 | USB 有线连接 / 蓝牙连接 | `054C:09CC` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
 | Sony | Sony INZONE Buds | 耳塞 | 2.4GHz 无线连接 | `054C:0EC2` | `extra_brands.py` | 协议已实现，待真机验证 | — |
 | Sony | Sony INZONE H5 | 耳机 | 2.4GHz 无线连接 | `054C:0EBF` | `extra_brands.py` | 协议已实现，待真机验证 | — |
 | Sony | Sony INZONE H9 II | 耳机 | 2.4GHz 无线连接 | `054C:0FA8` | `extra_brands.py` | 协议已实现，待真机验证 | — |
@@ -654,14 +654,17 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | XIBERIA | XIBERIA K03S Wireless 7.1 | 耳机 | 2.4GHz 无线连接 | `36F9:C001` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `XIBERIA K03S Wireless 7.1` |
 | Zaopin | Zaopin Z2 Mini | 鼠标 | 2.4GHz 无线连接 | `3554:F524` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | Zaopin | Zaopin Z2 Mini | 鼠标 | USB 有线连接 | `3554:F526` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| 通用协议 | JBL Flip/Charge/Go/Clip/Pulse/Xtreme、Bose SoundLink、Marshall、Sony SRS 等蓝牙音箱 | 蓝牙音箱 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 仅在 Windows 提供有效电量属性时可读 |
 | 通用协议 | Keychron、NuPhy、Akko、Royal Kludge 等蓝牙键盘 | 键盘 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 仅在 Windows 提供有效电量属性时可读 |
 | 通用协议 | Sony WH/WF、iKF、Edifier 漫步者、Bose、Marshall 等蓝牙音频 | 耳机 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 仅在 Windows 提供有效电量属性时可读 |
-| 通用协议 | Xbox / XInput 无线手柄 | 手柄 | 无线（XInput 须提供电量） | `XInput` | `xinput_provider.py` | 协议已实现，待真机验证 | 须由 XInput 暴露无线电池状态 |
+| 通用协议 | Xbox / XInput 无线手柄 | 游戏手柄 | 无线（XInput 须提供电量） | `XInput` | `xinput_provider.py` | 协议已实现，待真机验证 | 须由 XInput 暴露无线电池状态 |
 | 通用协议 | 标准 HID 耳机 | 耳机 | USB / 2.4GHz（设备须提供电量） | `HID 0006:0020` | `standard_hid.py` | 协议已实现，待真机验证 | 须有 Battery Strength 特征报告 |
 | 通用协议 | 标准 HID 键盘 | 键盘 | USB / 2.4GHz（设备须提供电量） | `HID 0006:0020` | `standard_hid.py` | 协议已实现，待真机验证 | 须有 Battery Strength 特征报告 |
 | 通用协议 | 标准 HID 鼠标 | 鼠标 | USB / 2.4GHz（设备须提供电量） | `HID 0006:0020` | `standard_hid.py` | 协议已实现，待真机验证 | 须有 Battery Strength 特征报告 |
+| 通用协议 | 标准蓝牙游戏手柄 | 游戏手柄 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
 | 通用协议 | 标准蓝牙耳机 | 耳机 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
 | 通用协议 | 标准蓝牙键盘 | 键盘 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
+| 通用协议 | 标准蓝牙音箱 | 蓝牙音箱 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
 | 通用协议 | 标准蓝牙鼠标 | 鼠标 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
 <!-- END DEVICE INVENTORY -->
 

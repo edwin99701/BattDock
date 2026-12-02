@@ -122,12 +122,12 @@ class TestManualRecognition(unittest.TestCase):
         self.assertEqual(devs[0].percent, 75)
 
     def test_settings_manual_ui_script_syntax_and_api_contract(self):
-        """校验 ui/settings.html 手动识别入口、JS 完整语法与 _JsApi 桥接方法契约。"""
+        """校验单窗口 ui/index.html 手动识别入口、JS 完整语法与 _JsApi 桥接方法契约。"""
         import re
         import shutil
         import subprocess
 
-        html_path = Path(__file__).resolve().parents[1] / "ui" / "settings.html"
+        html_path = Path(__file__).resolve().parents[1] / "ui" / "index.html"
         html = html_path.read_text(encoding="utf-8")
         for token in (
             "btnManualRecognize",

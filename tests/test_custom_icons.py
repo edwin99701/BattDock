@@ -450,22 +450,20 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
 
     def test_settings_and_index_html_contracts_and_js_syntax(self):
         node_bin = shutil.which("node")
-        for rel in ("ui/settings.html", "ui/index.html"):
-            html = (ROOT / rel).read_text(encoding="utf-8")
-            scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
-            self.assertTrue(scripts, f"{rel} 缺少 script")
-            if node_bin:
-                proc = subprocess.run(
-                    [node_bin, "--check", "-"],
-                    input=scripts[-1],
-                    text=True,
-                    encoding="utf-8",
-                    capture_output=True,
-                    timeout=10,
-                )
-                self.assertEqual(proc.returncode, 0, f"{rel} JS 语法错误:\n{proc.stderr}")
+        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
+        self.assertTrue(scripts, "ui/index.html 缺少 script")
+        if node_bin:
+            proc = subprocess.run(
+                [node_bin, "--check", "-"],
+                input=scripts[-1],
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, f"ui/index.html JS 语法错误:\n{proc.stderr}")
 
-        settings_html = (ROOT / "ui" / "settings.html").read_text(encoding="utf-8")
         for token in (
             "seg-trayStyle",
             "iconPickerPopover",
@@ -477,7 +475,7 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
             "蓝牙音箱",
             "分体耳塞",
         ):
-            self.assertIn(token, settings_html)
+            self.assertIn(token, html)
 
 
 if __name__ == "__main__":

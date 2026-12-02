@@ -779,14 +779,14 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
             else:
                 os.environ["BATTDOCK_FORCE_WIN10_ROUND"] = old_env
 
-        # 4. 设置页 HTML 结构不变量：无标题栏齿轮图标、无底层协议名暴露、无逗号分隔阈值输入框、保留左侧导航图标
-        settings_html = (Path(__file__).resolve().parent.parent / "ui" / "settings.html").read_text(encoding="utf-8")
+        # 4. 单窗口设置视图 HTML 结构不变量：设置标题栏无齿轮图标、无底层协议名暴露、无逗号分隔阈值输入框、保留左侧导航图标
+        settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("协议：", settings_html)
         self.assertNotIn("用逗号分隔百分比", settings_html)
         self.assertIn("dev-drag-handle", settings_html)
         self.assertIn("reorder_devices", settings_html)
-        titlebar_block = settings_html.split('id="titlebar"', 1)[1].split("</div>", 2)[0]
-        self.assertNotIn("M19.4 15", titlebar_block)  # 标题栏“设置”左侧无齿轮 SVG
+        titlebar_block = settings_html.split('id="titlebarSettingsLeft"', 1)[1].split("</div>", 1)[0]
+        self.assertNotIn("M19.4 15", titlebar_block)  # 设置视图标题栏左侧无齿轮 SVG
         self.assertIn("返回主窗口", titlebar_block)  # 保留返回箭头
         self.assertIn('data-sec="general"', settings_html)  # 保留左侧导航栏
 
@@ -927,14 +927,13 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
         app.show_main_window()
         app._recreate_main_window.assert_called_once()
 
-        # 5. 前端交互状态重置与防残留不变量校验
+        # 5. 前端交互状态重置与防残留不变量校验（单窗口双视图统一于 ui/index.html）
         root = Path(__file__).resolve().parent.parent
         idx_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
-        set_html = (root / "ui" / "settings.html").read_text(encoding="utf-8")
         common_css = (root / "ui" / "common.css").read_text(encoding="utf-8")
         self.assertIn("function resetInteractionState", idx_html)
         self.assertIn("ui-await-pointer", idx_html)
-        self.assertIn("function resetInteractionState", set_html)
+        self.assertIn("function enterSettingsView", idx_html)
         self.assertIn(":root.ui-await-pointer .win-btn.close:hover", common_css)
 
     def test_taskbar_click_toggle_style_and_lifecycle_invariants(self):
@@ -1769,7 +1768,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
 
         # 关于页与托盘结构不变量
         root = Path(__file__).resolve().parent.parent
-        set_html = (root / "ui" / "settings.html").read_text(encoding="utf-8")
+        set_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("更新下载线路", set_html)
         self.assertNotIn("cs-updSource", set_html)
         self.assertNotIn("inp-customMirror", set_html)
@@ -2117,9 +2116,9 @@ class TestWin10GameFocusAndWhiteScreenRegression(unittest.TestCase):
         app._update_lock = threading.Lock()
         app._update_state = {"status": "idle"}
         app.window = MagicMock()
-        app.settings_window = MagicMock()
+        app.settings_window = None
         app.hwnd = 1001
-        app.settings_hwnd = 1002
+        app.settings_hwnd = 0
 
         # 隐藏态：后台轮询 _push_state_to_ui(force=False) 不应向隐藏的 WebView2 注入 JS
         with patch.object(mba, "_is_window_alive", return_value=True), \
@@ -2128,13 +2127,13 @@ class TestWin10GameFocusAndWhiteScreenRegression(unittest.TestCase):
             app._push_state_to_ui(force=False)
         mock_eval.assert_not_called()
 
-        # 显式 force=True（如唤出主窗口/打开设置页前预同步）仍正常推送状态
+        # 显式 force=True（如唤出主窗口/切换视图前预同步）仅向单一主窗口推送 1 次状态
         with patch.object(mba, "_is_window_alive", return_value=True), \
              patch.object(app, "_is_ui_window_visible", return_value=False), \
              patch.object(app, "_build_state_dict", return_value={"ok": True}), \
              patch.object(mba, "_safe_eval_js") as mock_eval:
             app._push_state_to_ui(force=True)
-        self.assertEqual(mock_eval.call_count, 2)
+        self.assertEqual(mock_eval.call_count, 1)
 
     def test_alert_window_independent_topmost_without_promoting_other_windows_or_focus(self):
         import ctypes
@@ -2691,12 +2690,11 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         common_css = (root / "ui" / "common.css").read_text(encoding="utf-8")
         index_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
-        settings_html = (root / "ui" / "settings.html").read_text(encoding="utf-8")
 
         self.assertIn('Inter, "Segoe UI Variable", "Noto Sans SC", "Microsoft YaHei UI"', common_css)
         self.assertIn('"Cascadia Code", "JetBrains Mono", Consolas, monospace', common_css)
         self.assertIn("tabular-nums", index_html)
-        self.assertIn("var(--font-mono)", settings_html)
+        self.assertIn("var(--font-mono)", index_html)
         self.assertTrue(len(resolve_winforms_font_family(numeric=False)) > 0)
         self.assertTrue(len(resolve_winforms_font_family(numeric=True)) > 0)
 
@@ -3275,8 +3273,8 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertEqual(rows[0].name, "VGN Dragonfly F2 Pro Max")
         app.manager.poll.assert_not_called()
 
-        # 设置页外观设置含「悬停显示设备电量」开关及规范说明文字
-        settings_html = (Path(__file__).resolve().parent.parent / "ui" / "settings.html").read_text(encoding="utf-8")
+        # 设置视图外观设置含「悬停显示设备电量」开关及规范说明文字
+        settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertIn("悬停显示设备电量", settings_html)
         self.assertIn("鼠标停留在系统托盘图标上时，快速查看已连接设备的电量。", settings_html)
         self.assertIn("tray_hover_popup_enabled", settings_html)
