@@ -41,6 +41,8 @@ LOGITECH_VID = 0x046D
 SW_ID = 0x0C  # 与 Solaar(0x0B)/G HUB(0x0D) 区分
 FEATURE_DEVICE_NAME = 0x0005
 BATTERY_FEATURES = (0x1004, 0x1000, 0x1001, 0x1F20)
+# Solaar docs/devices/G915 WIRELESS RGB MECHANICAL GAMING KEYBOARD C33E.text.
+DIRECT_KEYBOARDS = {0xC33E}
 
 # 锂电池电压 -> 百分比标准映射曲线（降序）
 LI_ION_CURVE: list[tuple[int, int]] = [
@@ -305,7 +307,7 @@ class LogitechHidppProvider(BatteryProvider):
     def _describe_slot(self, link: _HidppLink, dev_idx: int, pid: int) -> Optional[_SlotCache]:
         slot = _SlotCache(
             name=f"Logitech {pid:04X}" + (f" #{dev_idx}" if 1 <= dev_idx <= 6 else ""),
-            kind=KIND_MOUSE,
+            kind=KIND_KEYBOARD if pid in DIRECT_KEYBOARDS else KIND_MOUSE,
             hidpp20=True,
         )
         name_idx = link.get_feature(dev_idx, FEATURE_DEVICE_NAME)

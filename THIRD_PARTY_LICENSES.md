@@ -6,6 +6,8 @@
 
 ## 一、开源协议参考仓库核查记录
 
+无线键盘与办公外设专项仅提取 MyFinder（AGPL-3.0）及 Solaar（GPL-2.0）的公开设备标识、查询报文与响应字段，使用 BattDock 独立实现。ckb-next、BrimDeck、BatteryTray 与 Linux 用于交叉核对候选。 [固定来源与验证状态](SUPPORTED_DEVICES.md#12-无线键盘与办公电竞外设专项)
+
 | 参考仓库 | 许可证 | 使用方式与合规说明 |
 | :--- | :--- | :--- |
 | [`qu1ncky/BatteryTray`](https://github.com/qu1ncky/BatteryTray) | **MIT License** | 参考了其公开整理的 Logitech HID++/Centurion、ASTRO、Razer（鼠标/键盘/无线耳机）、SteelSeries、Corsair（SLIPSTREAM/Bragi/Wireless v2）、HyperX、ASUS ROG、Sony INZONE / PULSE 3D、JBL Quantum、EPOS、Airoha RACE、Alienware AW920H、Poly BT600、Jabra GN、Fractal Design Scape、MOONDROP GM01 Pro、CompX BY / SONiX / Evision / Semico / 荣元 Rongyuan / URX Core75 / MCHOSE / Apple Magic Keyboard、标准 USB HID `Battery Strength (0x06:0x20)` 以及 Windows 蓝牙 PnP MAC 聚合策略，使用 Python 独立编写本项目的 `providers/` 适配器模块。 |

@@ -64,9 +64,14 @@ def device_entries() -> list[Entry]:
     for pid in rapoo.LEGACY_PIDS | rapoo.NORDIC_CABLE_PIDS.keys():
         add("rapoo_hid", (rapoo.RAPOO_VID, pid), VID_PID_OFFICIAL_NAMES[rapoo.RAPOO_VID, pid][0],
             "Rapoo", "mouse", _transport(pid in rapoo.WIRED_PIDS), "须接收有效被动电量报告")
-    for identity, model in queries.MODELS.items():
+    for identity, model in (*queries.MODELS.items(), *queries.ADDITIONAL_MODELS.items()):
+        condition = f"限定产品串 `{model.product}`" if model.product else ""
+        if model.protocol == "aula-f87-c":
+            condition = "限定 F87 Pro V2 C 产品串与接口 2"
+        if model.protocol == "mchose-g3":
+            condition = "限定 " + "、".join(queries.MCHOSE_G3_NAMES) + " 产品串"
         add("battery_queries", identity, model.name, model.brand, model.kind, _transport(model.wired),
-            f"限定产品串 `{model.product}`" if model.product else "")
+            condition)
     for identity, model in passive.MODELS.items():
         name = {
             "incott": "Incott G23 V2 Pro", "inphic": "Inphic IN9 SLE", "eweadn": "EWEADN X23 Pro",
@@ -96,7 +101,8 @@ def device_entries() -> list[Entry]:
         add("logitech_hidpp", (logitech.LOGITECH_VID, pid), name, "Logitech", "headset", HID)
     for identity, (name, _) in VID_PID_OFFICIAL_NAMES.items():
         if identity[0] == logitech.LOGITECH_VID and 0xC000 <= identity[1] < 0xC500:
-            add("logitech_hidpp", identity, name, "Logitech", "mouse", USB, "须暴露 HID++ 2.0 电量特性")
+            kind = "keyboard" if identity[1] in logitech.DIRECT_KEYBOARDS else "mouse"
+            add("logitech_hidpp", identity, name, "Logitech", kind, USB, "须暴露 HID++ 2.0 电量特性")
     for pid, (_, name, _, wired) in audio.CENTURION_HEADSETS.items():
         add("wireless_headsets", (logitech.LOGITECH_VID, pid), name, name.split()[0], "headset", _transport(wired))
 

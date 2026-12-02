@@ -159,6 +159,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
             "atk": (0x55, 64), "xiberia": (0x55, 64), "compx": (8, 17),
             "chroma": (2, 64), "astro-gen3": (2, 64), "astro-gen4": (2, 64),
             "kone": (0, 65), "syn-max": (0, 65), "ajazz": (0, 65),
+            "mchose-g3": (0, 65), "nut75": (0, 65), "aula-f99": (0, 33), "vgn-v4": (7, 64), "vgn-y2": (8, 17), "lofree-flow": (8, 17),
         }
         manager = DeviceManager()
         self.addCleanup(manager.stop)
@@ -169,12 +170,16 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                 patch("providers.logitech_hidpp.get_hid_report_lengths", return_value=(0, 0, 0)), \
                 patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(0, 0, 0)), \
                 patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0)):
-            for (vid, pid), model in queries.MODELS.items():
+            for (vid, pid), model in (*queries.MODELS.items(), *queries.ADDITIONAL_MODELS.items()):
                 with self.subTest(vid=f"{vid:04X}", pid=f"{pid:04X}"):
                     shared_aula = (vid, pid) == (0x3554, 0xF5D5)
                     row = collection(vid, pid, model.usage[0], model.usage[1] or 0,
                                      interface=model.interface if model.interface is not None else 0,
                                      product=model.product, suffix="&col05" if shared_aula else "")
+                    if model.protocol == "aula-f87-c":
+                        row["product_string"] = "AULA F87ProV2C" + ("" if model.wired else " Dongle")
+                    if model.protocol == "mchose-g3":
+                        row["product_string"] = "MCHOSE G3 A"
                     if shared_aula:
                         row["manufacturer_string"] = "CX"
                     get_feature.reset_mock()
@@ -184,7 +189,10 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                         caps.return_value = (0, 0, length)
                         reports = ((0xB1, rid, length),)
                     else:
-                        rid, length = io_reports[model.protocol]
+                        if model.protocol == "aula-f87-c":
+                            rid, length = 0, 65 if model.wired else 33
+                        else:
+                            rid, length = io_reports[model.protocol]
                         caps.return_value = (length, length, 0)
                         reports = ((0x81, rid, length), (0x91, rid, length))
                     hid.return_value.get_report_descriptor.return_value = descriptor(*reports)

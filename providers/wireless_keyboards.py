@@ -29,7 +29,7 @@ from .base import (
     pad_report,
 )
 from .device_naming import normalize_device_display_name
-from .battery_queries import AJAZZ_RECEIVER_NAME
+from .battery_queries import AJAZZ_RECEIVER_NAME, AULA_F87_C_PREFIX, AULA_F99_RECEIVER_NAME
 from .passive_hid import is_veekos_shine60
 
 # ================= 1. CompX BY 2.4G 无线键盘 (Report ID 0x13, 20B, FF02:0002) =================
@@ -628,6 +628,10 @@ class WirelessKeyboardsProvider(BatteryProvider):
             if (vid, pid) not in SONIX_DONGLES:
                 continue
             if (vid, pid) == (0x0C45, 0xFEFE) and d.get("product_string") == AJAZZ_RECEIVER_NAME:
+                continue
+            product = str(d.get("product_string") or "").strip()
+            if ((vid, pid) == (0x05AC, 0x024F) and product == AULA_F99_RECEIVER_NAME
+                    or (vid, pid) == (0x0C45, 0xFEFC) and product.casefold().startswith(AULA_F87_C_PREFIX)):
                 continue
             req_up, req_u, shared = SONIX_DONGLES[(vid, pid)]
             if int(d.get("usage_page", 0)) != req_up or int(d.get("usage", 0)) != req_u:

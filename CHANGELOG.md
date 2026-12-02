@@ -6,6 +6,8 @@
 
 ### 兼容性改进
 
+新增 AULA F87 Pro V2 C、F99 MAX、Lofree Flow Lite84、WEIKAV NUT75、VGN V98 Pro V4、Logitech G915 USB 与部分 VGN、MCHOSE 无线鼠标的只读电量支持。 [固定来源与验证状态](SUPPORTED_DEVICES.md#12-无线键盘与办公电竞外设专项)
+
 - 从适配器同步设置页与 Markdown 支持清单，补齐各轮已经登记的无线外设。共享 PID、通用协议和可选 BLE 组件的支持条件见文档。 [当前匹配索引](SUPPORTED_DEVICES.md#当前完整匹配索引)
 - 修复 AULA F108 Pro 共享 VID:PID 的重复认领、SONiX 电量集合选择、雷柏旧枚举抢占标准电量和 CompX 型号显示。将须切换远程模式的两款 Razer 旧接收器移入待抓包。 [待抓包记录](SUPPORTED_DEVICES.md#三已知协议但尚未实现或需额外运行环境)
 

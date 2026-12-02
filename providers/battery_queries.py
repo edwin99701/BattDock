@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import reduce
 from operator import xor
 from time import sleep
+import re
 
 import hid
 
@@ -29,7 +30,21 @@ class Model:
 
 
 AJAZZ_RECEIVER_NAME = "AJAZZ AK980 PRO 2.4G"
+AULA_F99_RECEIVER_NAME = "F99 MAX Dongle"
+AULA_F87_C_PREFIX = "aula f87prov2c"
+MCHOSE_G3_NAMES = ("MCHOSE G3 V2", "MCHOSE G3 A")
 MODELS: dict[tuple[int, int], Model] = {
+    # MyFinder engine/providers/mchose_g3v2.py, G3 V2 与 G3 A 共享 4245。
+    (0x3837, 0x4245): Model("MCHOSE", "MCHOSE G3 V2 / G3 A", "mchose-g3", (0xFF01, 0x10)),
+    # MyFinder engine/providers/{aula_f87v2c,aula_f99max,weikav_nut75,vgn_v4_keyboard}.py.
+    (0x38A6, 0x2712): Model("AULA", "AULA F87 Pro V2 C", "aula-f87-c", (0xFF68, 0x61), KIND_KEYBOARD,
+                           wired=True, interface=2),
+    (0x0C45, 0xFEFC): Model("AULA", "AULA F87 Pro V2 C", "aula-f87-c", (0xFF80, 1), KIND_KEYBOARD,
+                           interface=2),
+    (0x05AC, 0x024F): Model("AULA", "AULA F99 MAX", "aula-f99", (0xFF60, 0x61), KIND_KEYBOARD,
+                           interface=3, product=AULA_F99_RECEIVER_NAME),
+    (0x0C45, 0xFEF9): Model("WEIKAV", "WEIKAV NUT75", "nut75", (0xFF60, 0x61), KIND_KEYBOARD, product="NUT75 2.4G"),
+    (0x391D, 0x2A03): Model("VGN", "VGN V98 Pro V4", "vgn-v4", (0xFF60, 0x61), KIND_KEYBOARD),
     # MyFinder: engine/providers/atk_headset.py 与 xiberia_k03s_c001.json。
     (0x373B, 0x1262): Model("ATK", "ATK N9 V2 Ultimate", "atk", (0xFF90, 1), KIND_HEADSET),
     (0x373B, 0x12D4): Model("ATK", "ATK N9 V2 Pro", "atk", (0xFF90, 1), KIND_HEADSET),
@@ -121,7 +136,32 @@ for protocol, usage, table in (("compx", (0xFF02, 2), COMPX_MODELS), ("page", (0
         for pid in wireless + cables:
             MODELS[vid, pid] = Model(brand, name, protocol, usage, wired=pid in cables)
 
-DEDICATED_COMPX_IDS = {identity for identity, model in MODELS.items() if model.protocol == "compx"}
+# MyFinder engine/providers/pulsar.py 与 upstream-protocols.md 的 vgn-y2 映射。
+VGN_Y2_RECEIVERS = {
+    (0x3554, 0xFB49): "VGN Dragonfly F2 Ultra+",
+    (0x3554, 0xFB52): "VGN Y2 Master",
+    (0x3554, 0xFB54): "VGN Y2 Pro Max",
+    (0x3554, 0xFB4A): "VGN UFO Pro",
+    (0x3554, 0xFB4B): "VGN UFO Ultra",
+    (0x3554, 0xFB58): "VGN Dragonfly 3 Master",
+    (0x391D, 0x1A05): "VGN Dragonfly 3 Master",
+    (0x391D, 0x1A2F): "VGN Dragonfly Y2 V2 MasterGT",
+    (0x391D, 0x102D): "VGN Dragonfly F2 MasterGT",
+    (0x391D, 0x1A30): "VGN Dragonfly F2 Turbo",
+    (0x391D, 0x1A31): "VGN Dragonfly F2 Turbo+",
+    (0x391D, 0x1A32): "VGN Dragonfly F1 V2 SE+",
+    (0x391D, 0x1039): "VGN Dragonfly 3 Mini SE+",
+}
+MODELS.update({key: Model("VGN", name, "vgn-y2", (0xFF02, 2), interface=1)
+               for key, name in VGN_Y2_RECEIVERS.items()})
+# MyFinder engine/families/builtin/lofree_flow.json documents the distinct 17B collection.
+ADDITIONAL_MODELS = {
+    (0x05AC, 0x024F): Model("Lofree", "Lofree Flow Lite84", "lofree-flow", (0xFF02, 2), KIND_KEYBOARD,
+                           interface=1, product="2.4G Wireless Receiver"),
+}
+USB_PATH_PROTOCOLS = {"aula-f87-c", "aula-f99", "nut75", "vgn-v4", "vgn-y2", "mchose-g3", "lofree-flow"}
+
+DEDICATED_COMPX_IDS = {identity for identity, model in MODELS.items() if model.protocol in ("compx", "vgn-y2")}
 FEATURE_PROTOCOLS = {"page", "sora", "g930", "nari"}
 
 
@@ -135,6 +175,14 @@ class Sample:
 def _fits_caps(model: Model, caps: tuple[int, int, int]) -> bool:
     input_len, output_len, feature_len = caps
     protocol = model.protocol
+    if protocol == "aula-f87-c":
+        return input_len == output_len == (65 if model.wired else 33)
+    if protocol == "aula-f99":
+        return input_len == output_len == 33
+    if protocol in ("nut75", "mchose-g3"):
+        return input_len == output_len == 65
+    if protocol == "vgn-v4":
+        return input_len == output_len == 64
     if protocol == "page":
         return feature_len == 65
     if protocol == "sora":
@@ -143,7 +191,7 @@ def _fits_caps(model: Model, caps: tuple[int, int, int]) -> bool:
         return feature_len == 64
     if protocol in ("atk", "xiberia"):
         return output_len == 64 and (22 <= input_len <= 64 if protocol == "atk" else input_len == 64)
-    if protocol == "compx":
+    if protocol in ("compx", "vgn-y2", "lofree-flow"):
         return input_len == output_len == 17
     if protocol in ("chroma", "astro-gen4"):
         return input_len == output_len == 64
@@ -154,11 +202,7 @@ def _fits_caps(model: Model, caps: tuple[int, int, int]) -> bool:
     return input_len == output_len and input_len in (33, 65)
 
 
-def _proves_reports(device, path: bytes, model: Model, caps: tuple[int, int, int]) -> bool:
-    get_descriptor = getattr(device, "get_report_descriptor", None)
-    if get_descriptor is None:
-        return False
-    raw = bytes(get_descriptor())
+def _proves_reports(raw: bytes, path: bytes, model: Model, caps: tuple[int, int, int]) -> bool:
     protocol = model.protocol
     if protocol in FEATURE_PROTOCOLS:
         features = hid_descriptor_report_lengths(raw, feature=True)
@@ -167,6 +211,12 @@ def _proves_reports(device, path: bytes, model: Model, caps: tuple[int, int, int
 
     inputs = hid_descriptor_report_lengths(raw)
     outputs = hid_descriptor_report_lengths(raw, output=True)
+    if protocol in USB_PATH_PROTOCOLS:
+        if protocol == "vgn-v4":
+            return len(outputs) == 1 and all(rid and inputs.get(rid) == length == 64
+                                             for rid, length in outputs.items())
+        identifier = 8 if protocol in ("vgn-y2", "lofree-flow") else 0
+        return inputs == outputs == {identifier: caps[0]}
     if protocol.startswith("astro-"):
         return (len(inputs) == 1 and inputs == outputs and
                 ((caps[1] == 64 and inputs == {2: 64}) or (caps[1] == 65 and inputs == {0: 65})))
@@ -321,8 +371,65 @@ _SYN_MAX_DISCHARGE = [
 ]
 
 
-def _query_output(device, model, input_len, output_len) -> Sample | None:
+def _query_keyboard_status(device, model, length, report_id=0) -> Sample | None:
     protocol = model.protocol
+    if protocol == "vgn-v4":
+        packet = pad_report(64, [report_id, 0x87, 0, 0, 1])
+        packet[-1] = (0xFF - sum(packet)) & 0xFF
+        frame = _write_and_receive(device, packet, 64, lambda raw: len(raw) == 64
+                                   and raw[:3] == [report_id, 0x87, 0] and raw[4:6] == [1, 0]
+                                   and 2 <= raw[6] <= 56 and 0 <= raw[7] <= 100)
+        return Sample(frame[7], bool(frame[8] & 0xF0)) if frame and frame[7] else None
+
+    page = 0x30 if protocol == "nut75" else 0x38 if length == 65 else 0x18
+    packet = pad_report(length, [0, 0xAA, 0x10, page, 0, 0, 0, int(length == 65)])
+    identity = ([0xA6, 0x38, 0x12, 0x27] if protocol == "aula-f87-c" else
+                [0x45, 0x0C, 0x0A, 0x80])
+    frame = _write_and_receive(device, packet, length, lambda raw: len(raw) == length - 1
+                               and raw[:2] == [0x55, 0x10]
+                               and (protocol == "nut75" or
+                                    (raw[2:4] == [page, 0] and raw[12:16] == identity)))
+    if frame is None or not 1 <= frame[25] <= 100:
+        return None
+    if protocol != "aula-f99":
+        return Sample(frame[25])
+    if frame[26] not in (0, 1):
+        return None
+    packet = pad_report(33, [0, 0xAA, 0x10, 0x18, 0x18, 0, 0, 1])
+    continuation = _write_and_receive(device, packet, 33, lambda raw: len(raw) == 32
+                                      and raw[:7] == [0x55, 0x10, 0x18, 0x18, 0, 0, 1])
+    return Sample(frame[25], frame[26] == 1) if continuation else None
+
+
+def _query_output(device, model, input_len, output_len, *, report_id=0) -> Sample | None:
+    protocol = model.protocol
+    if protocol == "mchose-g3":
+        status = _write_and_receive(device, pad_report(65, [0, 0x55, 0xED]), 65,
+                                    lambda raw: len(raw) == 64 and raw[:2] == [0xAA, 0xED])
+        if not status or status[8] not in (0, 2):
+            return None
+        packet = pad_report(65, [0, 0x55, 0x30, 0xA5, 0x0B, 0x2E, 1, 1, 1])
+        frame = _write_and_receive(device, packet, 65, lambda raw: len(raw) == 64 and raw[:2] == [0xAA, 0x30])
+        if frame and 1 <= frame[8] <= 100 and frame[9] in (0, 1):
+            return Sample(max(10, ((frame[8] + 5) // 10) * 10), frame[9] == 1)
+        return None
+    if protocol == "lofree-flow":
+        for command in (3, 4):
+            packet = _compx_request(command)
+            packet[5] = 0x80
+            packet[-1] = (0x55 - sum(packet[:-1])) & 0xFF
+            frame = _write_and_receive(device, packet, 17, lambda raw: len(raw) == 17
+                                       and raw[:3] == [8, command, 0] and sum(raw) & 0xFF == 0x55
+                                       and raw != packet)
+            if not frame or not 1 <= frame[6] <= (1 if command == 3 else 100):
+                return None
+        return Sample(frame[6], frame[7] == 1)
+    if protocol == "vgn-y2":
+        frame = _write_and_receive(device, _compx_request(4), 17, lambda raw: _compx_reply(raw, 4)
+                                   and raw[2:5] == [0, 0, 0] and raw[5] in (2, 4) and 1 <= raw[6] <= 100)
+        return Sample(frame[6]) if frame else None
+    if protocol in USB_PATH_PROTOCOLS:
+        return _query_keyboard_status(device, model, output_len, report_id)
     if protocol == "compx":
         return _query_compx(device, model.wired)
     if protocol == "chroma":
@@ -388,7 +495,10 @@ class BatteryQueryReader:
     def poll(self, snapshot: list[dict], provider_name: str) -> list[DeviceBattery]:
         eligible = []
         for row in snapshot:
-            model = MODELS.get((row.get("vendor_id"), row.get("product_id")))
+            identity = (row.get("vendor_id"), row.get("product_id"))
+            variant = ADDITIONAL_MODELS.get(identity)
+            model = (variant if variant and variant.usage == (row.get("usage_page"), row.get("usage"))
+                     else MODELS.get(identity))
             path = row.get("path")
             if model is None or not isinstance(path, bytes) or not path:
                 continue
@@ -402,12 +512,27 @@ class BatteryQueryReader:
                 continue
             if model.product and model.product != row.get("product_string"):
                 continue
+            if model.protocol in USB_PATH_PROTOCOLS:
+                identity = rb"vid_%04x&pid_%04x" % (row["vendor_id"], row["product_id"])
+                if not re.fullmatch(re.escape(rb"\\?\hid#") + identity + rb"(?:&[a-z0-9_]+)*#[^#\x00]+(?:#[^#\x00]+)?",
+                                    path.lower()):
+                    continue
+            if model.protocol == "mchose-g3":
+                interface = row.get("interface_number")
+                if (row.get("product_string") not in MCHOSE_G3_NAMES or type(interface) is not int
+                        or not 0 <= interface <= 255
+                        or rb"mi_%02x" % interface not in path.lower().split(b"#", 2)[1].split(b"&")):
+                    continue
+            if model.protocol == "aula-f87-c":
+                product = str(row.get("product_string") or "").strip().casefold()
+                if not product.startswith(AULA_F87_C_PREFIX) or ("dongle" in product) == model.wired:
+                    continue
             if (row.get("vendor_id"), row.get("product_id")) == (0x3554, 0xF5D5):
                 if row.get("manufacturer_string") != "CX" or b"&mi_01&col05#" not in path.lower():
                     continue
             caps = get_hid_report_lengths(path)
             if _fits_caps(model, caps):
-                eligible.append({**row, "report_caps": caps})
+                eligible.append({**row, "report_caps": caps, "query_model": model})
 
         readings = []
         cache = {}
@@ -415,20 +540,27 @@ class BatteryQueryReader:
             if len({row["path"] for row in rows}) != 1:
                 continue
             row = rows[0]
-            model = MODELS[vid, pid]
+            model = row["query_model"]
             device_id = f"battery-query:{vid:04x}:{pid:04x}:{physical}"
+            if model.protocol == "lofree-flow":
+                device_id += ":lofree-flow"
             path, caps = row["path"], row["report_caps"]
             previous = self._cache.get(device_id)
             device = hid.device()
             sample = None
             try:
                 device.open_path(path)
-                if not _proves_reports(device, path, model, caps):
+                get_descriptor = getattr(device, "get_report_descriptor", None)
+                if get_descriptor is None:
+                    continue
+                descriptor = bytes(get_descriptor())
+                if not _proves_reports(descriptor, path, model, caps):
                     continue
                 if model.protocol in FEATURE_PROTOCOLS:
                     sample = _query_feature(device, model.protocol, model, caps[2])
                 else:
-                    sample = _query_output(device, model, caps[0], caps[1])
+                    report_id = next(iter(hid_descriptor_report_lengths(descriptor, output=True))) if model.protocol == "vgn-v4" else 0
+                    sample = _query_output(device, model, caps[0], caps[1], report_id=report_id)
             except OSError:
                 pass
             finally:
@@ -443,7 +575,9 @@ class BatteryQueryReader:
                 cache[device_id] = previous
             else:
                 item = DeviceBattery(
-                    device_id=device_id, name=model.name, brand=model.brand, kind=model.kind, vid=vid, pid=pid,
+                    device_id=device_id,
+                    name=row["product_string"] if model.protocol == "mchose-g3" else model.name,
+                    brand=model.brand, kind=model.kind, vid=vid, pid=pid,
                     connection_mode="有线" if model.wired else "2.4G", provider_name=provider_name, hid_path=path,
                     online=sample is not None, asleep=sample is None, stale=sample is None,
                     percent=sample.level if sample else None, charging=bool(sample and sample.charging),

@@ -162,7 +162,10 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | Audeze | Audeze Maxwell 2 ANC | 耳机 | 2.4GHz 无线连接 | `3329:4BA9` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
 | AULA | AULA F108 Pro | 键盘 | 2.4GHz 无线连接 | `05AC:024F` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `f108pro dongle`、接口 3 |
 | AULA | AULA F75 Max | 键盘 | 2.4GHz 无线连接 | `3554:FB40` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| AULA | AULA F87 Pro V2 C | 键盘 | 2.4GHz 无线连接 | `0C45:FEFC` | `battery_queries.py` | 协议已实现，待真机验证 | 限定 F87 Pro V2 C 产品串与接口 2 |
+| AULA | AULA F87 Pro V2 C | 键盘 | USB 有线连接 | `38A6:2712` | `battery_queries.py` | 协议已实现，待真机验证 | 限定 F87 Pro V2 C 产品串与接口 2 |
 | AULA | AULA F87 Pro V2D | 键盘 | 2.4GHz 无线连接 | `0C45:FEFE` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 共享接收器，接口 3，须有有效电量回包 |
+| AULA | AULA F99 MAX | 键盘 | 2.4GHz 无线连接 | `05AC:024F` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `F99 MAX Dongle` |
 | AULA | AULA V3 SE | 鼠标 | 2.4GHz 无线连接 | `3554:F5D5` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `2.4G Wireless Receiver` |
 | AULA / MCHOSE | 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `3554:FA09` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
 | Beats | Beats Fit Pro | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2012` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
@@ -332,6 +335,7 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | LAMZU | LAMZU Thorn V2 | 鼠标 | USB 有线连接 | `37B0:0021`、`37B0:0030`、`37B0:0040` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | LAMZU | LAMZU Thorn V2 | 鼠标 | 2.4GHz 无线连接 | `37B0:0023`、`37B0:0032` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Lenovo | Lenovo Wireless VoIP Headset | 耳机 | 对应 HID 接口 | `17EF:A07D` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Lofree | Lofree Flow Lite84 | 键盘 | 2.4GHz 无线连接 | `05AC:024F` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `2.4G Wireless Receiver` |
 | Logitech | Logitech G Pro 2 Lightspeed | 鼠标 | USB 有线连接 | `046D:C0A4` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
 | Logitech | Logitech G Pro Wireless | 鼠标 | USB 有线连接 | `046D:C088` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
 | Logitech | Logitech G Pro Wireless Headset | 耳机 | 对应 HID 接口 | `046D:0AA7` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
@@ -347,6 +351,7 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | Logitech | Logitech G633 | 耳机 | 对应 HID 接口 | `046D:0A5C` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
 | Logitech | Logitech G635 | 耳机 | 对应 HID 接口 | `046D:0A89` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
 | Logitech | Logitech G733 | 耳机 | 对应 HID 接口 | `046D:0AB5`、`046D:0AFE`、`046D:0B1F` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G915 | 键盘 | USB 有线连接 | `046D:C33E` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
 | Logitech | Logitech G930 | 耳机 | 2.4GHz 无线连接 | `046D:0A1F` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Logitech | Logitech G933 | 耳机 | 对应 HID 接口 | `046D:0A5B` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
 | Logitech | Logitech G935 | 耳机 | 对应 HID 接口 | `046D:0A87` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
@@ -362,6 +367,7 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | MCHOSE | MCHOSE A7 V2 Pro+ | 鼠标 | 对应 HID 接口 | `3837:4023` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | MCHOSE | MCHOSE A7 V2 Ultra | 鼠标 | 对应 HID 接口 | `3837:4019` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | MCHOSE | MCHOSE A7 V2 Ultra+ | 鼠标 | 对应 HID 接口 | `3837:4021` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE G3 V2 / G3 A | 鼠标 | 2.4GHz 无线连接 | `3837:4245` | `battery_queries.py` | 协议已实现，待真机验证 | 限定 MCHOSE G3 V2、MCHOSE G3 A 产品串 |
 | MCHOSE | MCHOSE G75 Pro | 键盘 | 2.4GHz 无线连接 | `030000000115` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
 | MCHOSE | MCHOSE G75 V2 | 键盘 | 2.4GHz 无线连接 | `030000000335` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
 | MCHOSE | MCHOSE G87 | 键盘 | 2.4GHz 无线连接 | `03000000021C` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
@@ -552,11 +558,19 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | SteelSeries | SteelSeries Rival 650 Wireless | 鼠标 | USB 有线连接 | `1038:172B` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
 | URX | URX Core75 | 键盘 | 2.4GHz 无线连接 | `36B0:3002` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
 | Veekos | Veekos Shine 60 | 键盘 | 2.4GHz 无线连接 | `3151:5026` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `Veekos 2.4G Wireless Keyboard` |
+| VGN | VGN Dragonfly 3 Master | 鼠标 | 2.4GHz 无线连接 | `3554:FB58`、`391D:1A05` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly 3 Mini SE+ | 鼠标 | 2.4GHz 无线连接 | `391D:1039` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN Dragonfly 4K | 鼠标 | 2.4GHz 无线连接 | `3554:F505` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly F1 V2 SE+ | 鼠标 | 2.4GHz 无线连接 | `391D:1A32` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN Dragonfly F2 | 鼠标 | USB 有线连接 | `3554:FB57` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN Dragonfly F2 Master+ | 鼠标 | 2.4GHz 无线连接 | `3554:FB56` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly F2 MasterGT | 鼠标 | 2.4GHz 无线连接 | `391D:102D` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN Dragonfly F2 Pro Max | 鼠标 | USB 有线连接 | `3554:FB3D` | `vgn_provider.py` | 已通过实体设备验证 | — |
 | VGN | VGN Dragonfly F2 Pro Max | 鼠标 | 2.4GHz 无线连接 | `3554:FB3E` | `vgn_provider.py` | 已通过实体设备验证 | — |
+| VGN | VGN Dragonfly F2 Turbo | 鼠标 | 2.4GHz 无线连接 | `391D:1A30` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly F2 Turbo+ | 鼠标 | 2.4GHz 无线连接 | `391D:1A31` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly F2 Ultra+ | 鼠标 | 2.4GHz 无线连接 | `3554:FB49` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly Y2 V2 MasterGT | 鼠标 | 2.4GHz 无线连接 | `391D:1A2F` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN F1 MOBA | 鼠标 | USB 有线连接 | `3554:F506` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN F1 Pro | 鼠标 | USB 有线连接 | `3554:F502` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN F1 Pro | 鼠标 | 2.4GHz 无线连接 | `3554:F503` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
@@ -570,6 +584,8 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | VGN | VGN S99 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn s99` |
 | VGN | VGN S99 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn s99 2.4g dongle` |
 | VGN | VGN S99 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn s99` |
+| VGN | VGN UFO Pro | 鼠标 | 2.4GHz 无线连接 | `3554:FB4A` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN UFO Ultra | 鼠标 | 2.4GHz 无线连接 | `3554:FB4B` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN V108 | 键盘 | 2.4GHz 无线连接 | `391D:2A02` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN V87 V2 | 键盘 | 2.4GHz 无线连接 | `258A:027B` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN V98 Pro | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98 pro 2.4g dongle` |
@@ -581,6 +597,7 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | VGN | VGN V98 Pro V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro v2 2.4g dongle` |
 | VGN | VGN V98 Pro V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro v2` |
 | VGN | VGN V98 Pro V3 | 键盘 | 2.4GHz 无线连接 | `258A:024F`、`258A:027F` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN V98 Pro V4 | 键盘 | 2.4GHz 无线连接 | `391D:2A03` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN VXE75 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 2.4g dongle` |
 | VGN | VGN VXE75 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75` |
 | VGN | VGN VXE75 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 2.4g dongle` |
@@ -589,6 +606,8 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | VGN | VGN VXE75 V2 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 v2` |
 | VGN | VGN VXE75 V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 v2 2.4g dongle` |
 | VGN | VGN VXE75 V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 v2` |
+| VGN | VGN Y2 Master | 鼠标 | 2.4GHz 无线连接 | `3554:FB52` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Y2 Pro Max | 鼠标 | 2.4GHz 无线连接 | `3554:FB54` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VXE | VXE MAD R | 鼠标 | USB 有线连接 | `373B:103F` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | VXE | VXE MAD R | 鼠标 | 2.4GHz 无线连接 | `373B:104D` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | VXE | VXE MAD R Major+ | 鼠标 | 2.4GHz 无线连接 | `373B:1040` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
@@ -605,6 +624,7 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 2.4g dongle` |
 | VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 rgb` |
 | VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87` |
+| WEIKAV | WEIKAV NUT75 | 键盘 | 2.4GHz 无线连接 | `0C45:FEF9` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `NUT75 2.4G` |
 | WLMOUSE | WLMOUSE 1K 接收器 | 鼠标 | 2.4GHz 无线连接 | `36A7:A882` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | WLMOUSE | WLMOUSE Beast G | 鼠标 | 2.4GHz 无线连接 | `36A7:A860` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | WLMOUSE | WLMOUSE Beast G | 鼠标 | USB 有线连接 | `36A7:A861` | `battery_queries.py` | 协议已实现，待真机验证 | — |
@@ -971,6 +991,47 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 
 ---
 
+### 12. 无线键盘与办公／电竞外设专项
+
+下列条目均为「协议已实现，待真机验证」。耳机与接收器沿用现有证据范围。本轮新增 6 个键盘型号和 14 个鼠标型号，涉及 20 个不同 VID:PID；其中 2 个是原有共享 VID:PID。
+
+| 设备 | VID:PID 与连接 | 只读依据与范围 |
+| :--- | :--- | :--- |
+| AULA F87 Pro V2 C | `38A6:2712` USB、`0C45:FEFC` 2.4G | 两端均在接口 2。USB 使用 `FF68:0061`、65 字节，接收器使用 `FF80:0001`、33 字节。产品串、报告 ID、回复中固件身份和电量范围均需匹配，充电未知。[MyFinder · aula_f87v2c.py][kbd-f87] |
+| AULA F99 MAX | `05AC:024F` 2.4G，共享 PID | 仅 `F99 MAX Dongle`、接口 3、`FF60:0061`、33 字节未编号报告。两页设备信息读回均验证后才接受电量和充电位。[MyFinder · aula_f99max.py][kbd-f99] |
+| Lofree Flow Lite84 | `05AC:024F` 2.4G，共享 PID | 限接口 1、`FF02:0002`、指定产品串和 17 字节 Report 08。链路在线后读取电量和充电位。[MyFinder · lofree_flow.json][kbd-lofree] |
+| WEIKAV NUT75 | `0C45:FEF9` 2.4G | 限定 `NUT75 2.4G`、`FF60:0061`、65 字节未编号报告。仅查询设备信息页，充电未知。[MyFinder · weikav_nut75.py][kbd-nut] |
+| VGN V98 Pro V4 | `391D:2A03` 2.4G | `FF60:0061`，输出须有唯一非零报告 ID，描述符须声明相同 64 字节输入。只发直接 `87` 电量状态查询，读取电量和充电位。[MyFinder · vgn_v4_keyboard.py][kbd-v98] |
+| Logitech G915 | `046D:C33E` USB | 公开直连报告证实 HID++ `1001` 及充电。复用现有只读特性发现与电压读取，补齐精确名称和键盘类型。[Solaar · G915 C33E 诊断][kbd-g915] |
+| MCHOSE G3 V2、G3 A | `3837:4245` 2.4G，共享 PID | 只接受两款精确产品串，`FF01:0010` 与未编号 65 字节双向报告。先读链路再读电量和充电，依 M HUB 显示档位。 [MyFinder · mchose_g3v2.py][kbd-g3] |
+| VGN Dragonfly F2 Ultra+、Y2 Master、Y2 Pro Max、UFO Pro、UFO Ultra | `3554:FB49/FB52/FB54/FB4A/FB4B` 2.4G | 接口 1，`FF02:0002`，17 字节 Report 08，校验和 `55`。只发电量查询，充电未知。[MyFinder · pulsar.py][kbd-y2]、[设备与协议记录][kbd-my] |
+| VGN Dragonfly 3 Master、Dragonfly Y2 V2 MasterGT、Dragonfly F2 MasterGT、Dragonfly F2 Turbo、Dragonfly F2 Turbo+、Dragonfly F1 V2 SE+、Dragonfly 3 Mini SE+ | Dragonfly 3 Master 为 `3554:FB58`／`391D:1A05`，其余依次为 `391D:1A2F/102D/1A30/1A31/1A32/1039`，均为 2.4G | 同一套 vgn-y2 只读电量路径。[MyFinder · pulsar.py][kbd-y2]、[设备与协议记录][kbd-my] |
+
+#### 待真机抓包与补证
+
+| 范围 | 缺少的证据 |
+| :--- | :--- |
+| Corsair K63 Wireless、旧 Dark Core 与尚未登记的 Bragi 接收器 | ckb-next 可区分 K63 的直连与接收器 PID。需证明 Windows 默认模式下对应 HID 集合、读帧及响应；已登记 K57、K65 Plus、K70 Pro Mini、K100 Air、M75、Darkstar、Nightsabre、Scimitar 和多款 Virtuoso 条目保留。[ckb-next · usb.h][kbd-ckb]、[BatteryTray · corsair.rs][deep-corsair-tray] |
+| SteelSeries Apex Pro Mini／TKL、HyperX 无线键盘 | 核查当前公开 HID 驱动和工具的匹配表。仍需键盘专用集合及默认模式查询证据。[Linux · hid-steelseries.c][r3-linux-steel]、[BatteryTray · steelseries.rs][kbd-steel] |
+| Apple Magic Keyboard／Mouse／Trackpad 的 USB-C 与 Lightning 变体 | Linux Keyboard 使用描述符修正和 GET_REPORT。需取得原生 Windows 集合与电量报告证明；旧的蓝牙与标准 HID 路径见当前索引。[Linux · hid-apple.c][r3-linux-apple]、[hid-ids.h][r2-linux-ids] |
+| Logitech G915 X、G715、MX Keys／MX Mechanical、Lightspeed／Bolt 新款 | Solaar 的配对 WPID 或蓝牙 ID 与 USB PID 要区分。需要 USB 直连或接收器槽位带电量回包的完整诊断。现有通用 HID++ 依实际特性读取。[Solaar · descriptors.py][kbd-solaar] |
+| VGN V98 Pro V4 的其余 PID、洛斐 Hyzen／其他 Flow 变体、MCHOSE GLW 键盘、Keychron、NuPhy、DAREU、FL·ESPORTS、KZZI、JamesDonkey、其他 Royuan／Semico 型号 | 需区分共享接收器、原生集合及型号回包。V98 V4 某些批次使用 Wireless8K 分帧，单帧证据只适用本轮登记的 `2A03`。[MyFinder · 设备与协议记录][kbd-my]、[BrimDeck · SonixQuery.cs][r2-aula] |
+| ASUS ROG Azoth／Falchion／Harpe／Keris／Gladius、Sony／Bose／JBL／漫步者／雷柏等剩余变体 | 复核已登记的查询或系统能力。未登记变体仍需确认具体硬件标识和集合、报文或系统电量属性，尤其是接收器 PID 与配对子设备标识的区分。[Linux · hid-asus.c][deep-linux-asus]、[MyFinder · 设备与协议记录][kbd-my] |
+
+[kbd-f87]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/aula_f87v2c.py
+[kbd-f99]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/aula_f99max.py
+[kbd-lofree]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/families/builtin/lofree_flow.json
+[kbd-nut]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/weikav_nut75.py
+[kbd-v98]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/vgn_v4_keyboard.py
+[kbd-g915]: https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/docs/devices/G915%20WIRELESS%20RGB%20MECHANICAL%20GAMING%20KEYBOARD%20C33E.text
+[kbd-g3]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/mchose_g3v2.py
+[kbd-y2]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/pulsar.py
+[kbd-my]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/upstream-protocols.md
+[kbd-ckb]: https://github.com/ckb-next/ckb-next/blob/e22eaf2fba7f93764b4c6d4413bb83eeca75d10a/src/daemon/usb.h
+[kbd-steel]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/steelseries.rs
+[kbd-solaar]: https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/descriptors.py
+[deep-corsair-tray]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/corsair.rs
+
 ## 三、已知协议但尚未实现（或需额外运行环境）
 
 | 品牌 / 设备类型 | 已知协议方向 | 当前状态 | 未实现 / 待补齐原因 |
@@ -978,7 +1039,7 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 | **雷柏 Rapoo VT9 Pro／Air、VT1 Pro Max／Air Max、VT3 Pro Max 的旧枚举** | `24AE:412C/412D/4132/4133/4126` | 待真机抓包 | 历史路径只检测连接，缺少这些 PID 的专用电量报告。已支持的 `1205/4405`、`1414/4614`、`1417/4617` 和 `1411` 见当前索引。 |
 | **Razer BlackShark V2 Pro (2023)、Barracuda Pro** | `1532:0555`、`1532:053A` | 待真机抓包 | 已知原生电量查询需发送 `E1` 切换接收器远程模式，需要在默认模式抓取被动通知或独立状态查询。参见 [BatteryTray · razer_audio.rs][hs-razer]。 |
 | **LAMZU Maya／Thorn 4K、Atlantis Mini 4K、Atlantis OG V2 的历史接收器** | `373E:001E/001C/0015` | 待真机抓包 | 历史 CompX 匹配表中的 VID 不在底层接受范围内。现有公开 [CompX 只读实现][deep-oem] 未确认这三个 VID:PID 的 17 字节格式。已支持型号与接收器见索引。 |
-| **ATK X1、MCHOSE G3／K7 鼠标、AULA F75、Attack Shark X85、AJAZZ AK820 Pro／MAX、AULA F99 MAX、EPOMAKER EA75 的未确认枚举** | 部分型号仅见历史品牌或系列说明 | 待真机抓包 | 历史记录按系列或接收器归类。需要准确型号与可用 VID:PID、集合或回包型号码的对应证据。通用 CompX BY、SONiX 和荣元范围仍见索引。 |
+| **ATK X1、MCHOSE G3 其他变体／K7 鼠标、AULA F75、Attack Shark X85、AJAZZ AK820 Pro／MAX、EPOMAKER EA75 的未确认枚举** | 部分型号仅见历史品牌或系列说明 | 待真机抓包 | 历史记录按系列或接收器归类。需要准确型号与可用 VID:PID、集合或回包型号码的对应证据。通用 CompX BY、SONiX 和荣元范围仍见索引。 |
 | **Nintendo Switch Pro Controller / Joy-Con** | 完整蓝牙输入报告包含分档电量和充电标志 | 待真机抓包 | 默认蓝牙简报无电量，USB 完整报告涉及初始化。需先证明 Windows 存在默认被动路径。[Linux · hid-nintendo.c](https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-nintendo.c#L1348) |
 | **Apple AirPods / Beats 实时 BLE 广播的部署条件** | Apple Continuity BLE `0x004C / 0x07` 广播报文（左/右/盒独立电量解析器已在 `bluetooth_provider.py` 实现并通过单测） | 报文解析已实现；实时 WinRT BLE 被动扫描未内置打包 | 需在具备蓝牙适配器的 Windows 机器上评估并集成可选 WinRT BLE 依赖（`winrt-Windows.Devices.Bluetooth.Advertisement`、`winrt-Windows.Storage.Streams`）并做真机验证 |
 

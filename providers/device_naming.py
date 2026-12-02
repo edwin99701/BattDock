@@ -74,6 +74,10 @@ VID_PID_OFFICIAL_NAMES: dict[tuple[int, int], tuple[str, str]] = {
     (0x046D, 0x0ABA): ("Logitech G Pro X Wireless", "https://www.logitechg.com/"),
     (0x046D, 0x0AFB): ("Logitech G Pro X 2 Lightspeed", "https://www.logitechg.com/"),
     (0x046D, 0x0AFC): ("Logitech G Pro X 2 Lightspeed", "https://www.logitechg.com/"),
+    # Solaar 的 C33E 直连键盘 HID++ 设备报告。
+    (0x046D, 0xC33E): ("Logitech G915", OFFICIAL_BRAND_SOURCES["Logitech"]),
+    (0x38A6, 0x2712): ("AULA F87 Pro V2 C", OFFICIAL_BRAND_SOURCES["AULA"]),
+    (0x391D, 0x2A03): ("VGN V98 Pro V4", OFFICIAL_BRAND_SOURCES["VGN"]),
     # Logitech 已知有线/直连精确 PID（严格区分 G Pro 2 Lightspeed 与 G Pro X Superlight 2）
     (0x046D, 0xC088): ("Logitech G Pro Wireless", "https://www.logitechg.com/"),
     (0x046D, 0xC094): ("Logitech G Pro X Superlight", "https://www.logitechg.com/"),
@@ -165,6 +169,9 @@ VID_PID_OFFICIAL_NAMES: dict[tuple[int, int], tuple[str, str]] = {
 
 # 2. 精确原始固件/蓝牙报告名称（去首尾空白并转大写作为精确键，绝不做模糊子串匹配）
 EXACT_RAW_NAME_MAP: dict[str, str] = {
+    # 这些接收器 VID/PID 为共享值，按上游协议证明的产品串规范显示。
+    "F99 MAX DONGLE": "AULA F99 MAX",
+    "NUT75 2.4G": "WEIKAV NUT75",
     "INCOTT 8K WIRELESS MOUSE": "Incott 8K Wireless Mouse",
     "VEEKOS 2.4G WIRELESS KEYBOARD": "Veekos Shine 60",
     "PULSE EXPLORE": "Sony PULSE Explore",
