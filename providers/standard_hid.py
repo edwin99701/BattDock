@@ -111,9 +111,11 @@ _GAMEPAD_NAME_TOKENS = (
     "xbox", "pro controller", "8bitdo", "flydigi", "gamesir", "betop", "手柄",
 )
 _KEYBOARD_NAME_TOKENS = (
-    "keyboard", "keypad", "keychron", "nuphy", "royal kludge", "akko",
+    "keyboard", "keypad", "keyb", "keychron", "nuphy", "royal kludge", "akko",
     "lofree", "melgeek", "wobkey", "cidoo", "leobog", "wooting", "hhkb",
-    "leopold", "filco", "ducky", "varmilo", "键盘",
+    "leopold", "filco", "ducky", "varmilo", "monsgeek", "rainy", "weikav",
+    "ikbc", "fl-esports", "luminkey", "aula f", "ajazz ak", "bt5.0 kb",
+    "bt3.0 kb", "机械键盘", "键盘",
 )
 _MOUSE_NAME_TOKENS = ("mouse", "鼠标")
 

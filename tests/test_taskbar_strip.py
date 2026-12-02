@@ -23,9 +23,11 @@ import mouse_battery_app as mba
 from providers.base import (
     DeviceBattery,
     KIND_EARBUDS,
+    KIND_GAMEPAD,
     KIND_HEADSET,
     KIND_KEYBOARD,
     KIND_MOUSE,
+    KIND_OTHER,
 )
 import taskbar_strip as ts
 from taskbar_strip import (
@@ -97,6 +99,7 @@ def _make_geom(
     is_horizontal: bool = True,
     is_visible: bool = True,
     occluded_by_fullscreen: bool = False,
+    obstacles: tuple[tuple[int, int], ...] = (),
 ) -> TaskbarGeometry:
     if right_anchor_x is None:
         right_anchor_x = (notify_rect[0] - int(round(6 * scale))) if notify_rect else tb_rect[2]
@@ -112,6 +115,7 @@ def _make_geom(
         is_horizontal=is_horizontal,
         is_visible=is_visible,
         occluded_by_fullscreen=occluded_by_fullscreen,
+        obstacles=obstacles,
     )
 
 
@@ -847,6 +851,170 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
         prov._ble_init_attempted = True
         with patch.object(bt, "query_windows_bluetooth_pnp_batteries", return_value=manual_candidates):
             self.assertEqual(prov.poll([]), [])
+
+    def test_instant_toggle_handoff_no_gap_and_fast_snap_reanchor(self):
+        # 1) 关闭电量条时先同步恢复系统托盘（_notify_visibility(False)），再隐藏电量条窗体，消除空白空档
+        events: list[str] = []
+        enabled = [True]
+        strip = TaskbarBatteryStrip(
+            get_native_host=lambda: None,
+            get_items_snapshot=lambda: [TaskbarStripItem("m1", KIND_MOUSE, 95, True, False, False, False, "95%", True)],
+            is_enabled=lambda: enabled[0],
+            on_visibility_changed=lambda vis: events.append(f"vis:{vis}"),
+            query_geometry=lambda: _make_geom(occupied_left_x=900, right_anchor_x=1680),
+            detect_light_taskbar=lambda: False,
+            check_fullscreen=lambda: False,
+        )
+        strip._run_on_ui = lambda fn: (events.append(f"ui:{getattr(fn, '__name__', 'lambda')}"), True)[1]
+        try:
+            # 开启时显示并自动安排短脉冲秒回填定时器（<=0.5s）
+            pl_on = strip.sync()
+            self.assertTrue(pl_on.visible)
+            self.assertEqual(events[-1], "vis:True")
+            self.assertGreaterEqual(len(strip._snap_timers), 1)
+            self.assertTrue(all(d <= 0.5 for d in ts.FAST_SNAP_DELAYS_SEC))
+
+            # 关闭时：必须先恢复托盘（vis:False），后执行隐藏（ui:_hide_on_ui）
+            events.clear()
+            strip._visible_logical = True
+            enabled[0] = False
+            strip.sync()
+            self.assertIn("vis:False", events)
+            self.assertIn("ui:_hide_on_ui", events)
+            self.assertLess(events.index("vis:False"), events.index("ui:_hide_on_ui"))
+            self.assertEqual(len(strip._snap_timers), 0)
+        finally:
+            strip.close()
+
+    def test_third_party_taskbar_widget_obstacle_avoidance(self):
+        items = [
+            TaskbarStripItem("h1", KIND_HEADSET, 60, False, False, False, False, "60%", False),
+            TaskbarStripItem("k1", KIND_KEYBOARD, 100, False, False, False, False, "100%", False),
+            TaskbarStripItem("g1", KIND_GAMEPAD, 100, False, False, False, False, "100%", False),
+            TaskbarStripItem("m1", KIND_MOUSE, 94, False, False, False, False, "94%", False),
+        ]
+
+        # 场景 1：Win10 通知区左侧存在 QQ 音乐任务栏模式 (1220..1670) -> 电量条整体避让到其左侧，绝不重叠
+        geom_qq = _make_geom(
+            is_win11=False,
+            taskbar_align="left",
+            occupied_left_x=520,
+            right_anchor_x=1674,
+            obstacles=((1220, 1670),),
+        )
+        pl_qq = compute_taskbar_strip_placement(items, geom_qq)
+        self.assertTrue(pl_qq.visible)
+        self.assertEqual(len(pl_qq.visible_items), 4)
+        self.assertIsNotNone(pl_qq.rect)
+        x, _y, w, _h = pl_qq.rect
+        self.assertLessEqual(x + w, 1220 - ts.STRIP_SAFE_GAP_RIGHT_DIP)
+        self.assertGreaterEqual(x, 520 + ts.STRIP_SAFE_GAP_LEFT_DIP)
+
+        # 场景 2：左侧应用按钮 + 右侧音乐任务栏模式夹击，剩余仅够 2 台 -> 自动缩减且零重叠
+        geom_tight = _make_geom(
+            is_win11=False,
+            taskbar_align="left",
+            occupied_left_x=1040,
+            right_anchor_x=1674,
+            obstacles=((1220, 1670),),
+        )
+        pl_tight = compute_taskbar_strip_placement(items, geom_tight)
+        self.assertTrue(pl_tight.visible)
+        self.assertLess(len(pl_tight.visible_items), 4)
+        self.assertGreaterEqual(len(pl_tight.visible_items), 1)
+        tx, _ty, tw, _th = pl_tight.rect
+        self.assertLessEqual(tx + tw, 1220 - ts.STRIP_SAFE_GAP_RIGHT_DIP)
+        self.assertGreaterEqual(tx, 1040 + ts.STRIP_SAFE_GAP_LEFT_DIP)
+
+        # 场景 3：无任何无遮挡区段能放下 1 台 -> 自动隐藏并交由托盘兜底
+        geom_blocked = _make_geom(
+            is_win11=False,
+            taskbar_align="left",
+            occupied_left_x=1180,
+            right_anchor_x=1674,
+            obstacles=((1220, 1670),),
+        )
+        pl_blocked = compute_taskbar_strip_placement(items, geom_blocked)
+        self.assertFalse(pl_blocked.visible)
+        self.assertEqual(pl_blocked.reason, "insufficient_space")
+
+    def test_win10_crisp_keyboard_icon_and_bluetooth_keyboard_classification(self):
+        from providers import bluetooth_provider as bt
+
+        # 1) 16x16（Win10 100% DPI）下键盘图标与 other 图标清晰区分且按键镂空分明
+        kb_16 = di.render_device_icon_pil(KIND_KEYBOARD, size=16, is_dark=True, color=(255, 255, 255, 255))
+        other_16 = di.render_device_icon_pil(KIND_OTHER, size=16, is_dark=True, color=(255, 255, 255, 255))
+        try:
+            self.assertNotEqual(kb_16.tobytes(), other_16.tobytes())
+            px = kb_16.load()
+            # 顶部/中部/底部行均有明显暗色键帽镂空（非整块纯实心）
+            hollow_mid = sum(1 for x in range(2, 14) if px[x, 5][3] < 160)
+            hollow_space = sum(1 for x in range(5, 11) if px[x, 10][3] < 160)
+            self.assertGreaterEqual(hollow_mid, 3)
+            self.assertGreaterEqual(hollow_space, 3)
+        finally:
+            kb_16.close()
+            other_16.close()
+
+        # 2) 蓝牙键盘通过 CoD / 子节点提示 / 蓝牙 HID Usage(0x0001:0x0006) / 型号词精准归类为 keyboard，绝不退化为 other
+        nodes_cod = [
+            {
+                "instance_id": r"BTHENUM\DEV_AABBCCDDEEFF",
+                "name": "MyCustom75",
+                "is_connected": True,
+                "battery": 100,
+                "cod": 0x002540,  # Peripheral: Keyboard
+            },
+        ]
+        devs_cod = bt.aggregate_bluetooth_pnp_nodes(nodes_cod)
+        self.assertEqual(len(devs_cod), 1)
+        self.assertEqual(devs_cod[0].kind, KIND_KEYBOARD)
+
+        nodes_hint = [
+            {
+                "instance_id": r"BTHLE\DEV_112233AABBCC",
+                "name": "OfficePro",
+                "is_connected": True,
+                "battery": 100,
+            },
+            {
+                "instance_id": r"BTHLEDEVICE\{00001812-0000-1000-8000-00805F9B34FB}_DEV_112233AABBCC",
+                "name": "Bluetooth HID Keyboard",
+                "is_connected": True,
+                "battery": None,
+            },
+        ]
+        devs_hint = bt.aggregate_bluetooth_pnp_nodes(nodes_hint)
+        self.assertEqual(len(devs_hint), 1)
+        self.assertEqual(devs_hint[0].kind, KIND_KEYBOARD)
+
+        # 3) BLE 键盘无 CoD 且名称中性 -> 通过 _hid_snapshot 的蓝牙 HID Keyboard 集合自动修正为 keyboard
+        raw_ble_kb = DeviceBattery(
+            device_id="bt:a1b2c3d4e5f6",
+            name="Studio75",
+            brand="Bluetooth",
+            kind=KIND_OTHER,
+            connection_mode="蓝牙",
+            connected=True,
+            online=True,
+            percent=100,
+        )
+        hid_rows = [
+            {
+                "path": b"\\\\?\\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&02046d_pid&b369_a1b2c3d4e5f6&col01#9&1",
+                "usage_page": 0x0001,
+                "usage": 0x0006,
+                "product_string": "Studio75",
+            },
+        ]
+        refined = bt.refine_bluetooth_kinds_from_hid([raw_ble_kb], hid_rows)
+        self.assertEqual(refined[0].kind, KIND_KEYBOARD)
+
+        # 4) 常见蓝牙键盘型号精准识别为 keyboard，同时不误判同品牌鼠标
+        self.assertEqual(bt._infer_bt_brand_and_kind("BT5.0 KB")[1], KIND_KEYBOARD)
+        self.assertEqual(bt._infer_bt_brand_and_kind("AULA F75")[1], KIND_KEYBOARD)
+        self.assertEqual(bt._infer_bt_brand_and_kind("AJAZZ AK820")[1], KIND_KEYBOARD)
+        self.assertNotEqual(bt._infer_bt_brand_and_kind("AJAZZ AJ199")[1], KIND_KEYBOARD)
 
 
 if __name__ == "__main__":

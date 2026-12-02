@@ -202,6 +202,8 @@ _PKEY_NAME = _DEVPROPKEY(_make_guid(0xB725F130, 0x47EF, 0x101A, "A5F102608C9EEBA
 _PKEY_DEVICE_DESC = _DEVPROPKEY(_make_guid(0xA45C254E, 0xDF1C, 0x4EFD, "802067D146A850E0"), 2)
 # DEVPKEY_Device_DevNodeStatus: {4340A6C5-93FA-4706-972C-7B648008A5A7}, 2 (UINT32, DN_STARTED=0x00000008)
 _PKEY_DEVNODE_STATUS = _DEVPROPKEY(_make_guid(0x4340A6C5, 0x93FA, 0x4706, "972C7B648008A5A7"), 2)
+# DEVPKEY_Bluetooth_ClassOfDevice: {2BD67D8B-8BEB-48D5-87E0-6CDA3428040A}, 10 (UINT32)
+_PKEY_BT_CLASS_OF_DEVICE = _DEVPROPKEY(_make_guid(0x2BD67D8B, 0x8BEB, 0x48D5, "87E06CDA3428040A"), 10)
 _DN_STARTED = 0x00000008
 
 # Windows 蓝牙服务通用占位名（绝不能直接当作设备型号名，应从同 MAC 的根设备节点获取真实型号）
@@ -282,7 +284,35 @@ def _is_generic_bt_service_name(name: str) -> bool:
     return False
 
 
-def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tuple[str, str]:
+def _kind_from_bt_class_of_device(cod: Optional[int]) -> str:
+    """按 Bluetooth Class of Device (24-bit CoD) 识别键盘/鼠标/手柄/音箱/耳机。"""
+    if cod is None or not isinstance(cod, int) or cod <= 0:
+        return KIND_OTHER
+    major = (cod >> 8) & 0x1F
+    if major == 0x05:  # Peripheral
+        sub = (cod >> 2) & 0x0F
+        if sub in (1, 2):  # Joystick / Gamepad
+            return KIND_GAMEPAD
+        if cod & 0x40:  # Keyboard (含组合设备优先键盘)
+            return KIND_KEYBOARD
+        if cod & 0x80:  # Pointing device (Mouse)
+            return KIND_MOUSE
+    elif major == 0x04:  # Audio/Video
+        minor = (cod >> 2) & 0x3F
+        if minor == 0x05:  # Loudspeaker
+            return KIND_SPEAKER
+        if minor in (0x01, 0x02, 0x06):  # Wearable Headset / Hands-free / Headphones
+            return KIND_HEADSET
+    return KIND_OTHER
+
+
+def _infer_bt_brand_and_kind(
+    name: str,
+    has_audio_profile: bool = False,
+    *,
+    cod: Optional[int] = None,
+    hint_kind: str = KIND_OTHER,
+) -> tuple[str, str]:
     low = (name or "").lower()
     brand = "Bluetooth"
     for kw, b in (
@@ -394,7 +424,7 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
         kind = KIND_HEADSET
     elif any(k in low for k in ("mouse", "鼠标")):
         kind = KIND_MOUSE
-    elif any(k in low for k in ("keyboard", "键盘")):
+    elif any(k in low for k in ("keyboard", "keyb", "机械键盘", "矮轴键盘", "键盘")):
         kind = KIND_KEYBOARD
     elif any(k in low for k in ("airpods", "buds", "wf-", "earbud", "freeclip", "freearc", "enco", "tws",
                                 "true wireless", "marshall motif", "marshall minor", "marshall mode ii",
@@ -450,34 +480,146 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
         kind = KIND_HEADSET
     elif any(k in low for k in ("mouse", "master", "anywhere", "viper", "deathadder", "aerox", "鼠标", "dragonfly")):
         kind = KIND_MOUSE
-    elif any(
-        k in low
-        for k in (
-            "keyboard",
-            "keychron",
-            "nuphy",
-            "royal kludge",
-            "rk ",
-            "rk-",
-            "azoth",
-            "falchion",
-            "mx keys",
-            "mx mechanical",
-            "akko",
-            "lofree",
-            "melgeek",
-            "wobkey",
-            "cidoo",
-            "leobog",
-            "hhkb",
-            "niz",
-            "键盘",
+    elif (
+        any(
+            k in low
+            for k in (
+                "keyboard",
+                "keychron",
+                "nuphy",
+                "royal kludge",
+                "rk ",
+                "rk-",
+                "azoth",
+                "falchion",
+                "mx keys",
+                "mx mechanical",
+                "pop keys",
+                "akko",
+                "lofree",
+                "melgeek",
+                "wobkey",
+                "cidoo",
+                "leobog",
+                "monsgeek",
+                "rainy",
+                "weikav",
+                "varmilo",
+                "ducky",
+                "filco",
+                "leopold",
+                "wooting",
+                "ikbc",
+                "fl-esports",
+                "luminkey",
+                "blackwidow",
+                "huntsman",
+                "deathstalker",
+                "apex pro",
+                "aula f",
+                "ajazz ak",
+                "mchose g75",
+                "mchose x75",
+                "mchose z75",
+                "mchose k",
+                "dareu ek",
+                "hhkb",
+                "niz",
+                "bt5.0 kb",
+                "bt3.0 kb",
+                "bt kb",
+                "键盘",
+            )
+        )
+        or bool(
+            re.search(
+                r"\b(bt\s*[35]\.?0?\s*kb|kb[-_\s]?\d?|k380|k580|k855|g91[35]|g715|f75|f87|f99|s75|s99|v75|v98|hi75|ak\d{3}|nj\d{2}|rk\d{2,3}|sk\d{2}|gk\d{2})\b",
+                low,
+            )
         )
     ):
         kind = KIND_KEYBOARD
-    elif has_audio_profile:
-        kind = KIND_HEADSET
+    elif hint_kind != KIND_OTHER:
+        kind = hint_kind
+    else:
+        cod_kind = _kind_from_bt_class_of_device(cod)
+        if cod_kind != KIND_OTHER:
+            kind = cod_kind
+        elif has_audio_profile:
+            kind = KIND_HEADSET
     return brand, kind
+
+
+def refine_bluetooth_kinds_from_hid(
+    devices: list[DeviceBattery],
+    hid_snapshot: list[dict],
+) -> list[DeviceBattery]:
+    """用已枚举的蓝牙 HID 集合 Usage（0x0001:0x0006 键盘 / 0x0002 鼠标 / 手柄）修正类型为 other 的蓝牙设备。"""
+    if not devices or not hid_snapshot:
+        return devices
+    from .hid_topology import is_bluetooth_hid
+
+    by_mac: dict[str, set[str]] = {}
+    by_name: dict[str, set[str]] = {}
+
+    for row in hid_snapshot:
+        if not is_bluetooth_hid(row):
+            continue
+        up = row.get("usage_page")
+        u = row.get("usage")
+        row_kind: Optional[str] = None
+        if up == 0x0001:
+            row_kind = {
+                0x0002: KIND_MOUSE,
+                0x0004: KIND_GAMEPAD,
+                0x0005: KIND_GAMEPAD,
+                0x0006: KIND_KEYBOARD,
+                0x0007: KIND_KEYBOARD,
+                0x0008: KIND_GAMEPAD,
+            }.get(u)
+        elif up == 0x0005 and u:
+            row_kind = KIND_GAMEPAD
+        if not row_kind:
+            continue
+
+        raw_path = row.get("path", b"")
+        path_str = raw_path.decode("utf-8", "ignore") if isinstance(raw_path, (bytes, bytearray)) else str(raw_path or "")
+        mac = parse_bluetooth_address(path_str)
+        if mac:
+            by_mac.setdefault(mac.lower(), set()).add(row_kind)
+        prod = _clean_bt_device_name(str(row.get("product_string") or "")).strip().lower()
+        if prod and not _is_generic_bt_service_name(prod):
+            by_name.setdefault(prod, set()).add(row_kind)
+
+    if not by_mac and not by_name:
+        return devices
+
+    out: list[DeviceBattery] = []
+    for dev in devices:
+        if dev.kind != KIND_OTHER:
+            out.append(dev)
+            continue
+        kinds: set[str] = set()
+        if dev.device_id.startswith("bt:"):
+            mac_key = dev.device_id[3:].strip().lower()
+            kinds |= by_mac.get(mac_key, set())
+        name_key = _clean_bt_device_name(dev.raw_name or dev.name).strip().lower()
+        if name_key:
+            kinds |= by_name.get(name_key, set())
+        if not kinds:
+            out.append(dev)
+            continue
+        # 带宏/虚拟鼠标集合的无线键盘优先识别为键盘
+        if KIND_GAMEPAD in kinds:
+            resolved = KIND_GAMEPAD
+        elif KIND_KEYBOARD in kinds:
+            resolved = KIND_KEYBOARD
+        elif KIND_MOUSE in kinds:
+            resolved = KIND_MOUSE
+        else:
+            resolved = KIND_OTHER
+        out.append(replace(dev, kind=resolved) if resolved != KIND_OTHER else dev)
+    return out
 
 
 def aggregate_bluetooth_pnp_nodes(
@@ -503,6 +645,7 @@ def aggregate_bluetooth_pnp_nodes(
             "root_connected": None, "connection_rank": -1,
             "any_connected": False, "any_conn_reported": False, "any_devnode_started": False,
             "has_audio_profile": False, "has_hid_profile": False,
+            "cod": None, "hint_kind": KIND_OTHER,
         })
         inst_up = inst_id.upper()
         is_bas = "0000180F-0000-1000-8000-00805F9B34FB" in inst_up
@@ -513,6 +656,9 @@ def aggregate_bluetooth_pnp_nodes(
         grp["has_audio_profile"] |= audio_profile
         grp["has_hid_profile"] |= "00001124-" in inst_up or "00001812-" in inst_up
         root_rank = (2 if root[1].upper() == "BTHENUM" else 1) if root else 0
+        node_cod = node.get("cod")
+        if isinstance(node_cod, int) and node_cod > 0 and (grp["cod"] is None or root):
+            grp["cod"] = node_cod
 
         pct = node.get("battery")
         if type(pct) is int and 0 <= pct <= 100:
@@ -530,7 +676,16 @@ def aggregate_bluetooth_pnp_nodes(
                 grp["root_connected"], grp["connection_rank"] = bool(conn), root_rank
         grp["any_devnode_started"] |= node.get("devnode_started") is True
 
-        cleaned = _clean_bt_device_name(str(node.get("name") or ""))
+        raw_node_name = str(node.get("name") or "")
+        raw_low = raw_node_name.strip().lower()
+        if "keyboard" in raw_low or "键盘" in raw_low:
+            grp["hint_kind"] = KIND_KEYBOARD
+        elif grp["hint_kind"] == KIND_OTHER and ("mouse" in raw_low or "鼠标" in raw_low):
+            grp["hint_kind"] = KIND_MOUSE
+        elif grp["hint_kind"] == KIND_OTHER and ("headset" in raw_low or "headphone" in raw_low or "耳机" in raw_low):
+            grp["hint_kind"] = KIND_HEADSET
+
+        cleaned = _clean_bt_device_name(raw_node_name)
         name_rank = root_rank + 1 if root else int(audio_profile)
         if cleaned and not _is_generic_bt_service_name(cleaned):
             if name_rank > grp["name_rank"] or (name_rank == grp["name_rank"] and cleaned.casefold() < grp["name"].casefold()):
@@ -560,7 +715,12 @@ def aggregate_bluetooth_pnp_nodes(
             continue
         seen_ids.add(dev_id)
 
-        brand, kind = _infer_bt_brand_and_kind(name, has_audio_profile=grp["has_audio_profile"])
+        brand, kind = _infer_bt_brand_and_kind(
+            name,
+            has_audio_profile=grp["has_audio_profile"],
+            cod=grp["cod"],
+            hint_kind=grp["hint_kind"],
+        )
         has_battery = grp["battery"] is not None
         controller = any(token in name.lower() for token in
                          ("xbox", "gamepad", "controller", "joystick", "dualshock", "dualsense",
@@ -731,6 +891,26 @@ def query_windows_bluetooth_pnp_batteries(
                         dn_val = struct.unpack_from("<I", bytes(dn_buf), 0)[0]
                         devnode_started = bool(dn_val & _DN_STARTED)
 
+                    # 2c. 读取蓝牙 Class of Device (CoD)，在名称不含“键盘/鼠标”时也能精确区分外设类型
+                    bt_cod: Optional[int] = None
+                    cod_buf = (ctypes.c_ubyte * 4)()
+                    cod_type = wintypes.ULONG(0)
+                    cod_req = wintypes.DWORD(0)
+                    if (
+                        setupapi.SetupDiGetDevicePropertyW(
+                            hdev,
+                            ctypes.byref(dev_data),
+                            ctypes.byref(_PKEY_BT_CLASS_OF_DEVICE),
+                            ctypes.byref(cod_type),
+                            cod_buf,
+                            4,
+                            ctypes.byref(cod_req),
+                            0,
+                        )
+                        and cod_req.value >= 4
+                    ):
+                        bt_cod = int(struct.unpack_from("<I", bytes(cod_buf), 0)[0])
+
                     # 3. 读取设备名称（FriendlyName -> DEVPKEY_NAME -> DeviceDesc）
                     name = ""
                     for pkey in (_PKEY_FRIENDLY_NAME, _PKEY_NAME, _PKEY_DEVICE_DESC):
@@ -761,6 +941,7 @@ def query_windows_bluetooth_pnp_batteries(
                             "battery": pct,
                             "is_connected": is_conn,
                             "devnode_started": devnode_started,
+                            "cod": bt_cod,
                         }
                     )
             finally:
@@ -849,9 +1030,12 @@ class BluetoothBatteryProvider(BatteryProvider):
     def poll(self, _hid_snapshot: list[dict]) -> list[DeviceBattery]:
         self._try_start_optional_ble_watcher()
 
-        # 1. 标准 Windows 蓝牙电量服务：查询全量在线蓝牙节点，仅放行“本次有电量”或“曾成功读到过电量但本次暂缺”
-        #    的设备；从未读到过任何电量属性的蓝牙音频/插电音箱（如小爱音箱）不自动进入主列表，仅保留在手动识别候选中。
-        raw_results = query_windows_bluetooth_pnp_batteries(provider_name=self.name, include_unsupported=True)
+        # 1. 标准 Windows 蓝牙电量服务：查询全量在线蓝牙节点，并用蓝牙 HID Usage 补全未命名设备类型（避免键盘误判为 other）；
+        #    仅放行“本次有电量”或“曾成功读到过电量但本次暂缺”的设备；从未读到过任何电量属性的蓝牙音箱不自动进入主列表。
+        raw_results = refine_bluetooth_kinds_from_hid(
+            query_windows_bluetooth_pnp_batteries(provider_name=self.name, include_unsupported=True),
+            _hid_snapshot,
+        )
         previous = self._last_pnp_battery
         self._last_pnp_battery = {}
         results: list[DeviceBattery] = []

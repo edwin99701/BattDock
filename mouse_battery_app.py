@@ -2346,6 +2346,8 @@ class MouseBatteryApp:
         if not isinstance(patch, dict):
             return self._build_state_dict()
 
+        prev_strip_enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
+
         if "autostart" in patch:
             if bool(patch["autostart"]) and "start_minimized_to_tray" not in patch:
                 self.cfg.start_minimized_to_tray = True
@@ -2455,10 +2457,26 @@ class MouseBatteryApp:
         if not self.cfg.tray_hover_popup_enabled:
             self._hide_tray_hover_popup(instant=True)
         self._push_state_to_ui()
-        self._update_tray_visual()
-        self._refresh_tray_menu()
-        self._sync_floating_widget()
-        self._sync_taskbar_strip()
+
+        next_strip_enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
+        if prev_strip_enabled and not next_strip_enabled:
+            # 关闭任务栏常显电量条：先同步恢复系统托盘图标并刷新画面，再隐藏电量条，实现零空档秒回填
+            self._on_taskbar_strip_visibility_changed(False)
+            self._update_tray_visual()
+            self._refresh_tray_menu()
+            self._sync_floating_widget()
+            self._sync_taskbar_strip()
+        elif not prev_strip_enabled and next_strip_enabled:
+            # 开启任务栏常显电量条：先更新菜单与悬浮窗，再走快速无缝交接流程（同步隐藏托盘并短脉冲贴齐通知区）
+            self._refresh_tray_menu()
+            self._sync_floating_widget()
+            self._sync_taskbar_strip(force_reanchor=True, fast_snap=True)
+            self._update_tray_visual()
+        else:
+            self._update_tray_visual()
+            self._refresh_tray_menu()
+            self._sync_floating_widget()
+            self._sync_taskbar_strip()
         return self._build_state_dict()
 
     def _is_floating_enabled(self) -> bool:
@@ -4157,18 +4175,33 @@ class MouseBatteryApp:
             except Exception:
                 pass
 
-    def _sync_taskbar_strip(self, force_reanchor: bool = False) -> None:
+    def _sync_taskbar_strip(self, force_reanchor: bool = False, fast_snap: bool = False) -> None:
         strip = getattr(self, "taskbar_strip", None)
         if strip is None or self._quitting:
             return
+        enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
+        pre_suppressed = False
+        if fast_snap and enabled:
+            # 先同步隐藏托盘图标让 Explorer 立即开始收缩通知区，再即时布局电量条并启动短脉冲秒回填
+            try:
+                if self._build_taskbar_strip_items():
+                    self._on_taskbar_strip_visibility_changed(True)
+                    pre_suppressed = True
+            except Exception:
+                pre_suppressed = False
         try:
             pl = strip.sync(force_reanchor=force_reanchor)
             if pl is not None:
                 self._on_taskbar_strip_visibility_changed(bool(pl.visible))
-            elif not getattr(self.cfg, "taskbar_strip_enabled", False):
+                if fast_snap and pl.visible:
+                    try:
+                        strip.schedule_fast_reanchor()
+                    except Exception:
+                        pass
+            elif not enabled or pre_suppressed:
                 self._on_taskbar_strip_visibility_changed(False)
         except Exception:
-            if not getattr(self.cfg, "taskbar_strip_enabled", False):
+            if not enabled or pre_suppressed:
                 self._on_taskbar_strip_visibility_changed(False)
 
     def _on_tray_system_message(self, msg: int, wparam: int, lparam: int) -> None:
