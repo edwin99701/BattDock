@@ -161,6 +161,20 @@ class BarracudaHeadsetTests(unittest.TestCase):
         self.assertEqual((charging.percent, charging.charging), (44, True))
         self.assertEqual(charging.last_success_ts, current.last_success_ts)
 
+    def test_blackshark_playstation_listens_without_switching_mode(self):
+        unit = dict(self.dongle, product_id=0x1014, interface_number=3,
+                    path=self.dongle["path"].replace(b"0550", b"1014"))
+        self.assertEqual(self.provider.poll([dict(unit, interface_number=2)]), [])
+        self.device.read.side_effect = [race_report((0x21, 69), (0x2A, 1)), [], []]
+        ready, = self.provider.poll([unit])
+        self.assertEqual((ready.name, ready.percent, ready.charging, ready.hid_path),
+                         ("Razer BlackShark V2 Pro (PlayStation)", 69, True, unit["path"]))
+        stale, = self.provider.poll([unit])
+        self.assertTrue(stale.asleep and stale.stale)
+        self.assertEqual(self.provider.poll([]), [])
+        self.device.write.assert_not_called()
+        self.device.send_feature_report.assert_not_called()
+
     def test_descriptor_must_prove_report_id(self):
         self.device.get_report_descriptor.return_value = bytes([0x85, 1, 0x75, 8, 0x95, 63, 0x81, 2])
         pending, = self.provider.poll([self.dongle])

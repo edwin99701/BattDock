@@ -30,6 +30,7 @@ from .base import (
     make_cached_device,
     pad_report,
 )
+from .battery_queries import BatteryQueryReader
 from .controller_hid import poll_controllers
 from .passive_hid import PassiveHidReader
 
@@ -389,9 +390,11 @@ class ExtraBrandsProvider(BatteryProvider):
     def __init__(self) -> None:
         self._cache: dict[str, DeviceBattery] = {}
         self._passive_reader = PassiveHidReader()
+        self._battery_queries = BatteryQueryReader()
 
     def stop(self) -> None:
         self._passive_reader.close()
+        self._battery_queries.clear()
 
     def on_device_change(self) -> None:
         self._cache.clear()
@@ -1073,6 +1076,7 @@ class ExtraBrandsProvider(BatteryProvider):
             self._poll_sony_inzone(sony_entries, results)
         results.extend(poll_controllers(hid_snapshot, self.name))
         results.extend(self._passive_reader.poll(hid_snapshot, self.name))
+        results.extend(self._battery_queries.poll(hid_snapshot, self.name))
 
         present_ids = {d.device_id for d in results}
         for old_id in list(self._cache.keys()):

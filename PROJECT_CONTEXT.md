@@ -169,6 +169,7 @@ BattDock/
   5. `CorsairHidProvider`
   6. `HyperXHidProvider`
   7. `ExtraBrandsProvider`（ASUS ROG / TUF、Sony INZONE、`controller_hid.py` 手柄协议与 `passive_hid.py` 零写入电量读取。被动 Input 按 HID 路径保留句柄，GET_FEATURE 使用零访问权限句柄，断连清理缓存与句柄）
+     - `battery_queries.py` 负责新登记的纯状态查询。匹配 HID 集合、描述符和物理组后再发送，结果携带 `hid_path`，断连清理缓存。
   8. `WirelessHeadsetsProvider`（多品牌 2.4G/有线无线耳机，含迈从受控探测与 Sony PULSE 3D 常驻只读句柄）
   9. `WirelessKeyboardsProvider`（多品牌 2.4G/蓝牙键盘，180s 低打扰节流）
   10. `StandardHidBatteryProvider`（标准 USB HID `0x06:0x20` 通用只读兜底）

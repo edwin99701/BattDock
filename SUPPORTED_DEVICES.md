@@ -168,6 +168,8 @@
 
 #### 第三轮待真机抓包清单
 
+本节记录第三轮的零写入筛选结果。后续允许纯电量查询的接入见 [第 11 节](#11-耳机与主流外设主动只读查询扩充)。
+
 | 型号与连接方式 | 上游事实和需验证的内容 |
 | :--- | :--- |
 | Razer BlackWidow V4 Pro 75% 等无线键盘，2.4G／USB | OpenRazer 电量和充电状态分支各列出 15 个 PID，BattDock 均已登记。`028D` 的 BlackWidow V4 Pro 定义对应另一 SKU，未列在电量分支。上游轮询先发 SET_REPORT。继续查找默认模式主动上报的电量帧或无初始化的 GET_REPORT。见 [razerkbd_driver.h][r3-razer-h]、[razerkbd_driver.c][r3-razer-c]、[razerchromacommon.c][r3-razer-chroma]、[razercommon.c][r3-razer-usb]。 |
@@ -227,6 +229,8 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 
 #### B 类待评估与抓包
 
+本节记录耳机专项第一轮的零写入筛选结果。后续复核见 [第 11 节](#11-耳机与主流外设主动只读查询扩充)。
+
 | 设备 | 连接方式 | 上游证据及需核验的内容 |
 | :--- | :--- | :--- |
 | Samsung Galaxy Buds+ / Live / Pro / 2 / 2 Pro / FE / 3 / 3 Pro | 蓝牙经典版、BLE | GalaxyBudsClient 按型号使用 SPP/RFCOMM 解码状态消息。左、右、盒字段已有公开依据，仍缺逐型号可验证的无配对写入、无会话交换 BLE 广播。优先抓默认广播，并检查能否可靠绑定物理设备。 [GalaxyBudsClient · BluetoothImpl.cs][hs-galaxy]、[ExtendedStatusUpdateDecoder.cs][hs-galaxy-status] |
@@ -254,6 +258,135 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 [hs-linux-logi]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-logitech-hidpp.c
 [hs-usb]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/usb_headsets.rs
 [hs-my]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/upstream-protocols.md
+
+
+### 11. 耳机与主流外设主动只读查询扩充
+
+本轮登记 **70 个型号或共享接收器名称，133 个 VID:PID**，其中耳机／耳塞 19 个、鼠标 112 个、键盘 2 个。下表均为「协议已实现，待真机验证」。新路径按硬件标识、HID 集合与报告格式限定，允许发送电量、充电及链接状态查询。查询失败时保留已识别设备，旧电量标为过期，断连清除缓存。部分鼠标的查询会唤醒无线链路。
+
+| 耳机／耳塞型号 | VID:PID | 读取范围与固定上游出处 |
+| :--- | :--- | :--- |
+| ATK N9 V2 Ultimate／Pro／Ultra | `373B:1262`／`12D4`／`12D6` | 2.4G，`FF90:0001` 的 Bolutek `55 65 01` 电量查询，解析充电、满电和休眠。 [MyFinder · atk_headset.py][deep-atk] |
+| XIBERIA K03S Wireless 7.1 | `36F9:C001` | 2.4G，精确产品串及 `FF90:0001` 的 C-Media 电量查询。电源态无有效百分比时显示未知。 [MyFinder · xiberia_k03s_c001.json][deep-xiberia] |
+| Logitech G930 | `046D:0A1F` | 2.4G，`FF00:0001` Feature `FF`。按硬件原始档位估算电量，充电未知。 [HeadsetControl · logitech_g930.hpp][deep-g930] |
+| ASTRO A50 Gen 3 | `9886:0015` | USB 基站，接口 6 的 `FF31/FF32:0074`。读取 `54` 链路和 `72` 当前 UI 电量字段，按描述符选用报告编号。 [Wireless-Device-Battery-Monitor · astro.cpp][deep-astro] |
+| ASTRO A50 Gen 4 | `9886:002A`／`002D` | USB 基站，仅匹配 PC HID 集合。读取 `54` 链路及 `7C` 电量和充电位。 [Wireless-Device-Battery-Monitor · astro.cpp][deep-astro]、[HeadsetControl · logitech_astro_a50_gen4.hpp][deep-astro4] |
+| Razer Nari／Barracuda X（2021） | `1532:051C`／`0536` | 2.4G，`FF00:0001` Feature `FF`。确认新状态页，充电时只显示状态。 [Nari USBPcap][deep-nari-capture]、[BatteryHub · razer_nari.rs][deep-nari] |
+| Razer Barracuda X Chroma | `1532:0574` | 2.4G，`FF14:0001`，64 字节 Report `02`。仅查询电量／充电属性，校验回包头及 XOR。 [BatteryHub · barracuda_chroma.rs][deep-chroma] |
+| Razer BlackShark V2 Pro（PlayStation） | `1532:1014` | 2.4G，接口 3 的 `FF00:0001`，被动接收 RACE 电量和充电通知。首次读取需等待设备上报。 [HeadsetControl · razer_blackshark_v2_pro_ps.hpp][deep-razer-ps] |
+| SteelSeries Arctis GameBuds X／Nova 7 | `1038:2317`／`22AB` | `FFC0:0001` 的 `B0` 状态查询。GameBuds X 读取可用左右耳电量，盒电量未知。Nova 7 读取百分比和充电状态。 [BatteryHub · steelseries.rs][deep-steel] |
+| HyperX Cloud III Wireless／Cloud II Core Wireless | `03F0:0FCC`／`0795` | `FF13:0001` Report `66`。沿用链接、充电和电量读取，`0795` 是 Core 的附加枚举。 [MyFinder · hyperx_cloud3.py][deep-hyperx3] |
+| HyperX Cloud Stinger Core Wireless／Cloud Core Wireless DTS | `0951:170B`／`173F` | `FF00:0001` Feature `FF`。只发链接和电量查询，按状态与电压估算。 [BatteryHub · hyperx_legacy.rs][deep-hyperx-legacy]、[Windows · hyperx.cpp][deep-hyperx-win] |
+| ROCCAT Syn Max Air | `1E7D:3A3F` | `FF00` 的无编号状态报告。放电电量来自公开的负载放电曲线，充电时显示状态。 [BatteryHub · roccat.rs][deep-roccat] |
+
+| 键盘 | 2.4G VID:PID | USB VID:PID | 固定上游出处 |
+| :--- | :--- | :--- | :--- |
+| AJAZZ AK980 PRO | `0C45:FEFE`，共享 PID，仅识别精确产品名及接口 3 | `0C45:8039`，接口 2 | [MyFinder · ajazz_ak980.py][deep-ajazz] |
+
+鼠标按每个 VID:PID 绑定唯一集合。17 字节 CompX 使用 `FF02:0002`，校验帧累加和为 `55`。65 字节存储页只访问能证明无编号 Feature `00` 的 `FFFF:0000`。共享接收器使用共同名称，电量读取只查询电量页。
+
+| 鼠标 | 2.4G VID:PID | USB VID:PID | 固定上游出处 |
+| :--- | :--- | :--- | :--- |
+| AULA V3 SE | `3554:F5D5` | — | [MyFinder · 2.4G 实机记录][deep-my] |
+| Attack Shark R5 Ultra | `373E:0047` | `373E:0046` | [BatteryTray · compx_page.rs][deep-page] |
+| Attack Shark R6 | `373E:0022` | `373E:0021` | [BatteryTray · compx_page.rs][deep-page] |
+| Attack Shark R8 | `373E:003B` | `373E:003A` | [BatteryTray · compx_page.rs][deep-page] |
+| DAREU A950 Wing | `260D:1154` | `260D:1196` | [BatteryTray · oem_mouse.rs][deep-oem] |
+| Glorious Model D 2 PRO | `258A:2034` | `258A:201A` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model D 2 PRO 4K/8KHz Edition | `258A:2036` | `258A:201C` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model D Wireless | `258A:2023` | `258A:2012` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model D- Wireless | `258A:2025` | `258A:2014` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model O 2 PRO | `258A:2033` | `258A:2019` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model O 2 PRO 4K/8KHz Edition | `258A:2035` | `258A:201B` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model O PRO Wireless | `258A:2027` | `258A:2015` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model O Wireless | `258A:2022` | `258A:2011` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Model O- Wireless | `258A:2024` | `258A:2013` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Series 2 PRO | `258A:2039` | `258A:201D` | [BatteryTray · compx_page.rs][deep-page] |
+| Glorious Series One PRO Wireless | `258A:2031` | `258A:2018` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Atlantis / Thorn | `3554:F50D`、`3554:F510` | `3554:F50F` | [BatteryTray · oem_mouse.rs][deep-oem] |
+| LAMZU Atlantis Mini | `37B0:002A`、`37B0:002B` | `37B0:0028` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Atlantis OG Champion | `37B0:0027` | `37B0:0025` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Aurora 系列接收器 | `37B0:0001`、`37B0:0003`、`37B0:002E`、`37B0:0036`、`37B0:0048` | — | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Inca | `37B0:000F`、`37B0:0010` | `37B0:0009` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Inca V2 | — | `37B0:005A` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Maya | `37B0:0013`、`37B0:0015` | `37B0:0011`、`37B0:003C`、`37B0:0050` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Maya M | — | `37B0:002C`、`37B0:0052` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Mini | `37B0:0054` | `37B0:0046` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Orcus | — | `37B0:0042` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Orcus V2 | — | `37B0:0056` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Paro | `37B0:000D`、`37B0:000E` | `37B0:0007` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Tachi Lite | `37B0:001E` | `37B0:001C` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Thorn | `37B0:0019`、`37B0:001B` | `37B0:0017` | [BatteryTray · compx_page.rs][deep-page] |
+| LAMZU Thorn V2 | `37B0:0023`、`37B0:0032` | `37B0:0021`、`37B0:0030`、`37B0:0040` | [BatteryTray · compx_page.rs][deep-page] |
+| MCHOSE A5 Pro / A5 Pro Max | `2023:F013`、`2023:F015` | `2023:F017`、`2023:F019` | [BatteryTray · compx_page.rs][deep-page] |
+| Ninjutso Sora V2 | `1915:AE1C` | `1915:AE11` | [BatteryTray · mice_brands.rs][deep-mice] |
+| Pulsar X2 V2 | `3554:F508`、`3554:F509` | `3554:F507` | [BatteryTray · oem_mouse.rs][deep-oem]、[Linux · hid-pulsar.c][deep-linux-pulsar] |
+| ROCCAT Kone Pro Air | `1E7D:2C8E` | — | [OpenMouse · ROCCAT 实机记录][deep-kone]、[BatteryTray · mice_brands.rs][deep-mice] |
+| Scyrox V8S | `3554:F517` | `3554:F515` | [BatteryTray · oem_mouse.rs][deep-oem] |
+| VGN Dragonfly F2 | — | `3554:FB57` | [BatteryTray · oem_mouse.rs][deep-oem] |
+| VXE R1 PRO / PRO MAX | — | `373B:1272` | [BatteryTray · oem_mouse.rs][deep-oem] |
+| WLMOUSE 1K 接收器 | `36A7:A882` | — | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast G | `36A7:A860` | `36A7:A861` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast Miao | `36A7:A866` | `36A7:A867` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast X | `36A7:A883` | `36A7:A884` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast X Max | `36A7:A880` | `36A7:A881` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast X Mini | `36A7:A885` | `36A7:A886` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast X Mini Pro | `36A7:A868` | `36A7:A869` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast X Pro | `36A7:A870` | `36A7:A871` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Beast X V2 | `36A7:A856` | `36A7:A857` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Huan / Huan M | `36A7:A863` | `36A7:A859`、`36A7:A864` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Strider | `36A7:A872` | `36A7:A873` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Sword X | `36A7:A878` | `36A7:A879` | [BatteryTray · compx_page.rs][deep-page] |
+| WLMOUSE Ying | `36A7:A874` | `36A7:A875` | [BatteryTray · compx_page.rs][deep-page] |
+
+#### 本轮待评估与抓包
+
+| 候选 | 证据与剩余验证 |
+| :--- | :--- |
+| Razer 无线键盘 | 最新 OpenRazer 的电量和充电分支各定义 15 个 PID，和 BattDock 现有名单比对后新增差集为空。`028D` 仍缺同驱动的电量分支证据。 [OpenRazer · razerkbd_driver.c][deep-razer-c]、[razerkbd_driver.h][deep-razer-h] |
+| Corsair Void、HS、Virtuoso；ROG／TUF；EPOS H3PRO；Jabra | 已核对列出的接收器 PID。公开 Bragi 资料中的部分耳机 ID 来自配对目标属性，仍需确认直接 USB HID 集合。ROG Delta II、H3PRO Hybrid 和已列 Jabra 接收器已登记。 [BatteryHub · corsair_bragi.rs][deep-corsair]、[HeadsetControl · 设备目录][hs-headsetcontrol]、[Linux · hid-asus.c][deep-linux-asus]、[hid-jabra.c][deep-linux-jabra] |
+| Razer Barracuda X（2022）Macronix、BlackShark V2 Pro（Xbox／2023）、Logitech G435 `0ACB`／`0ADF`、Turtle Beach Stealth 700 Gen 3 | 公开主动路径含接收器／应用模式切换、bootloader 桥或 CoAP 客户端启用。待取得默认模式下的被动通知或无模式切换的等效查询。 [BatteryHub · barracuda_x.rs][deep-barracuda]、[blackshark_v2pro.rs][deep-blackshark2]、[logitech_g435.rs][deep-g435]、[turtle_beach.rs][deep-turtle] |
+| Razer BlackShark V3 的有线／Pro 变体、HyperX Cloud Flight 2 | 来源有状态证据。V3 高频主动询问曾触发重启，Flight 2 的高频心跳会淹没状态事件，需验证常驻监听、唤醒、断连和带音频负载时的行为。 [BatteryHub · blackshark.rs][deep-blackshark3]、[hyperx_flight2.rs][deep-flight2] |
+| Sony PULSE Elite、JBL Quantum TWS、ROCCAT Elo 7.1 Air | 分别缺原生 HID 的正向型号签名、该 PID 上的电量帧、可核实的电量命令。Elo 7.1 Air 的公开 HID 实现列出灯光与休眠控制。 [pslink-libusb · WinUsbDevice.cs][hs-pslink]、[MyFinder · jbl.py][hs-jbl]、[HeadsetControl · roccat_elo_7_1_air.hpp][deep-elo] |
+| Sennheiser GSP 370、旧 ATK N9 Ultra、ASTRO A20／其他 A50 Gen 3、迈从 G9 PRO、漫步者／VGN 其他变体 | GSP 370 和旧 N9 Ultra 走独立 COM 口，需要确认 Windows 端口归并及线路状态。ASTRO 其他 PID 需要核对不同代次的回包位置。G9 PRO 共享 PID，需校验固件身份和只读返回。 [HeadsetControl · sennheiser_gsp370.hpp][deep-gsp]、[MyFinder · 协议记录][deep-my]、[Windows · astro.cpp][deep-astro] |
+| Glorious Model I Wireless、Burst Pro Air、其他公版轻量鼠标 | 存储页或 CompX PID 邻近关系不足以确认报告；仍需型号、集合、报告长度和电量响应的配对样本。 [BatteryTray · compx_page.rs][deep-page]、[OpenMouse · 测试资料][deep-mouse-docs]、[libratbag · 设备目录][deep-ratbag] |
+
+[deep-atk]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/atk_headset.py
+[deep-xiberia]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/families/builtin/xiberia_k03s_c001.json
+[deep-g930]: https://github.com/Sapd/HeadsetControl/blob/beab03c6f762da875bc312ff2e5d1e667d1ed56e/lib/devices/logitech_g930.hpp
+[deep-astro]: https://github.com/notjiccu/wireless-device-battery-monitor/blob/79705baa15412ad1f96bd7c9d3798b5d981c0d2a/src/drivers/astro.cpp
+[deep-astro4]: https://github.com/Sapd/HeadsetControl/blob/beab03c6f762da875bc312ff2e5d1e667d1ed56e/lib/devices/logitech_astro_a50_gen4.hpp
+[deep-nari-capture]: https://github.com/Modzeleczek/RazerNariBatteryLevel/blob/0540d423cddae3f2cd01297754670b6aea9206f9/README.md
+[deep-nari]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/razer_nari.rs
+[deep-chroma]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/barracuda_chroma.rs
+[deep-razer-ps]: https://github.com/Sapd/HeadsetControl/blob/beab03c6f762da875bc312ff2e5d1e667d1ed56e/lib/devices/razer_blackshark_v2_pro_ps.hpp
+[deep-steel]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/steelseries.rs
+[deep-hyperx3]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/hyperx_cloud3.py
+[deep-hyperx-legacy]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/hyperx_legacy.rs
+[deep-hyperx-win]: https://github.com/notjiccu/wireless-device-battery-monitor/blob/79705baa15412ad1f96bd7c9d3798b5d981c0d2a/src/drivers/hyperx.cpp
+[deep-roccat]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/roccat.rs
+[deep-ajazz]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/ajazz_ak980.py
+[deep-page]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/compx_page.rs
+[deep-oem]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/oem_mouse.rs
+[deep-mice]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/mice_brands.rs
+[deep-kone]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/docs/roccat-kone-pro-air-testing.md
+[deep-my]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/upstream-protocols.md
+[deep-razer-c]: https://github.com/openrazer/openrazer/blob/8523c5e37db8b94aa61d65a85731c880428ea6ce/driver/razerkbd_driver.c
+[deep-razer-h]: https://github.com/openrazer/openrazer/blob/8523c5e37db8b94aa61d65a85731c880428ea6ce/driver/razerkbd_driver.h
+[deep-corsair]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/corsair_bragi.rs
+[deep-linux-asus]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-asus.c
+[deep-linux-jabra]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-jabra.c
+[deep-linux-pulsar]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-pulsar.c
+[deep-barracuda]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/barracuda_x.rs
+[deep-blackshark2]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/blackshark_v2pro.rs
+[deep-g435]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/logitech_g435.rs
+[deep-turtle]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/turtle_beach.rs
+[deep-blackshark3]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/blackshark.rs
+[deep-flight2]: https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0709897390d54f4ce5d5e87a317b7f1bbe711345/src/drivers/hyperx_flight2.rs
+[deep-elo]: https://github.com/Sapd/HeadsetControl/blob/beab03c6f762da875bc312ff2e5d1e667d1ed56e/lib/devices/roccat_elo_7_1_air.hpp
+[deep-gsp]: https://github.com/Sapd/HeadsetControl/blob/beab03c6f762da875bc312ff2e5d1e667d1ed56e/lib/devices/sennheiser_gsp370.hpp
+[deep-mouse-docs]: https://github.com/OpenMouse-Project/mouse-protocol/tree/088b7dd644663602c53ca92027bb995fb3e65d79/docs
+[deep-ratbag]: https://github.com/libratbag/libratbag/tree/1aec93b2f81036014063fb8a9ac194a1c71bdec8/data/devices
 
 
 ---

@@ -40,6 +40,14 @@
 | timschneeb/GalaxyBudsClient | `da9da2783f865b97c560e78c5153bc0228c72674` | GPL-3.0 |
 | Jprnp/pslink-libusb | `c5dc8061a62a23a077cdc62d3ae83c6dab9bc875` | MIT |
 
+2026-12-02 主动只读轮提取公开报告中的硬件标识、报表方向与长度、状态查询字节和电量字段。BattDock 根据协议事实独立实现，未分发上游代码、注释或抓包。 [型号级固定文件与修订](SUPPORTED_DEVICES.md#11-耳机与主流外设主动只读查询扩充)
+
+| 本轮新增参考 | 固定修订 | 仓库许可证 |
+| :--- | :--- | :--- |
+| ferloom/Wireless-Device-Battery-Monitor（BatteryHub） | `0709897390d54f4ce5d5e87a317b7f1bbe711345` | GPL-3.0 |
+| notjiccu/wireless-device-battery-monitor（Windows 实现） | `79705baa15412ad1f96bd7c9d3798b5d981c0d2a` | GPL-3.0 |
+| Modzeleczek/RazerNariBatteryLevel | `0540d423cddae3f2cd01297754670b6aea9206f9` | 无明确许可证。仅引用公开 USBPcap 中的设备协议事实 |
+
 ### MIT 参考项目版权声明
 
 以下 MIT 协议项目为本项目整理硬件只读报文格式提供了重要参考，特此保留其 MIT 许可证声明：

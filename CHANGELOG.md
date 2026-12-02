@@ -6,6 +6,7 @@
 
 ### 兼容性改进
 
+- 依据公开的电量与充电查询补齐 133 个 HID VID:PID，覆盖 ATK、Razer、SteelSeries、HyperX、ASTRO、Glorious、LAMZU、WLMOUSE 和 AJAZZ 等。新增适配包含拓扑去重和休眠保底，待真机验证。 [设备与固定出处](SUPPORTED_DEVICES.md#11-耳机与主流外设主动只读查询扩充)
 - 新增 Razer Barracuda X（2022）YS-Tech 接收器的被动电量和充电读取，以及 AirPods 5 和 Powerbeats Fit 的 BLE 广播识别。协议已实现，待真机验证。 [无线耳机支持清单](SUPPORTED_DEVICES.md#10-无线耳机与分体耳塞专项扩充)
 - 按广播发送侧解析 AirPods 和 Beats 的左、右、盒电量。Windows 蓝牙优先使用明确的电量服务读数，保留已连接但暂时读不到电量的耳机。
 

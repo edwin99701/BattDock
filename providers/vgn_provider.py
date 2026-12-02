@@ -26,6 +26,7 @@ from .base import (
     get_hid_report_lengths,
     make_cached_device,
 )
+from .battery_queries import DEDICATED_COMPX_IDS
 from .rapoo_hid import RapooInputReader
 
 # 已知其他 CompX 17 字节鼠标（非主 VGN F2 Pro Max，供扩展识别）
@@ -125,7 +126,9 @@ class VgnCompxProvider(BatteryProvider):
         self._rapoo_reader.close()
 
     def _poll_primary_vgn(self, hid_snapshot: list[dict], force: bool = False) -> list[DeviceBattery]:
-        readings = self._vgn_reader.read_all(hid_snapshot=hid_snapshot, force=force)
+        candidates = [entry for entry in hid_snapshot
+                      if (entry.get("vendor_id"), entry.get("product_id")) not in DEDICATED_COMPX_IDS]
+        readings = self._vgn_reader.read_all(hid_snapshot=candidates, force=force)
         self._last_query_stats = self._vgn_reader.get_last_query_stats()
         if not readings:
             self._last_query_stats = {}

@@ -256,6 +256,7 @@ class _HIDP_CAPS(ctypes.Structure):
 
 
 _CAPS_CACHE: dict[bytes, tuple[int, int, int]] = {}
+_CONSTANT_OUTPUT_PATHS: set[bytes] = set()
 _OUT_RID_CACHE: dict[bytes, Optional[int]] = {}
 _HIDP_OUTPUT = 1
 _HIDP_STATUS_SUCCESS = 0x00110000
@@ -264,6 +265,7 @@ _HIDP_STATUS_SUCCESS = 0x00110000
 def clear_hid_caps_cache() -> None:
     """硬件热插拔或系统唤醒后清空 HID 报表长度与 Report ID 只读缓存。"""
     _CAPS_CACHE.clear()
+    _CONSTANT_OUTPUT_PATHS.clear()
     _OUT_RID_CACHE.clear()
 
 
@@ -315,6 +317,8 @@ def get_hid_report_lengths(path: bytes) -> tuple[int, int, int]:
                         int(caps.FeatureReportByteLength),
                     )
                     _CAPS_CACHE[path] = res
+                    if res[1] and not (caps.NumberOutputButtonCaps or caps.NumberOutputValueCaps or caps.NumberOutputDataIndices):
+                        _CONSTANT_OUTPUT_PATHS.add(path)
                     return res
             finally:
                 hidd.HidD_FreePreparsedData(pp)
@@ -323,6 +327,12 @@ def get_hid_report_lengths(path: bytes) -> tuple[int, int, int]:
     except Exception:
         pass
     return (0, 0, 0)
+
+
+def has_constant_hid_output(path: bytes) -> bool:
+    """Windows 仅报告 Output 长度，且该集合无可用的 Output 数据项。"""
+    get_hid_report_lengths(path)
+    return path in _CONSTANT_OUTPUT_PATHS
 
 
 def get_hid_output_report_id(path: bytes) -> Optional[int]:
@@ -389,9 +399,11 @@ def get_hid_output_report_id(path: bytes) -> Optional[int]:
     return None
 
 
-def hid_descriptor_report_lengths(descriptor: bytes, *, feature: bool = False) -> dict[int, int]:
+def hid_descriptor_report_lengths(
+    descriptor: bytes, *, feature: bool = False, output: bool = False,
+) -> dict[int, int]:
     """从 HID short items 计算每个报告的 Windows 长度（包含 ID 槽）。"""
-    report_type = 0xB0 if feature else 0x80
+    report_type = 0xB0 if feature else 0x90 if output else 0x80
     bits: dict[int, int] = {}
     globals_stack: list[tuple[int, int, int]] = []
     report_size = report_id = report_count = 0

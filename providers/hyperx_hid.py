@@ -55,6 +55,12 @@ HYPERX_DEVICES: dict[tuple[int, int], tuple[str, str, str, str, int, int]] = {
     (HP_VID, 0x0A8E): ("cloud-stinger-core-dts", "HyperX Cloud Stinger Core Wireless DTS", KIND_HEADSET, "stinger_core", 0xFF00, 0x0001),
     (HP_VID, 0x05B7): ("cloud-iii", "HyperX Cloud III Wireless", KIND_HEADSET, "cloud3", 0, 0),
     (HP_VID, 0x0C9D): ("cloud-iii", "HyperX Cloud III Wireless", KIND_HEADSET, "cloud3", 0, 0),
+    # MyFinder engine/providers/hyperx_cloud3.py 的 #186 与 #155 硬件枚举。
+    (HP_VID, 0x0FCC): ("cloud-iii", "HyperX Cloud III Wireless", KIND_HEADSET, "cloud3", 0xFF13, 1),
+    (HP_VID, 0x0795): ("cloud-ii-core", "HyperX Cloud II Core Wireless", KIND_HEADSET, "cloud3", 0xFF13, 1),
+    # BatteryHub src/drivers/hyperx_legacy.rs；Cloud Core DTS 的 Windows 采样见保留的 hyperx.cpp。
+    (KINGSTON_VID, 0x170B): ("cloud-stinger-core", "HyperX Cloud Stinger Core Wireless", KIND_HEADSET, "stinger_core", 0xFF00, 1),
+    (KINGSTON_VID, 0x173F): ("cloud-core-dts", "HyperX Cloud Core Wireless DTS", KIND_HEADSET, "stinger_core", 0xFF00, 1),
     (HP_VID, 0x06BE): ("cloud-iii-s", "HyperX Cloud III S Wireless", KIND_HEADSET, "cloud3s", 0, 0),
     (HP_VID, 0x02CC): ("cloud-iii-s", "HyperX Cloud III S Wireless", KIND_HEADSET, "cloud3s", 0, 0),
     (HP_VID, 0x069F): ("cloud-ii-core", "HyperX Cloud II Core Wireless", KIND_HEADSET, "cloud3", 0, 0),
@@ -175,7 +181,7 @@ class HyperXHidProvider(BatteryProvider):
             return None
         return None
 
-    def _query_device(self, path: bytes, proto: str) -> Optional[tuple[bool, Optional[int], bool, bool]]:
+    def _query_device(self, path: bytes, proto: str, *, feature_len: int = 64) -> Optional[tuple[bool, Optional[int], bool, bool]]:
         dev = hid.device()
         try:
             dev.open_path(path)
@@ -240,24 +246,26 @@ class HyperXHidProvider(BatteryProvider):
             if proto == "stinger_core":
                 import time as _time
                 link_req = [0xFF, 0x07, 0x00, 0xFD, 0x04, 0x00, 0x00, 0x02, 0x82, 0x03, 0x05, 0x29, 0x0F, 0x00, 0x00, 0x03, 0x68, 0x10, 0x00, 0x00]
-                if dev.send_feature_report(pad_report(64, link_req)) <= 0:
+                if dev.send_feature_report(pad_report(feature_len, link_req)) <= 0:
                     return (False, None, False, False)
                 linked = False
+                link_reply = None
                 for _ in range(8):
                     _time.sleep(0.02)
-                    rep = dev.get_feature_report(0xFF, 64)
+                    rep = dev.get_feature_report(0xFF, feature_len)
                     if rep and len(rep) >= 13 and rep[0] == 0xFF and not (rep[1] == 0x01 and rep[2] == 0x00):
+                        link_reply = rep
                         linked = rep[11] == 0x01
                         break
                 if not linked:
                     return (False, None, False, False)
                 bat_req = [0xFF, 0x07, 0x00, 0xFD, 0x04, 0x0C, 0xF1, 0x02, 0x01, 0x04, 0xF0, 0x0C]
-                if dev.send_feature_report(pad_report(64, bat_req)) <= 0:
+                if dev.send_feature_report(pad_report(feature_len, bat_req)) <= 0:
                     return (True, None, False, False)
                 for _ in range(8):
                     _time.sleep(0.02)
-                    rep = dev.get_feature_report(0xFF, 64)
-                    res = parse_hyperx_stinger_core_battery(rep) if rep else None
+                    rep = dev.get_feature_report(0xFF, feature_len)
+                    res = parse_hyperx_stinger_core_battery(rep) if rep and rep != link_reply else None
                     if res is not None:
                         return (True, res[0], res[1], res[2])
                 return (True, None, False, False)
@@ -312,6 +320,10 @@ class HyperXHidProvider(BatteryProvider):
                     continue
                 if not up and d.get("usage_page", 0) < 0xFF00:
                     continue
+            if vid == HP_VID and pid in (0x0FCC, 0x0795):
+                in_len, out_len, _ = get_hid_report_lengths(path)
+                if (in_len, out_len) != (62, 62) and (pid != 0x0795 or (in_len, out_len) != (64, 64)):
+                    continue
             if (vid, pid) == (HP_VID, HASTE_USB_PID):
                 if d.get("interface_number") != 2 or get_hid_report_lengths(path)[:2] != (65, 65):
                     continue
@@ -327,11 +339,20 @@ class HyperXHidProvider(BatteryProvider):
             haste_usb = (vid, pid) == (HP_VID, HASTE_USB_PID)
             connection_mode = "有线" if haste_usb else "2.4G"
             res = None
+            hit_path = colls[0]["path"]
             for c in colls:
-                cand = self._query_device(c["path"], proto)
+                path = c["path"]
+                if vid == KINGSTON_VID and pid in (0x170B, 0x173F):
+                    feature_len = get_hid_report_lengths(path)[2]
+                    if feature_len not in (32, 64):
+                        continue
+                    cand = self._query_device(path, proto, feature_len=feature_len)
+                else:
+                    cand = self._query_device(path, proto)
                 if cand is not None:
                     res = cand
                     if cand[0]:
+                        hit_path = path
                         break
             online, pct, charging, full = res if res else (False, None, False, False)
             if haste_usb and pct == 0:
@@ -348,6 +369,7 @@ class HyperXHidProvider(BatteryProvider):
                     connection_mode=connection_mode,
                     vid=vid,
                     pid=pid,
+                    hid_path=hit_path,
                     connected=True,
                     online=True,
                     asleep=False,
@@ -388,6 +410,7 @@ class HyperXHidProvider(BatteryProvider):
                         connection_mode=connection_mode,
                         vid=vid,
                         pid=pid,
+                        hid_path=hit_path,
                         connected=True,
                         online=False,
                         asleep=True,

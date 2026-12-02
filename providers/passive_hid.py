@@ -45,6 +45,8 @@ MODELS = {
                            caps=(64, 62, 64), wired=True),
     # BatteryTray barracuda.rs 与 MyFinder barracuda_x.py。仅监听 YS-Tech 的通知。
     (0x1532, 0x0550): Model("Razer", KIND_HEADSET, "barracuda", (0xFF00, 1), 64),
+    # HeadsetControl: razer_blackshark_v2_pro_ps.hpp 证实默认模式也收到通知。
+    (0x1532, 0x1014): Model("Razer", KIND_HEADSET, "barracuda", (0xFF00, 1), 64, interface=3),
 }
 
 

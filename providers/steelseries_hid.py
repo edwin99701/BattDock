@@ -14,6 +14,7 @@ from typing import Optional
 
 import hid
 
+from .hid_topology import hid_physical_groups
 from .base import (
     BatteryProvider,
     DeviceBattery,
@@ -107,7 +108,11 @@ HEADSET_MODELS: dict[int, tuple[str, str, str, int, int, str]] = {
     0x2269: ("arctis-nova-5", "SteelSeries Arctis Nova 5 / Nova 3P", "nova5", 3, 0xFFC0, KIND_HEADSET),
     0x226D: ("arctis-nova-5", "SteelSeries Arctis Nova 5 / Nova 3P", "nova5", 3, 0xFFC0, KIND_HEADSET),
     0x230A: ("arctis-gamebuds", "SteelSeries Arctis GameBuds", "gamebuds", 3, 0xFFC0, KIND_EARBUDS),
+    # BatteryHub: src/drivers/steelseries.rs（同族 B0 状态报告）。
+    0x2317: ("arctis-gamebuds-x", "SteelSeries Arctis GameBuds X", "gamebuds", -1, 0xFFC0, KIND_EARBUDS),
+    0x22AB: ("arctis-nova-7-22ab", "SteelSeries Arctis Nova 7", "nova7_pct", -1, 0xFFC0, KIND_HEADSET),
 }
+NEW_HEADSET_COLLECTIONS = {0x2317, 0x22AB}
 
 
 def parse_steelseries_mouse(reply: list[int] | bytes, protocol: str, command: int) -> Optional[tuple[Optional[int], bool, bool]]:
@@ -348,7 +353,8 @@ class SteelSeriesHidProvider(BatteryProvider):
         return out
 
     def _poll_headsets(self, hid_snapshot: list[dict]) -> list[DeviceBattery]:
-        grouped: dict[int, list[dict]] = {}
+        grouped: dict[tuple[int, str], list[dict]] = {}
+        new_candidates = []
         for d in hid_snapshot:
             if d.get("vendor_id") != STEELSERIES_VID:
                 continue
@@ -360,13 +366,22 @@ class SteelSeriesHidProvider(BatteryProvider):
                 continue
             if up and d.get("usage_page") != up:
                 continue
+            if pid in NEW_HEADSET_COLLECTIONS:
+                in_len, out_len, _ = get_hid_report_lengths(d["path"])
+                if d.get("usage") == 1 and in_len in (64, 65) and in_len == out_len:
+                    new_candidates.append(d)
+                continue
             if proto in ("nova_elite", "nova_omni"):
                 if int(d.get("usage_page", 0)) < 0xFF00:
                     continue
                 _, out_len, _ = get_hid_report_lengths(d["path"])
                 if out_len == 0:
                     continue
-            grouped.setdefault(pid, []).append(d)
+            grouped.setdefault((pid, ""), []).append(d)
+
+        for (_, pid, identity), rows in hid_physical_groups(new_candidates).items():
+            if len({row["path"] for row in rows}) == 1:
+                grouped[(pid, identity)] = rows[:1]
 
         req_map = {
             "arctis1": [0x06, 0x12],
@@ -383,10 +398,11 @@ class SteelSeriesHidProvider(BatteryProvider):
         }
 
         out: list[DeviceBattery] = []
-        for pid, colls in grouped.items():
+        for (pid, identity), colls in grouped.items():
             key, name, proto, _iface, _up, kind = HEADSET_MODELS[pid]
             parsed = None
             sub_bat: Optional[SubBattery] = None
+            hit_path = colls[0]["path"]
             for d in colls:
                 path = d["path"]
                 in_len, out_len, _ = get_hid_report_lengths(path)
@@ -422,6 +438,7 @@ class SteelSeriesHidProvider(BatteryProvider):
                                     sub_bat = parse_steelseries_gamebuds_sub(raw)
                                 break
                     if parsed is not None and parsed[0]:
+                        hit_path = path
                         break
                 except OSError:
                     continue
@@ -432,6 +449,8 @@ class SteelSeriesHidProvider(BatteryProvider):
                         pass
 
             dev_id = f"steelseries:{key}"
+            if identity:
+                dev_id += f":{identity}"
             prev = self._cache.get(dev_id)
             online, pct, charging = parsed if parsed else (False, None, False)
             now_ts = time.time()
@@ -444,6 +463,7 @@ class SteelSeriesHidProvider(BatteryProvider):
                     connection_mode="2.4G",
                     vid=STEELSERIES_VID,
                     pid=pid,
+                    hid_path=hit_path,
                     connected=True,
                     online=True,
                     asleep=False,
@@ -470,7 +490,7 @@ class SteelSeriesHidProvider(BatteryProvider):
                         status_detail="耳机离线或休眠",
                         stale=True,
                         failure_reason="device_asleep_or_offline",
-                        preserve_charging=True,
+                        preserve_charging=pid not in NEW_HEADSET_COLLECTIONS,
                         now_ts=now_ts,
                     )
                 )
@@ -484,6 +504,7 @@ class SteelSeriesHidProvider(BatteryProvider):
                         connection_mode="2.4G",
                         vid=STEELSERIES_VID,
                         pid=pid,
+                        hid_path=hit_path,
                         connected=True,
                         online=False,
                         asleep=True,
