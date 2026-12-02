@@ -232,8 +232,8 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             self.assertNotIn(hidden_id, alerts)
 
         appearance = _sec("page-appearance")
-        self.assertEqual(appearance.count('class="setting-card'), 4)
-        for keep_id in ("seg-theme", "seg-trayStyle", "sw-trayHover", "cs-scale"):
+        self.assertEqual(appearance.count('class="setting-card'), 5)
+        for keep_id in ("seg-theme", "seg-trayStyle", "sw-trayHover", "sw-taskbarStrip", "cs-scale"):
             self.assertIn(keep_id, appearance)
         for hidden_id in ("sw-anim", "seg-density", "sw-showBar", "sw-showIcon", "cs-colors"):
             self.assertNotIn(hidden_id, appearance)

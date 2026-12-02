@@ -1,0 +1,574 @@
+"""任务栏常显电量条专项单元测试：配置兼容、无电池框排版、自定义圆角头像、防遮挡退避、交互与全屏/重建自愈。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import MagicMock, patch
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import app_config
+from app_config import AppConfig, set_device_pref
+import device_icons as di
+import mouse_battery_app as mba
+from providers.base import (
+    DeviceBattery,
+    KIND_EARBUDS,
+    KIND_HEADSET,
+    KIND_KEYBOARD,
+    KIND_MOUSE,
+)
+import taskbar_strip as ts
+from taskbar_strip import (
+    STRIP_BOLT_GAP_DIP,
+    STRIP_BOLT_WIDTH_DIP,
+    STRIP_CUSTOM_ICON_RADIUS_DIP,
+    STRIP_ICON_DIP,
+    STRIP_MAX_DEVICES,
+    STRIP_SAFE_GAP_LEFT_DIP,
+    TaskbarBatteryStrip,
+    TaskbarGeometry,
+    TaskbarStripItem,
+    WM_DISPLAYCHANGE,
+    WM_DPICHANGED,
+    WM_SETTINGCHANGE,
+    WM_TASKBARCREATED,
+    _strip_palette,
+    _strip_value_rgb,
+    build_taskbar_strip_items,
+    compute_strip_item_width_dip,
+    compute_strip_logical_size,
+    compute_taskbar_strip_placement,
+    estimate_occupied_left_x,
+    render_strip_icon_pil,
+    render_taskbar_strip_pil,
+)
+
+
+def _make_device(
+    did: str,
+    kind: str = KIND_MOUSE,
+    percent: int | None = 85,
+    *,
+    name: str = "Test Device",
+    brand: str = "VGN",
+    connected: bool = True,
+    online: bool = True,
+    charging: bool = False,
+    full: bool = False,
+    asleep: bool = False,
+    stale: bool = False,
+    from_cache: bool = False,
+) -> DeviceBattery:
+    return DeviceBattery(
+        device_id=did,
+        name=name,
+        brand=brand,
+        kind=kind,
+        percent=percent,
+        connected=connected,
+        online=online,
+        charging=charging,
+        full=full,
+        asleep=asleep,
+        stale=stale,
+        from_cache=from_cache,
+    )
+
+
+def _make_geom(
+    *,
+    tb_rect: tuple[int, int, int, int] = (0, 1032, 1920, 1080),
+    notify_rect: tuple[int, int, int, int] | None = (1680, 1032, 1920, 1080),
+    occupied_left_x: int = 1150,
+    right_anchor_x: int | None = None,
+    scale: float = 1.0,
+    is_win11: bool = True,
+    taskbar_align: str = "center",
+    is_horizontal: bool = True,
+    is_visible: bool = True,
+    occluded_by_fullscreen: bool = False,
+) -> TaskbarGeometry:
+    if right_anchor_x is None:
+        right_anchor_x = (notify_rect[0] - int(round(6 * scale))) if notify_rect else tb_rect[2]
+    return TaskbarGeometry(
+        taskbar_hwnd=0x1001,
+        taskbar_rect=tb_rect,
+        notify_rect=notify_rect,
+        occupied_left_x=occupied_left_x,
+        right_anchor_x=right_anchor_x,
+        scale=scale,
+        is_win11=is_win11,
+        taskbar_align=taskbar_align,
+        is_horizontal=is_horizontal,
+        is_visible=is_visible,
+        occluded_by_fullscreen=occluded_by_fullscreen,
+    )
+
+
+class TestTaskbarStripConfigAndUI(unittest.TestCase):
+    """1. 配置向后兼容、外观设置开关与托盘兜底保留。"""
+
+    def test_config_default_false_and_legacy_json_compatibility(self):
+        self.assertFalse(AppConfig().taskbar_strip_enabled)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "config.json"
+            # 旧版配置文件中不包含 taskbar_strip_enabled 字段
+            cfg_path.write_text(
+                json.dumps({"theme": "dark", "tray_hover_popup_enabled": True}),
+                encoding="utf-8",
+            )
+            with patch.object(app_config, "CONFIG_PATH", cfg_path), \
+                 patch.object(app_config, "LEGACY_CONFIG_PATH", cfg_path):
+                loaded = app_config.load_config()
+                self.assertEqual(loaded.theme, "dark")
+                self.assertFalse(loaded.taskbar_strip_enabled)
+
+                loaded.taskbar_strip_enabled = True
+                app_config.save_config(loaded)
+                reloaded = app_config.load_config()
+                self.assertTrue(reloaded.taskbar_strip_enabled)
+
+    def test_appearance_settings_ui_switch_and_app_settings_toggle(self):
+        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        appearance = html.split('id="page-appearance"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("任务栏常显电量条", appearance)
+        self.assertIn('id="sw-taskbarStrip"', appearance)
+        self.assertIn("toggleBool('taskbar_strip_enabled')", appearance)
+        self.assertIn('setSw("sw-taskbarStrip", Boolean(cfg.taskbar_strip_enabled))', html)
+
+        with patch.object(mba, "load_config", return_value=AppConfig()):
+            app = mba.MouseBatteryApp(start_hidden=True)
+        app._push_state_to_ui = MagicMock()
+        app._update_tray_visual = MagicMock()
+        app._sync_floating_widget = MagicMock()
+        app._sync_taskbar_strip = MagicMock()
+
+        with patch.object(mba, "save_config"):
+            app.update_settings({"taskbar_strip_enabled": True})
+        self.assertTrue(app.cfg.taskbar_strip_enabled)
+        app._sync_taskbar_strip.assert_called_once()
+        # 开启任务栏电量条绝不移除原有系统托盘图标刷新
+        app._update_tray_visual.assert_called_once()
+
+        app._sync_taskbar_strip.reset_mock()
+        with patch.object(mba, "save_config"):
+            app.update_settings({"taskbar_strip_enabled": False})
+        self.assertFalse(app.cfg.taskbar_strip_enabled)
+        app._sync_taskbar_strip.assert_called_once()
+
+
+class TestTaskbarStripLayoutAndItems(unittest.TestCase):
+    """2. 极简无电池框排版、最多 4 台排序、休眠保留电量不变灰与充电绿色闪电。"""
+
+    def test_build_items_max_four_order_sleep_retained_and_low_battery(self):
+        devs = [
+            _make_device("m1", KIND_MOUSE, 85, name="VGN F2 Pro Max"),
+            _make_device("k1", KIND_KEYBOARD, 18, name="AULA F99"),
+            _make_device("h1", KIND_HEADSET, 96, name="Sony WH-1000XM4", charging=True),
+            # 休眠保留上次有效电量：不应变灰
+            _make_device(
+                "m2",
+                KIND_MOUSE,
+                62,
+                name="Logitech GPW",
+                connected=True,
+                online=False,
+                asleep=True,
+                stale=True,
+                from_cache=True,
+            ),
+            # 第 5 台应被截断至前 4 台
+            _make_device("e1", KIND_EARBUDS, 50, name="AirPods Pro"),
+            # 断连设备应被过滤
+            _make_device("off1", KIND_MOUSE, 40, connected=False, online=False),
+        ]
+        items = build_taskbar_strip_items(
+            devs,
+            custom_icons={"m1": "file:avatar.png"},
+        )
+        self.assertEqual(len(items), STRIP_MAX_DEVICES)
+        self.assertEqual([it.device_id for it in items], ["m1", "k1", "h1", "m2"])
+        self.assertEqual([it.value_text for it in items], ["85%", "18%", "96%", "62%"])
+        self.assertEqual([it.show_bolt for it in items], [False, False, True, False])
+        self.assertEqual(items[0].custom_icon, "file:avatar.png")
+
+        # 18% 命中二级预警，62% 休眠保留电量保持正常色不变灰
+        self.assertEqual(items[1].color_role, "tier2")
+        self.assertTrue(items[3].retained_sleep)
+        self.assertEqual(items[3].color_role, "normal")
+
+        dark_pal = _strip_palette(light_taskbar=False)
+        light_pal = _strip_palette(light_taskbar=True)
+        self.assertEqual(_strip_value_rgb(items[1], dark_pal), dark_pal["tier2"])
+        self.assertEqual(_strip_value_rgb(items[1], light_pal), light_pal["tier2"])
+        self.assertEqual(_strip_value_rgb(items[3], dark_pal), dark_pal["text"])
+        self.assertEqual(_strip_value_rgb(items[3], light_pal), light_pal["text"])
+
+    def test_app_user_sort_order_and_hidden_filter(self):
+        with patch.object(mba, "load_config", return_value=AppConfig()):
+            app = mba.MouseBatteryApp(start_hidden=True)
+        d1 = _make_device("dev:a", KIND_MOUSE, 80)
+        d2 = _make_device("dev:b", KIND_KEYBOARD, 45)
+        d3 = _make_device("dev:c", KIND_HEADSET, 90)
+        app.devices = [d1, d2, d3]
+        set_device_pref(app.cfg, "dev:c", {"order": 0})
+        set_device_pref(app.cfg, "dev:a", {"order": 10})
+        set_device_pref(app.cfg, "dev:b", {"hidden": True})
+
+        items = app._build_taskbar_strip_items()
+        self.assertEqual([it.device_id for it in items], ["dev:c", "dev:a"])
+
+    def test_no_battery_frame_and_charging_green_bolt_pixels(self):
+        src = (ROOT / "taskbar_strip.py").read_text(encoding="utf-8")
+        # 绝不调用托盘电池外框绘制函数，全程采用 WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_LAYERED 与 ClearType
+        self.assertNotIn("draw_battery_icon", src)
+        self.assertIn("apply_non_activating_tool_style(hwnd, layered=True)", src)
+        self.assertIn("WinForms.TextRenderer.DrawText", src)
+        self.assertIn("TextRenderingHint.ClearTypeGridFit", src)
+        self.assertIn("paint_winforms_rounded_border", src)
+
+        idle_item = TaskbarStripItem("d1", KIND_HEADSET, 96, False, False, False, False, "96%", False)
+        chg_item = TaskbarStripItem("d1", KIND_HEADSET, 96, True, False, False, False, "96%", True)
+
+        w_idle = compute_strip_item_width_dip(idle_item)
+        w_chg = compute_strip_item_width_dip(chg_item)
+        self.assertAlmostEqual(w_chg - w_idle, STRIP_BOLT_GAP_DIP + STRIP_BOLT_WIDTH_DIP, places=2)
+
+        def _count_green_pixels(img: Image.Image) -> int:
+            px = img.load()
+            cnt = 0
+            for y in range(img.height):
+                for x in range(img.width):
+                    r, g, b, a = px[x, y]
+                    if a > 120 and g > r + 45 and g > b + 35:
+                        cnt += 1
+            return cnt
+
+        img_idle = render_taskbar_strip_pil([idle_item], light_taskbar=False, scale=1.0)
+        img_chg = render_taskbar_strip_pil([chg_item], light_taskbar=False, scale=1.0)
+        try:
+            self.assertEqual(_count_green_pixels(img_idle), 0)
+            self.assertGreater(_count_green_pixels(img_chg), 10)
+        finally:
+            img_idle.close()
+            img_chg.close()
+
+
+class TestTaskbarStripIcons(unittest.TestCase):
+    """3. 自定义圆角头像（原色 + 3～4px 圆角）与内置图标浅/深任务栏自适应渲染。"""
+
+    def test_builtin_icon_adapts_light_and_dark_taskbar(self):
+        dark_ic = render_strip_icon_pil(KIND_MOUSE, "", size=STRIP_ICON_DIP, light_taskbar=False, scale=1.0)
+        light_ic = render_strip_icon_pil(KIND_MOUSE, "", size=STRIP_ICON_DIP, light_taskbar=True, scale=1.0)
+        try:
+            self.assertEqual(dark_ic.size, (16, 16))
+            self.assertEqual(light_ic.size, (16, 16))
+
+            def _avg_luma_opaque(im: Image.Image) -> float:
+                px = im.load()
+                vals = []
+                for y in range(im.height):
+                    for x in range(im.width):
+                        r, g, b, a = px[x, y]
+                        if a >= 200:
+                            vals.append(0.299 * r + 0.587 * g + 0.114 * b)
+                return sum(vals) / max(1, len(vals))
+
+            self.assertGreater(_avg_luma_opaque(dark_ic), 200.0)
+            self.assertLess(_avg_luma_opaque(light_ic), 70.0)
+        finally:
+            dark_ic.close()
+            light_ic.close()
+
+    def test_custom_avatar_preserves_original_color_and_soft_rounded_corners(self):
+        self.assertGreaterEqual(STRIP_CUSTOM_ICON_RADIUS_DIP, 3.0)
+        self.assertLessEqual(STRIP_CUSTOM_ICON_RADIUS_DIP, 4.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            src_png = tdir / "avatar_src.png"
+            # 鲜明蓝色自定义头像，验证在深/浅任务栏下均不被反色或单色化
+            Image.new("RGBA", (64, 64), (35, 130, 235, 255)).save(src_png)
+            saved_ref = di.save_custom_icon_image(str(src_png), icons_dir=tdir)
+
+            for light_tb in (False, True):
+                ic = render_strip_icon_pil(
+                    KIND_MOUSE,
+                    saved_ref,
+                    size=STRIP_ICON_DIP,
+                    light_taskbar=light_tb,
+                    icons_dir=tdir,
+                    scale=1.0,
+                )
+                try:
+                    self.assertEqual(ic.size, (16, 16))
+                    # 四角柔和圆角透明裁切
+                    self.assertEqual(ic.getpixel((0, 0))[3], 0)
+                    self.assertEqual(ic.getpixel((15, 0))[3], 0)
+                    self.assertEqual(ic.getpixel((0, 15))[3], 0)
+                    self.assertEqual(ic.getpixel((15, 15))[3], 0)
+                    # 中心保持原色
+                    cr, cg, cb, ca = ic.getpixel((8, 8))
+                    self.assertEqual(ca, 255)
+                    self.assertLess(cr, 60)
+                    self.assertGreater(cb, 210)
+                finally:
+                    ic.close()
+
+            # 完整渲染含自定义头像 + 内置图标的任务栏条不抛异常
+            items = [
+                TaskbarStripItem("m1", KIND_MOUSE, 85, False, False, False, False, "85%", False, custom_icon=saved_ref),
+                TaskbarStripItem("k1", KIND_KEYBOARD, 18, False, False, False, False, "18%", False, low_tier="tier2", color_role="tier2"),
+            ]
+            strip_img = render_taskbar_strip_pil(items, light_taskbar=True, scale=1.5, icons_dir=tdir)
+            try:
+                self.assertGreater(strip_img.width, 120)
+                self.assertGreaterEqual(strip_img.height, 40)
+            finally:
+                strip_img.close()
+
+
+class TestTaskbarStripAnchoringAndAntiOverlap(unittest.TestCase):
+    """4. Win10/11 锚定、动态缩减与空间不足安全退避（绝不遮挡任务栏应用按钮）。"""
+
+    def test_win11_center_left_and_win10_classic_anchoring(self):
+        items = build_taskbar_strip_items([
+            _make_device("m1", KIND_MOUSE, 85),
+            _make_device("k1", KIND_KEYBOARD, 18),
+            _make_device("h1", KIND_HEADSET, 96, charging=True),
+        ])
+        tb = (0, 1032, 1920, 1080)
+        notify = (1680, 1032, 1920, 1080)
+
+        # Win11 居中任务栏
+        occ_center = estimate_occupied_left_x(
+            tb, notify, scale=1.0, is_win11=True, taskbar_align="center", app_button_count=6
+        )
+        # Win11 居左任务栏
+        occ_left = estimate_occupied_left_x(
+            tb, notify, scale=1.0, is_win11=True, taskbar_align="left", app_button_count=6
+        )
+        # Win10 经典任务栏（合并图标）
+        occ_win10 = estimate_occupied_left_x(
+            tb, notify, scale=1.0, is_win11=False, taskbar_align="left", left_controls_right=320, app_button_count=5
+        )
+        # Win10 不合并宽按钮占用更宽
+        occ_win10_wide = estimate_occupied_left_x(
+            tb, notify, scale=1.0, is_win11=False, taskbar_align="left", left_controls_right=320, app_button_count=5, taskbar_glom_level=2
+        )
+        self.assertGreater(occ_win10_wide, occ_win10)
+
+        for occ, win11, align in (
+            (occ_center, True, "center"),
+            (occ_left, True, "left"),
+            (occ_win10, False, "left"),
+        ):
+            geom = _make_geom(tb_rect=tb, notify_rect=notify, occupied_left_x=occ, is_win11=win11, taskbar_align=align)
+            pl = compute_taskbar_strip_placement(items, geom, enabled=True)
+            self.assertTrue(pl.visible)
+            self.assertEqual(len(pl.visible_items), 3)
+            assert pl.rect is not None
+            x, y, w, h = pl.rect
+            # 紧靠 TrayNotifyWnd 左侧且绝不越界覆盖左侧应用按钮
+            self.assertLessEqual(x + w, geom.right_anchor_x)
+            self.assertGreaterEqual(x, geom.occupied_left_x + STRIP_SAFE_GAP_LEFT_DIP)
+            self.assertGreaterEqual(y, tb[1])
+            self.assertLessEqual(y + h, tb[3])
+
+    def test_dynamic_shrinking_and_fallback_hide_when_space_tight(self):
+        items = build_taskbar_strip_items([
+            _make_device("d1", KIND_MOUSE, 85),
+            _make_device("d2", KIND_KEYBOARD, 18),
+            _make_device("d3", KIND_HEADSET, 96, charging=True),
+            _make_device("d4", KIND_EARBUDS, 72),
+        ])
+        w1, _ = compute_strip_logical_size(items[:1])
+        w2, _ = compute_strip_logical_size(items[:2])
+        w3, _ = compute_strip_logical_size(items[:3])
+        w4, _ = compute_strip_logical_size(items[:4])
+        self.assertLess(w1, w2)
+        self.assertLess(w2, w3)
+        self.assertLess(w3, w4)
+
+        right_anchor = 1674
+        for expected_count, avail in (
+            (4, w4 + 20),
+            (3, w3 + 2),
+            (2, w2 + 2),
+            (1, w1 + 2),
+        ):
+            occ = right_anchor - STRIP_SAFE_GAP_LEFT_DIP - avail
+            geom = _make_geom(occupied_left_x=occ, right_anchor_x=right_anchor)
+            pl = compute_taskbar_strip_placement(items, geom, enabled=True)
+            self.assertTrue(pl.visible)
+            self.assertEqual(len(pl.visible_items), expected_count)
+            self.assertEqual([it.device_id for it in pl.visible_items], [it.device_id for it in items[:expected_count]])
+            assert pl.rect is not None
+            self.assertGreaterEqual(pl.rect[0], occ + STRIP_SAFE_GAP_LEFT_DIP)
+            self.assertLessEqual(pl.rect[0] + pl.rect[2], right_anchor)
+
+        # 空间连 1 台都不足时，安全隐藏由托盘兜底
+        tiny_occ = right_anchor - STRIP_SAFE_GAP_LEFT_DIP - (w1 - 10)
+        geom_tiny = _make_geom(occupied_left_x=tiny_occ, right_anchor_x=right_anchor)
+        pl_tiny = compute_taskbar_strip_placement(items, geom_tiny, enabled=True)
+        self.assertFalse(pl_tiny.visible)
+        self.assertEqual(pl_tiny.reason, "insufficient_space")
+        self.assertEqual(pl_tiny.visible_items, ())
+
+        # 垂直任务栏安全隐藏
+        geom_vert = _make_geom(tb_rect=(0, 0, 62, 1080), notify_rect=(0, 900, 62, 1080), is_horizontal=False)
+        pl_vert = compute_taskbar_strip_placement(items, geom_vert, enabled=True)
+        self.assertFalse(pl_vert.visible)
+        self.assertEqual(pl_vert.reason, "vertical_taskbar")
+
+
+class TestTaskbarStripLifecycleAndSelfHealing(unittest.TestCase):
+    """5. 全屏避让、悬停/左右键联动、系统消息自愈重挂与退出零句柄泄漏。"""
+
+    def test_fullscreen_hide_restore_and_system_message_self_healing(self):
+        items = build_taskbar_strip_items([_make_device("m1", KIND_MOUSE, 85)])
+        fullscreen_flag = [False]
+        geom_state = [_make_geom()]
+        applied_rects: list[tuple[int, int, int, int]] = []
+        hide_calls: list[int] = []
+
+        strip = TaskbarBatteryStrip(
+            get_native_host=lambda: None,
+            get_items_snapshot=lambda: items,
+            is_enabled=lambda: True,
+            query_geometry=lambda: geom_state[0],
+            detect_light_taskbar=lambda: False,
+            check_fullscreen=lambda: fullscreen_flag[0],
+        )
+        # 桩替换 WinForms UI 调用以便在无桌面会话的单测中完整验证状态机
+        strip._run_on_ui = lambda fn: (fn(), True)[1]
+        strip._apply_on_ui = lambda **kw: (
+            applied_rects.append(kw["placement"].rect),
+            setattr(strip, "_visible_logical", True),
+            setattr(strip, "_strip_rect", kw["placement"].rect),
+        )
+        strip._hide_on_ui = lambda: (
+            hide_calls.append(1),
+            setattr(strip, "_visible_logical", False),
+            setattr(strip, "_strip_rect", None),
+        )
+        try:
+            pl1 = strip.sync()
+            self.assertIsNotNone(pl1)
+            self.assertTrue(pl1.visible)
+            self.assertEqual(len(applied_rects), 1)
+
+            # 进入 Direct3D 独占全屏自动隐藏
+            fullscreen_flag[0] = True
+            pl_fs = strip.sync()
+            self.assertFalse(pl_fs.visible)
+            self.assertEqual(pl_fs.reason, "fullscreen")
+            self.assertEqual(len(hide_calls), 1)
+
+            # 退出全屏自动恢复显示
+            fullscreen_flag[0] = False
+            pl_back = strip.sync()
+            self.assertTrue(pl_back.visible)
+            self.assertEqual(len(applied_rects), 2)
+
+            # 全屏无边框窗口遮挡任务栏同样自动隐藏
+            geom_state[0] = _make_geom(occluded_by_fullscreen=True)
+            pl_occ = strip.sync()
+            self.assertFalse(pl_occ.visible)
+            self.assertEqual(pl_occ.reason, "fullscreen")
+            geom_state[0] = _make_geom(occluded_by_fullscreen=False)
+
+            # 响应 WM_DISPLAYCHANGE / WM_DPICHANGED / WM_SETTINGCHANGE / WM_TASKBARCREATED 自愈重挂
+            with patch.object(ts, "REANCHOR_RETRY_DELAYS_SEC", (0.05,)):
+                self.assertTrue(strip.handle_window_message(WM_DISPLAYCHANGE))
+                self.assertTrue(strip.handle_window_message(WM_DPICHANGED))
+                self.assertTrue(strip.handle_window_message(WM_SETTINGCHANGE))
+                if WM_TASKBARCREATED:
+                    self.assertTrue(strip.handle_window_message(WM_TASKBARCREATED))
+                    self.assertEqual(len(strip._reanchor_timers), 1)
+                self.assertFalse(strip.handle_window_message(0x9999))
+
+            snap = strip.get_health_snapshot()
+            self.assertGreaterEqual(snap["reanchor_count"], 3)
+        finally:
+            strip.close()
+
+    def test_interactions_hover_popup_and_zero_handle_leak_on_close(self):
+        left_ev = threading.Event()
+        right_ev = threading.Event()
+        inter_calls: list[int] = []
+        hover_calls: list[tuple[tuple[int, int], tuple[int, int, int, int] | None]] = []
+        menu_open = [False]
+
+        strip = TaskbarBatteryStrip(
+            get_native_host=lambda: None,
+            get_items_snapshot=lambda: [],
+            is_enabled=lambda: True,
+            is_menu_open=lambda: menu_open[0],
+            on_left_click=left_ev.set,
+            on_right_click=right_ev.set,
+            on_hover_move=lambda pos, rect: hover_calls.append((pos, rect)),
+            on_interaction_start=lambda: inter_calls.append(1),
+        )
+        strip._strip_rect = (1400, 1041, 1660, 1071)
+
+        # 悬停正常联动 TrayHoverPopup 并传入电量条锚定矩形
+        strip._handle_mouse_hover()
+        self.assertEqual(len(hover_calls), 1)
+        self.assertEqual(hover_calls[0][1], (1400, 1041, 1660, 1071))
+
+        # 右键菜单打开期间抑制悬停联动
+        menu_open[0] = True
+        strip._handle_mouse_hover()
+        self.assertEqual(len(hover_calls), 1)
+        menu_open[0] = False
+
+        # 左键唤出主窗口、右键弹出与托盘一致快捷菜单，均先收起悬停浮层
+        strip._handle_left_click()
+        strip._handle_right_click()
+        self.assertTrue(left_ev.wait(timeout=1.5))
+        self.assertTrue(right_ev.wait(timeout=1.5))
+        self.assertEqual(len(inter_calls), 2)
+
+        # 注入伪造 WinForms Form 与 GDI 字体/位图缓存，验证 close() 全部释放零句柄泄漏
+        fake_form = MagicMock()
+        fake_form.IsDisposed = False
+        fake_font = MagicMock()
+        fake_bmp = MagicMock()
+        strip._form = fake_form
+        strip._hwnd = 0x55AA
+        strip._font_cache[12] = fake_font
+        strip._icon_cache[("mouse", "", 16, False, False)] = fake_bmp
+        strip._watchdog_timer = threading.Timer(60.0, lambda: None)
+        strip._watchdog_timer.daemon = True
+        strip._watchdog_timer.start()
+
+        with patch.object(ts, "set_window_topmost_noactivate") as mock_topmost:
+            strip.close()
+
+        mock_topmost.assert_called_once_with(0x55AA, False, show=False)
+        fake_form.Close.assert_called_once()
+        fake_form.Dispose.assert_called_once()
+        fake_font.Dispose.assert_called_once()
+        fake_bmp.Dispose.assert_called_once()
+        self.assertEqual(len(strip._font_cache), 0)
+        self.assertEqual(len(strip._icon_cache), 0)
+        self.assertIsNone(strip._form)
+        self.assertEqual(strip._hwnd, 0)
+        self.assertIsNone(strip._watchdog_timer)
+        self.assertFalse(strip.get_health_snapshot()["handle_alive"])
+
+
+if __name__ == "__main__":
+    unittest.main()

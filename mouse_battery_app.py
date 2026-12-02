@@ -208,6 +208,11 @@ from tray_hover_popup import (
     get_tray_display_percent,
     get_tray_live_percent,
 )
+from taskbar_strip import (
+    TaskbarBatteryStrip,
+    TaskbarStripItem,
+    build_taskbar_strip_items,
+)
 
 from app_config import (
     APP_AUTHOR,
@@ -1422,6 +1427,18 @@ class MouseBatteryApp:
             is_menu_open=self._is_tray_menu_open,
         )
 
+        # 任务栏常显电量条（可选，默认关闭；复用统一设备快照、自定义圆角头像与托盘悬停/右键菜单）
+        self.taskbar_strip = TaskbarBatteryStrip(
+            get_native_host=self._get_alive_native_host,
+            get_items_snapshot=self._build_taskbar_strip_items,
+            is_enabled=lambda: bool(getattr(self.cfg, "taskbar_strip_enabled", False)),
+            is_menu_open=self._is_tray_menu_open,
+            on_left_click=self.show_main_window,
+            on_right_click=self._show_tray_context_menu,
+            on_hover_move=self.tray_hover_popup.on_tray_hover_move,
+            on_interaction_start=lambda: self._hide_tray_hover_popup(instant=True),
+        )
+
     def _get_alive_native_host(self):
         if _is_window_alive(self.window, self.hwnd):
             return getattr(self.window, "native", None)
@@ -2013,6 +2030,10 @@ class MouseBatteryApp:
         except Exception:
             pass
         try:
+            self.taskbar_strip.trim_caches()
+        except Exception:
+            pass
+        try:
             self.floating_widget.trim_caches()
         except Exception:
             pass
@@ -2348,6 +2369,7 @@ class MouseBatteryApp:
             "show_device_icon",
             "animations_enabled",
             "tray_hover_popup_enabled",
+            "taskbar_strip_enabled",
             "topmost",
         )
         for key in simple_bools:
@@ -2434,6 +2456,7 @@ class MouseBatteryApp:
         self._update_tray_visual()
         self._refresh_tray_menu()
         self._sync_floating_widget()
+        self._sync_taskbar_strip()
         return self._build_state_dict()
 
     def _is_floating_enabled(self) -> bool:
@@ -2487,6 +2510,7 @@ class MouseBatteryApp:
             self._push_state_to_ui()
             self._update_tray_visual()
             self._sync_floating_widget()
+            self._sync_taskbar_strip()
         return self._build_state_dict()
 
     def set_device_custom_icon_from_path(self, device_id: str, file_path: str) -> dict[str, Any]:
@@ -2504,6 +2528,7 @@ class MouseBatteryApp:
         self._push_state_to_ui()
         self._update_tray_visual()
         self._sync_floating_widget()
+        self._sync_taskbar_strip()
         return {"ok": True, "custom_icon": custom_val, "state": self._build_state_dict()}
 
     def get_supported_devices_catalog(self) -> list[dict[str, Any]]:
@@ -2581,6 +2606,7 @@ class MouseBatteryApp:
         self._push_state_to_ui()
         self._update_tray_visual()
         self._sync_floating_widget()
+        self._sync_taskbar_strip()
         return self._build_state_dict()
 
     def move_device_order(self, device_id: str, direction: int) -> dict[str, Any]:
@@ -2719,6 +2745,7 @@ class MouseBatteryApp:
         self.devices = [d for d in self.devices if d.device_id != str(rule_id or "")]
         self._update_tray_visual()
         self._sync_floating_widget()
+        self._sync_taskbar_strip()
         self._push_state_to_ui()
         threading.Thread(
             target=self._poll_once,
@@ -3561,6 +3588,7 @@ class MouseBatteryApp:
             save_config(self.cfg)
         self._close_alert_window(instant=True)
         self.tray_hover_popup.close()
+        self.taskbar_strip.close()
         self.floating_widget.close()
         self.manager.stop()
         with self._tray_lock:
@@ -3664,6 +3692,7 @@ class MouseBatteryApp:
             # 充电状态或电量更新后，立即同步托盘、悬浮窗与主窗口（托盘零额外延迟）
             self._update_tray_visual()
             self._sync_floating_widget()
+            self._sync_taskbar_strip()
             self._push_state_to_ui()
             self._check_low_batteries(devices)
             return True
@@ -4065,14 +4094,71 @@ class MouseBatteryApp:
             custom_icons=custom_icons,
         )
 
+    def _show_tray_context_menu(self) -> bool:
+        """在当前光标处弹出与系统托盘一致的快捷菜单（供任务栏常显电量条右键复用）。"""
+        tray = self._tray
+        if tray is None:
+            return False
+        try:
+            return bool(tray.show_context_menu())
+        except Exception:
+            return False
+
+    def _build_taskbar_strip_items(self) -> list[TaskbarStripItem]:
+        """复用最新设备快照、用户排序、自定义图标与休眠保留电量生成任务栏电量条渲染项。"""
+        with self._tray_lock:
+            devices = self.devices
+            held_mouse_percents = self._tray_held_mouse_percents
+        ordered_pairs = sorted(
+            enumerate(devices),
+            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
+        )
+        ordered_devs = [d for _, d in ordered_pairs]
+        hidden_ids: set[str] = set()
+        custom_icons: dict[str, str] = {}
+        for d in ordered_devs:
+            pref = self._pref_for_device(d)
+            if pref.hidden:
+                hidden_ids.add(d.device_id)
+            if pref.custom_icon:
+                custom_icons[d.device_id] = pref.custom_icon
+        return build_taskbar_strip_items(
+            ordered_devs,
+            hidden_ids=hidden_ids,
+            tier_lookup=self._get_active_tier_thresholds,
+            held_mouse_percents=held_mouse_percents,
+            custom_icons=custom_icons,
+        )
+
+    def _sync_taskbar_strip(self, force_reanchor: bool = False) -> None:
+        strip = getattr(self, "taskbar_strip", None)
+        if strip is None or self._quitting:
+            return
+        try:
+            strip.sync(force_reanchor=force_reanchor)
+        except Exception:
+            pass
+
+    def _on_tray_system_message(self, msg: int, wparam: int, lparam: int) -> None:
+        """转发托盘顶层窗收到的 WM_TASKBARCREATED / WM_DISPLAYCHANGE / WM_DPICHANGED / WM_SETTINGCHANGE。"""
+        if self._quitting:
+            return
+        strip = getattr(self, "taskbar_strip", None)
+        if strip is not None:
+            try:
+                strip.handle_window_message(msg, wparam, lparam)
+            except Exception:
+                pass
+
     def _on_tray_environment_change(self) -> None:
-        """响应 Windows 任务栏主题切换或 DPI/显示器变更，自动刷新托盘图标与浮层样式。"""
+        """响应 Windows 任务栏主题切换或 DPI/显示器变更，自动刷新托盘图标、任务栏电量条与浮层样式。"""
         if self._quitting:
             return
         self._update_tray_visual()
         if self.cfg.theme == "system":
             self._push_state_to_ui()
         self._sync_floating_widget()
+        self._sync_taskbar_strip(force_reanchor=True)
 
     def _update_tray_visual(self) -> None:
         """托盘栏始终使用极简动态矢量电池图标，串行更新、失败保留重试状态并在需要时自愈补注册。"""
@@ -4215,6 +4301,7 @@ class MouseBatteryApp:
                 on_hover_move=self.tray_hover_popup.on_tray_hover_move,
                 on_interaction_start=lambda: self._hide_tray_hover_popup(instant=True),
                 on_environment_change=self._on_tray_environment_change,
+                on_system_message=self._on_tray_system_message,
             )
             self._tray = tray
         tray.start(wait_timeout=1.5)
@@ -4228,6 +4315,7 @@ class MouseBatteryApp:
         self._hook_os_session_ending()
         self._start_tray()
         self._sync_floating_widget()
+        self._sync_taskbar_strip()
         threading.Thread(target=self._poll_loop, name="BattDock-Poll", daemon=True).start()
         threading.Thread(target=self._wakeup_watch_loop, name="BattDock-Wakeup", daemon=True).start()
         threading.Thread(target=self._show_event_loop, name="BattDock-ShowEvent", daemon=True).start()

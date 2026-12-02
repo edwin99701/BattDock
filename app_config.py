@@ -144,6 +144,7 @@ class AppConfig:
     show_device_icon: bool = True
     animations_enabled: bool = True  # 界面动画开关（默认开启，并遵循系统动画偏好）
     tray_hover_popup_enabled: bool = True  # 系统托盘悬停显示紧凑设备电量浮层（默认开启）
+    taskbar_strip_enabled: bool = False  # 任务栏常显电量条（默认关闭，保留系统托盘图标兜底）
     tray_icon_style: str = "horizontal"  # horizontal | vertical | number
 
     # 桌面悬浮窗
@@ -462,6 +463,7 @@ def load_config() -> AppConfig:
         cfg.update_custom_mirror = ""
         cfg.sound_name = normalize_sound_name(getattr(cfg, "sound_name", "asterisk"))
         cfg.tray_icon_style = normalize_tray_icon_style(getattr(cfg, "tray_icon_style", "horizontal"))
+        cfg.taskbar_strip_enabled = bool(getattr(cfg, "taskbar_strip_enabled", False))
         return cfg
     except Exception:
         return AppConfig()

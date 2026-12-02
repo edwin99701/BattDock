@@ -2150,6 +2150,10 @@
               <button id="sw-trayHover" class="toggle" onclick="toggleBool('tray_hover_popup_enabled')"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-card">
+              <div class="row-text"><span class="row-label">任务栏常显电量条</span></div>
+              <button id="sw-taskbarStrip" class="toggle" onclick="toggleBool('taskbar_strip_enabled')"><span class="toggle-knob"></span></button>
+            </div>
+            <div class="setting-card">
               <div class="row-text"><span class="row-label">界面缩放</span></div>
               <div id="cs-scale" class="cselect"></div>
             </div>
@@ -3506,6 +3510,7 @@
     setSeg("seg-theme", cfg.theme || "system");
     setCustomSelectValue("cs-scale", String(cfg.ui_scale || 100));
     setSw("sw-trayHover", cfg.tray_hover_popup_enabled !== false);
+    setSw("sw-taskbarStrip", Boolean(cfg.taskbar_strip_enabled));
     setSeg("seg-trayStyle", cfg.tray_icon_style || "horizontal");
 
     // 悬浮窗

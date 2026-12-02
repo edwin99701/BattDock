@@ -53,6 +53,7 @@ WM_DPICHANGED = 0x02E0
 WM_USER = 0x0400
 WM_TRAY_CALLBACK = WM_USER + 11
 WM_TRAY_STOP = WM_USER + 12
+WM_TRAY_SHOW_MENU = WM_USER + 13
 
 SM_CXSMICON = 49
 
@@ -445,6 +446,7 @@ class TrayIconController:
         on_hover_move: Optional[Callable[[tuple[int, int], Optional[tuple[int, int, int, int]]], Any]] = None,
         on_interaction_start: Optional[Callable[[], Any]] = None,
         on_environment_change: Optional[Callable[[], Any]] = None,
+        on_system_message: Optional[Callable[[int, int, int], Any]] = None,
         _notify_api: Optional[Callable[[int, Any], bool]] = None,
         _icon_factory: Optional[Callable[[Image.Image], int]] = None,
         _icon_destroyer: Optional[Callable[[int], None]] = None,
@@ -458,6 +460,7 @@ class TrayIconController:
         self._on_hover_move = on_hover_move
         self._on_interaction_start = on_interaction_start
         self._on_environment_change = on_environment_change
+        self._on_system_message = on_system_message
 
         # 可注入底层 Win32 API 钩子，便于全自动生命周期单元测试
         self._notify_api = _notify_api or self._win32_shell_notify
@@ -742,6 +745,18 @@ class TrayIconController:
         """兼容接口：本控制器在每次右键弹出时实时计算勾选态并构建原生 HMENU，无需跨线程销毁重建。"""
         return
 
+    def show_context_menu(self) -> bool:
+        """跨线程安全触发与托盘右键完全一致的原生快捷菜单（供任务栏常显电量条右键复用）。"""
+        with self._lock:
+            hwnd = self._hwnd
+            running = self._running and not self._stop_event.is_set()
+        if not running or not hwnd or sys.platform != "win32":
+            return False
+        try:
+            return bool(_user32.PostMessageW(wintypes.HWND(hwnd), WM_TRAY_SHOW_MENU, 0, 0))
+        except Exception:
+            return False
+
     def get_health_snapshot(self) -> dict[str, Any]:
         """返回托盘健康状态脱敏快照（写入诊断报告与自动化测试校验）。"""
         with self._lock:
@@ -907,6 +922,9 @@ class TrayIconController:
                 if msg == WM_TRAY_STOP:
                     _user32.PostQuitMessage(0)
                     return 0
+                if msg == WM_TRAY_SHOW_MENU:
+                    self._show_context_menu(int(h))
+                    return 0
                 if msg == WM_TRAY_CALLBACK:
                     evt = int(lp) & 0xFFFF
                     if evt == WM_MOUSEMOVE:
@@ -944,6 +962,12 @@ class TrayIconController:
                         return 0
                 elif WM_TASKBARCREATED and msg == WM_TASKBARCREATED:
                     self._handle_shell_recreate()
+                    if self._on_system_message is not None:
+                        threading.Thread(
+                            target=self._run_action_safe,
+                            args=(lambda m=int(msg), w=int(wp), l=int(lp): self._on_system_message(m, w, l),),
+                            daemon=True,
+                        ).start()
                     if self._on_environment_change is not None:
                         threading.Thread(
                             target=self._run_action_safe,
@@ -952,14 +976,20 @@ class TrayIconController:
                         ).start()
                     return 0
                 elif msg == WM_SETTINGCHANGE:
-                    if self._on_environment_change is not None:
-                        param_txt = ""
-                        if lp:
-                            try:
-                                param_txt = ctypes.wstring_at(lp)
-                            except Exception:
-                                param_txt = ""
-                        if not param_txt or param_txt == "ImmersiveColorSet":
+                    param_txt = ""
+                    if lp:
+                        try:
+                            param_txt = ctypes.wstring_at(lp)
+                        except Exception:
+                            param_txt = ""
+                    if not param_txt or param_txt in ("ImmersiveColorSet", "TraySettings", "Policy", "WindowsThemeElement"):
+                        if self._on_system_message is not None:
+                            threading.Thread(
+                                target=self._run_action_safe,
+                                args=(lambda m=int(msg), w=int(wp), l=int(lp): self._on_system_message(m, w, l),),
+                                daemon=True,
+                            ).start()
+                        if self._on_environment_change is not None:
                             threading.Thread(
                                 target=self._run_action_safe,
                                 args=(self._on_environment_change,),
@@ -973,6 +1003,12 @@ class TrayIconController:
                             nid = self._build_nid(NIF_ICON, hicon=self._hicon)
                             if not self._notify_api(NIM_MODIFY, nid):
                                 self._handle_shell_recreate()
+                    if self._on_system_message is not None:
+                        threading.Thread(
+                            target=self._run_action_safe,
+                            args=(lambda m=int(msg), w=int(wp), l=int(lp): self._on_system_message(m, w, l),),
+                            daemon=True,
+                        ).start()
                     if self._on_environment_change is not None:
                         threading.Thread(
                             target=self._run_action_safe,
