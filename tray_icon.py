@@ -477,6 +477,7 @@ class TrayIconController:
         self._running: bool = False
         self._registered: bool = False
         self._visible: bool = False
+        self._suppressed: bool = False
         self._menu_open: bool = False
         self._thread: Optional[threading.Thread] = None
         self._retry_timer: Optional[threading.Timer] = None
@@ -666,6 +667,11 @@ class TrayIconController:
                 return False
 
             old_hicon = self._hicon
+            if self._suppressed:
+                self._hicon = new_hicon
+                if old_hicon and old_hicon != new_hicon:
+                    self._icon_destroyer(old_hicon)
+                return True
             if not self._registered:
                 self._hicon = new_hicon
                 if old_hicon and old_hicon != new_hicon:
@@ -702,6 +708,8 @@ class TrayIconController:
             self._title = clean
             if self._stop_event.is_set() or not self._hwnd:
                 return False
+            if self._suppressed:
+                return True
             if not self._registered:
                 ok = self._register_icon_locked(is_reregister=True)
                 if not ok:
@@ -717,6 +725,36 @@ class TrayIconController:
                 return re_ok
             return True
 
+    def set_suppressed(self, suppressed: bool) -> bool:
+        """由任务栏常显电量条接管入口时临时隐藏重复托盘图标（保留消息窗与右键菜单），关闭或避让时立即恢复。"""
+        flag = bool(suppressed)
+        with self._lock:
+            if self._stop_event.is_set():
+                return False
+            was_suppressed = self._suppressed
+            self._suppressed = flag
+            if flag:
+                if self._retry_timer is not None:
+                    try:
+                        self._retry_timer.cancel()
+                    except Exception:
+                        pass
+                    self._retry_timer = None
+                self._delete_icon_locked()
+                return True
+            if not self._running or not self._hwnd:
+                return True
+            if self._registered and self._visible and self._hicon and not was_suppressed:
+                return True
+            ok = self._register_icon_locked(is_reregister=True)
+            if not ok:
+                self._schedule_retry_locked(1)
+            return ok
+
+    def is_suppressed(self) -> bool:
+        with self._lock:
+            return bool(self._suppressed)
+
     def notify(self, message: str, title: Optional[str] = None) -> bool:
         """发送 Windows 系统托盘通知气泡（用于低电量系统通知）。"""
         with self._lock:
@@ -730,10 +768,12 @@ class TrayIconController:
             return bool(self._notify_api(NIM_MODIFY, nid))
 
     def ensure_visible(self) -> bool:
-        """主动自检并确保托盘图标已注册且可见（供定时自检或恢复调用）。"""
+        """主动自检并确保托盘图标已注册且可见（任务栏电量条接管抑制期间保持隐藏）。"""
         with self._lock:
             if self._stop_event.is_set() or not self._running or not self._hwnd:
                 return False
+            if self._suppressed:
+                return True
             if self._registered and self._visible and self._hicon:
                 return True
             ok = self._register_icon_locked(is_reregister=True)
@@ -768,6 +808,7 @@ class TrayIconController:
                 "running": bool(self._running),
                 "registered": bool(self._registered),
                 "visible": bool(self._visible),
+                "suppressed": bool(self._suppressed),
                 "hwnd_valid": hwnd_valid,
                 "icon_handle_valid": bool(self._hicon),
                 "uid": self.TRAY_UID,
@@ -902,6 +943,9 @@ class TrayIconController:
             if self._stop_event.is_set() or not self._hwnd:
                 return
             self._registered = False
+            if self._suppressed:
+                self._visible = False
+                return
             if not self._register_icon_locked(is_reregister=True):
                 self._schedule_retry_locked(1)
 

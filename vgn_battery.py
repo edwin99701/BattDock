@@ -162,7 +162,7 @@ class VgnBatteryReader:
     """线程安全的 VGN 鼠标 HID 电量读取器：多设备隔离、17B 严格校验、休眠退避与异常跳变复核。"""
 
     SLEEP_MISS_THRESHOLD = 3  # 连续 3 次无应答才判定为休眠，前 2 次如实标记读取失败（绝不伪装在线）
-    SLEEP_BACKOFF_STEPS_SEC = (45.0, 90.0, 180.0)  # 休眠/持续无应答退避间隔，避免频繁唤醒休眠设备
+    SLEEP_BACKOFF_STEPS_SEC = (25.0, 35.0, 45.0)  # 休眠态退避上限 45s：零卡顿鼠标同时支持充电座免动鼠标快速识别充电
     ANOMALY_JUMP_DELTA = 15  # 单次电量变化 >= 15 个百分点触发有效性复核读取
     ANOMALY_NON_CHARGING_UP_DELTA = 10  # 非充电态单次突然上升 >= 10 个百分点触发复核
     ANOMALY_CONFIRM_TOLERANCE = 5  # 复核读数与候选值差值 <= 5% 视为硬件稳定确认（兼容固件 5% 步进）

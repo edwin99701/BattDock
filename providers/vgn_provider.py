@@ -110,6 +110,10 @@ class VgnCompxProvider(BatteryProvider):
     def on_power_resume(self) -> None:
         self.on_device_change()
 
+    def reset_sleep_backoff(self) -> None:
+        """插线充电或电源变更时立即清零休眠退避冷却，无需移动鼠标即可触发真实硬件采样。"""
+        self._vgn_reader.reset_backoff_for_reconnect()
+
     def stop(self) -> None:
         self._rapoo_reader.close()
 

@@ -571,13 +571,12 @@ def aggregate_bluetooth_pnp_nodes(
             or grp["any_connected"]
             or (not grp["any_conn_reported"] and grp["any_devnode_started"])
         )
-        headset_connected = kind in (KIND_HEADSET, KIND_EARBUDS) and (
-            grp["root_connected"] is True or grp["any_connected"]
-        )
-        if not has_battery and not headset_connected:
+        # 默认主列表严格过滤从未暴露过电量属性的蓝牙设备（如插电无电池的小爱音箱），
+        # 仅在手动识别候选模式（include_unsupported=True）中保留全部已连接蓝牙外设。
+        if not has_battery:
             if not include_unsupported or not confirmed_online:
                 continue
-            if not (grp["has_hid_profile"] or kind != KIND_OTHER or controller):
+            if not (grp["has_hid_profile"] or grp["has_audio_profile"] or kind != KIND_OTHER or controller):
                 continue
         devices.append(
             DeviceBattery(
@@ -592,8 +591,7 @@ def aggregate_bluetooth_pnp_nodes(
                 percent=int(grp["battery"]) if has_battery else None,
                 charging=False,
                 support_status=STATUS_PROTOCOL if has_battery else STATUS_UNSUPPORTED,
-                status_detail=("Windows 蓝牙电量服务" if has_battery else
-                               _BT_HEADSET_BATTERY_UNKNOWN if headset_connected else "暂不支持读取电量"),
+                status_detail=("Windows 蓝牙电量服务" if has_battery else "暂不支持读取电量"),
                 provider_name=provider_name,
                 timestamp=now_ts,
                 last_success_ts=now_ts if has_battery else None,
@@ -851,8 +849,8 @@ class BluetoothBatteryProvider(BatteryProvider):
     def poll(self, _hid_snapshot: list[dict]) -> list[DeviceBattery]:
         self._try_start_optional_ble_watcher()
 
-        # 1. 标准 Windows 蓝牙电量服务：查询全量在线蓝牙节点以保留“曾支持电量但本次暂读不到”的设备，
-        #    显示明确已连接的耳机，并过滤其余从未读到电量的普通设备。
+        # 1. 标准 Windows 蓝牙电量服务：查询全量在线蓝牙节点，仅放行“本次有电量”或“曾成功读到过电量但本次暂缺”
+        #    的设备；从未读到过任何电量属性的蓝牙音频/插电音箱（如小爱音箱）不自动进入主列表，仅保留在手动识别候选中。
         raw_results = query_windows_bluetooth_pnp_batteries(provider_name=self.name, include_unsupported=True)
         previous = self._last_pnp_battery
         self._last_pnp_battery = {}
@@ -860,8 +858,6 @@ class BluetoothBatteryProvider(BatteryProvider):
         for dev in raw_results:
             last_ok = dev.last_success_ts or previous.get(dev.device_id)
             if last_ok is None:
-                if dev.kind in (KIND_HEADSET, KIND_EARBUDS) and dev.status_detail == _BT_HEADSET_BATTERY_UNKNOWN:
-                    results.append(dev)
                 continue
             self._last_pnp_battery[dev.device_id] = last_ok
             if dev.percent is None:

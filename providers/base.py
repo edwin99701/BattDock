@@ -244,6 +244,9 @@ class BatteryProvider(ABC):
     def on_power_resume(self) -> None:
         """系统进入休眠/挂起或从休眠唤醒时触发，供常驻句柄类适配器彻底释放句柄。"""
 
+    def reset_sleep_backoff(self) -> None:
+        """收到热插拔或电源变更事件时立即清零休眠/节流冷却，确保插线充电免动鼠标即时采样。"""
+
 
 # ================= Windows 安全 HID 能力查询（只读，不向设备发送任何报文） =================
 

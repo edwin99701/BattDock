@@ -1441,6 +1441,7 @@ class MouseBatteryApp:
             on_right_click=self._show_tray_context_menu,
             on_hover_move=self.tray_hover_popup.on_tray_hover_move,
             on_interaction_start=lambda: self._hide_tray_hover_popup(instant=True),
+            on_visibility_changed=self._on_taskbar_strip_visibility_changed,
         )
 
     def _get_alive_native_host(self):
@@ -3765,9 +3766,10 @@ class MouseBatteryApp:
             self._active_bg_threads.discard("wakeup_watch")
 
     def _on_hardware_device_change(self, *, fast: bool = False) -> None:
-        """USB/HID 设备插拔防抖回调：优先快速响应插线充电（0.35s），防止连续总线事件无限推迟刷新。"""
+        """USB/HID 设备插拔防抖回调：立即清零休眠退避冷却并快速采样（0.25s），插线充电免动鼠标 1 秒内响应。"""
         if self._stop_event.is_set():
             return
+        self.manager.reset_all_sleep_backoffs("interface_change" if fast else "device_change")
         self.manager.mark_hid_dirty("interface_change" if fast else "device_change")
         if not self.cfg.auto_monitor:
             return
@@ -3777,7 +3779,7 @@ class MouseBatteryApp:
             self._device_change_timer is not None
             and self._device_change_timer.is_alive()
             and self._device_change_first_mono > 0.0
-            and (now_mono - self._device_change_first_mono) >= 0.8
+            and (now_mono - self._device_change_first_mono) >= 0.65
         ):
             return
         if self._device_change_timer is not None:
@@ -3790,7 +3792,7 @@ class MouseBatteryApp:
         if self._device_change_first_mono <= 0.0:
             self._device_change_first_mono = now_mono
 
-        delay_sec = 0.35 if fast else 0.55
+        delay_sec = 0.25 if fast else 0.40
 
         def _fire() -> None:
             if self._device_change_timer is not timer or self._stop_event.is_set():
@@ -3914,9 +3916,13 @@ class MouseBatteryApp:
                     elif wp in (PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC):
                         self._on_power_event(resuming=True)
                     elif wp == PBT_APMPOWERSTATUSCHANGE and self.cfg.auto_monitor:
+                        self.manager.reset_all_sleep_backoffs("power_status_change")
+                        self._charging_boost_until_mono = max(
+                            self._charging_boost_until_mono, time.monotonic() + 30.0
+                        )
                         threading.Thread(
                             target=self._poll_once,
-                            kwargs={"reason": "charging_check", "force_rescan": False, "force_query": True},
+                            kwargs={"reason": "charging_check", "force_rescan": True, "force_query": True},
                             daemon=True,
                         ).start()
                 return user32.DefWindowProcW(h, msg, wp, lp)
@@ -4142,14 +4148,31 @@ class MouseBatteryApp:
             custom_icons=custom_icons,
         )
 
+    def _on_taskbar_strip_visibility_changed(self, strip_visible: bool) -> None:
+        """任务栏电量条实际可见时自动隐藏重复托盘图标；关闭或空间不足避让时立即恢复托盘图标兜底。"""
+        with self._tray_lock:
+            tray = self._tray
+            if tray is None or self._quitting:
+                return
+            should_suppress = bool(getattr(self.cfg, "taskbar_strip_enabled", False)) and bool(strip_visible)
+            try:
+                tray.set_suppressed(should_suppress)
+            except Exception:
+                pass
+
     def _sync_taskbar_strip(self, force_reanchor: bool = False) -> None:
         strip = getattr(self, "taskbar_strip", None)
         if strip is None or self._quitting:
             return
         try:
-            strip.sync(force_reanchor=force_reanchor)
+            pl = strip.sync(force_reanchor=force_reanchor)
+            if pl is not None:
+                self._on_taskbar_strip_visibility_changed(bool(pl.visible))
+            elif not getattr(self.cfg, "taskbar_strip_enabled", False):
+                self._on_taskbar_strip_visibility_changed(False)
         except Exception:
-            pass
+            if not getattr(self.cfg, "taskbar_strip_enabled", False):
+                self._on_taskbar_strip_visibility_changed(False)
 
     def _on_tray_system_message(self, msg: int, wparam: int, lparam: int) -> None:
         """转发托盘顶层窗收到的 WM_TASKBARCREATED / WM_DISPLAYCHANGE / WM_DPICHANGED / WM_SETTINGCHANGE。"""
@@ -4281,6 +4304,7 @@ class MouseBatteryApp:
                     action=self.toggle_floating_widget,
                     checked=self._is_floating_enabled,
                 ),
+                TrayMenuEntry("立即刷新电量", action=self.refresh_now),
                 TrayMenuEntry("设置", action=lambda: self.open_settings_window("general")),
                 TrayMenuEntry(
                     "检查更新",

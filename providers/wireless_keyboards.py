@@ -430,6 +430,9 @@ class WirelessKeyboardsProvider(BatteryProvider):
     def on_power_resume(self) -> None:
         self._cache.clear()
 
+    def reset_sleep_backoff(self) -> None:
+        self._cache.clear()
+
     def _get_throttled(self, dev_id: str, now_mono: float, force: bool) -> Optional[DeviceBattery]:
         if force:
             return None

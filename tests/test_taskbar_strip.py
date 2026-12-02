@@ -231,12 +231,11 @@ class TestTaskbarStripLayoutAndItems(unittest.TestCase):
 
     def test_no_battery_frame_and_charging_green_bolt_pixels(self):
         src = (ROOT / "taskbar_strip.py").read_text(encoding="utf-8")
-        # 绝不调用托盘电池外框绘制函数，全程采用 WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_LAYERED 与 ClearType
+        # 绝不调用托盘电池外框绘制函数，全程采用每像素 Alpha 纯透明分层工具窗与纤细线框图标
         self.assertNotIn("draw_battery_icon", src)
         self.assertIn("apply_non_activating_tool_style(hwnd, layered=True)", src)
-        self.assertIn("WinForms.TextRenderer.DrawText", src)
-        self.assertIn("TextRenderingHint.ClearTypeGridFit", src)
-        self.assertIn("paint_winforms_rounded_border", src)
+        self.assertIn("_apply_layered_bitmap_ui", src)
+        self.assertIn("render_taskbar_icon_or_custom_pil", src)
 
         idle_item = TaskbarStripItem("d1", KIND_HEADSET, 96, False, False, False, False, "96%", False)
         chg_item = TaskbarStripItem("d1", KIND_HEADSET, 96, True, False, False, False, "96%", True)
@@ -568,6 +567,164 @@ class TestTaskbarStripLifecycleAndSelfHealing(unittest.TestCase):
         self.assertEqual(strip._hwnd, 0)
         self.assertIsNone(strip._watchdog_timer)
         self.assertFalse(strip.get_health_snapshot()["handle_alive"])
+
+
+class TestV310FinalPolishFourItems(unittest.TestCase):
+    """6. 第 3 阶段收官 4 项精修专项验收：1.5px 线框/纯透明、托盘互斥兜底、充电清退避与蓝牙插电过滤。"""
+
+    def test_wireframe_1_5px_icons_and_pure_transparent_hover_surface(self):
+        # 1) 6 大纤细 1.5px 线框 SVG 均存在且为无填充细轮廓
+        for kind in ("mouse", "keyboard", "headset", "earbuds", "gamepad", "speaker"):
+            svg = di.get_taskbar_wireframe_svg(kind, size=16)
+            self.assertIn('stroke-width="1.5"', svg)
+            self.assertIn('fill="none"', svg)
+            ic_dark = render_strip_icon_pil(kind, "", size=16, light_taskbar=False, scale=1.0)
+            ic_light = render_strip_icon_pil(kind, "", size=16, light_taskbar=True, scale=1.0)
+            try:
+                self.assertEqual(ic_dark.size, (16, 16))
+                self.assertEqual(ic_light.size, (16, 16))
+                # 纤细线框并非实心块：至少 30% 像素为透明镂空
+                px_d = ic_dark.load()
+                transparent_cnt = sum(
+                    1 for y in range(16) for x in range(16) if px_d[x, y][3] < 32
+                )
+                self.assertGreater(transparent_cnt, 80, f"{kind} 应为镂空线框图标")
+            finally:
+                ic_dark.close()
+                ic_light.close()
+
+        # 2) 平时纯透明无底框，悬停时浮现极淡原生底色
+        item = TaskbarStripItem("m1", KIND_MOUSE, 95, True, False, False, False, "95%", True)
+        im_idle = render_taskbar_strip_pil([item], light_taskbar=False, scale=1.0, hovered=False)
+        im_hover_dark = render_taskbar_strip_pil([item], light_taskbar=False, scale=1.0, hovered=True)
+        im_hover_light = render_taskbar_strip_pil([item], light_taskbar=True, scale=1.0, hovered=True)
+        try:
+            # 平时背景像素 alpha 仅 1（纯透明无底框）
+            self.assertLessEqual(im_idle.getpixel((2, 2))[3], 1)
+            # 悬停态呈现极淡原生底色（alpha 在 10..40 之间）
+            self.assertGreaterEqual(im_hover_dark.getpixel((4, 4))[3], 15)
+            self.assertLessEqual(im_hover_dark.getpixel((4, 4))[3], 40)
+            self.assertGreaterEqual(im_hover_light.getpixel((4, 4))[3], 10)
+            self.assertLessEqual(im_hover_light.getpixel((4, 4))[3], 35)
+        finally:
+            im_idle.close()
+            im_hover_dark.close()
+            im_hover_light.close()
+
+    def test_tray_icon_auto_hides_when_strip_active_and_restores_on_fallback_or_disable(self):
+        from tray_icon import NIM_ADD, NIM_DELETE, TrayIconController
+
+        notify_ops: list[int] = []
+        tray = TrayIconController(
+            name="BattDock",
+            initial_icon=Image.new("RGBA", (16, 16), (255, 255, 255, 255)),
+            title="",
+            menu_entries=[],
+            _notify_api=lambda msg, _nid: (notify_ops.append(int(msg)), True)[1],
+            _icon_factory=lambda _im: 101,
+            _icon_destroyer=lambda _h: None,
+        )
+        tray._hwnd = 0x1111
+        tray._running = True
+        tray._hicon = 101
+        tray._registered = True
+        tray._visible = True
+
+        with patch.object(mba, "load_config", return_value=AppConfig(taskbar_strip_enabled=True)):
+            app = mba.MouseBatteryApp(start_hidden=True)
+        app._tray = tray
+        app.devices = [_make_device("m1", KIND_MOUSE, 85)]
+        geom_box = [_make_geom()]
+        app.taskbar_strip._query_geometry = lambda: geom_box[0]
+        app.taskbar_strip._check_fullscreen = lambda: False
+        app.taskbar_strip._detect_light_taskbar = lambda: False
+        app.taskbar_strip._run_on_ui = lambda fn: True
+
+        try:
+            # 1) 开启且任务栏空间充足 -> 电量条可见，自动隐藏重复系统托盘图标
+            app._sync_taskbar_strip()
+            self.assertTrue(tray.is_suppressed())
+            self.assertFalse(tray.get_health_snapshot()["visible"])
+            self.assertIn(NIM_DELETE, notify_ops)
+
+            # 2) 任务栏空间不足导致电量条自动避让隐藏 -> 立即恢复系统托盘图标兜底
+            notify_ops.clear()
+            geom_box[0] = _make_geom(occupied_left_x=1660, right_anchor_x=1674)
+            app._sync_taskbar_strip()
+            self.assertFalse(tray.is_suppressed())
+            self.assertTrue(tray.get_health_snapshot()["visible"])
+            self.assertIn(NIM_ADD, notify_ops)
+
+            # 3) 空间恢复 -> 再次隐藏重复托盘图标；随后关闭开关 -> 立即恢复托盘图标
+            geom_box[0] = _make_geom(occupied_left_x=1000, right_anchor_x=1674)
+            app._sync_taskbar_strip()
+            self.assertTrue(tray.is_suppressed())
+
+            app.cfg.taskbar_strip_enabled = False
+            app._sync_taskbar_strip()
+            self.assertFalse(tray.is_suppressed())
+            self.assertTrue(tray.get_health_snapshot()["visible"])
+        finally:
+            app.taskbar_strip.close()
+
+    def test_usb_charge_resets_sleep_backoff_immediately_and_max_backoff_capped_45s(self):
+        from providers.manager import DeviceManager
+        from providers.vgn_provider import VgnCompxProvider
+        from vgn_battery import VgnBatteryReader, _VgnDeviceState
+
+        # 休眠态最大退避探测上限缩短至 45s（绝不再是 180s）
+        self.assertLessEqual(max(VgnBatteryReader.SLEEP_BACKOFF_STEPS_SEC), 45.0)
+        self.assertEqual(VgnBatteryReader.SLEEP_BACKOFF_STEPS_SEC[-1], 45.0)
+
+        vgn_prov = VgnCompxProvider()
+        vgn_prov._vgn_reader._device_states["vgn:3554:fb3e"] = _VgnDeviceState(
+            consecutive_misses=5,
+            last_query_mono=12345.0,
+        )
+        mgr = DeviceManager(providers=[vgn_prov])
+        mgr.reset_all_sleep_backoffs("device_change")
+        self.assertEqual(vgn_prov._vgn_reader._device_states["vgn:3554:fb3e"].last_query_mono, 0.0)
+
+        # 验证 MouseBatteryApp 收到硬件插拔回调会立即调用 reset_all_sleep_backoffs
+        with patch.object(mba, "load_config", return_value=AppConfig()):
+            app = mba.MouseBatteryApp(start_hidden=True)
+        app.cfg.auto_monitor = False
+        with patch.object(app.manager, "reset_all_sleep_backoffs") as mock_reset, \
+             patch.object(app.manager, "mark_hid_dirty"):
+            app._on_hardware_device_change(fast=True)
+        mock_reset.assert_called_once_with("interface_change")
+
+    def test_plugged_in_bluetooth_speaker_without_battery_filtered_from_main_but_in_manual(self):
+        from providers import bluetooth_provider as bt
+
+        xiaoai_nodes = [
+            {
+                "instance_id": r"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&1234&0&112233445566_C00000000",
+                "name": "小爱音箱 Play",
+                "is_connected": True,
+                "battery": None,
+            },
+            {
+                "instance_id": r"BTHENUM\DEV_112233445566",
+                "name": "小爱音箱 Play",
+                "is_connected": True,
+                "battery": None,
+            },
+        ]
+        # 默认主列表过滤从未读到过电量的插电音箱
+        self.assertEqual(bt.aggregate_bluetooth_pnp_nodes(xiaoai_nodes), [])
+
+        # 手动识别候选（include_unsupported=True）中保留
+        manual_candidates = bt.aggregate_bluetooth_pnp_nodes(xiaoai_nodes, include_unsupported=True)
+        self.assertEqual(len(manual_candidates), 1)
+        self.assertEqual(manual_candidates[0].name, "小爱音箱 Play")
+        self.assertEqual(manual_candidates[0].kind, "speaker")
+
+        # BluetoothBatteryProvider.poll() 不将从未读到电量的插电音箱放入主列表
+        prov = bt.BluetoothBatteryProvider()
+        prov._ble_init_attempted = True
+        with patch.object(bt, "query_windows_bluetooth_pnp_batteries", return_value=manual_candidates):
+            self.assertEqual(prov.poll([]), [])
 
 
 if __name__ == "__main__":

@@ -599,3 +599,221 @@ def render_custom_or_device_icon_pil(
         except Exception:
             spec_val = canonical_device_icon_kind(kind)
     return render_device_icon_pil(spec_val, size=target_px, is_dark=is_dark, color=color)
+
+
+# ================= 任务栏常显电量条专用 1.5px 纤细原生线框图标（6 大品类 + 兜底） =================
+TASKBAR_WIREFRAME_SVGS: dict[str, str] = {
+    "mouse": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        '<rect x="6.5" y="2.5" width="11" height="19" rx="5.5"/>'
+        '<line x1="12" y1="2.5" x2="12" y2="6.0"/>'
+        '<rect x="10.9" y="6.0" width="2.2" height="4.2" rx="1.1"/>'
+        '<circle cx="12" cy="12.5" r="0.6" fill="currentColor" stroke="none"/>'
+        "</svg>"
+    ),
+    "keyboard": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        '<rect x="2.2" y="5.8" width="19.6" height="12.4" rx="2.0"/>'
+        '<line x1="5.2" y1="9.2" x2="6.2" y2="9.2"/>'
+        '<line x1="8.4" y1="9.2" x2="9.4" y2="9.2"/>'
+        '<line x1="11.6" y1="9.2" x2="12.6" y2="9.2"/>'
+        '<line x1="14.8" y1="9.2" x2="15.8" y2="9.2"/>'
+        '<line x1="18.0" y1="9.2" x2="18.8" y2="9.2"/>'
+        '<line x1="5.8" y1="12.1" x2="6.8" y2="12.1"/>'
+        '<line x1="9.0" y1="12.1" x2="10.0" y2="12.1"/>'
+        '<line x1="12.2" y1="12.1" x2="13.2" y2="12.1"/>'
+        '<line x1="15.4" y1="12.1" x2="16.4" y2="12.1"/>'
+        '<line x1="18.2" y1="12.1" x2="18.8" y2="12.1"/>'
+        '<line x1="7.8" y1="15.1" x2="16.2" y2="15.1"/>'
+        "</svg>"
+    ),
+    "headset": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M4.2 13.5V11.8A7.8 7.8 0 0 1 19.8 11.8V13.5"/>'
+        '<rect x="2.8" y="12.6" width="3.8" height="7.2" rx="1.9"/>'
+        '<rect x="17.4" y="12.6" width="3.8" height="7.2" rx="1.9"/>'
+        "</svg>"
+    ),
+    "earbuds": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M7.8 11.4H6.4a3.4 3.4 0 1 1 0-6.8h1.1a2.7 2.7 0 0 1 2.7 2.7v11.6a1.2 1.2 0 0 1-2.4 0v-7.5Z"/>'
+        '<circle cx="6.2" cy="8.0" r="0.7" fill="currentColor" stroke="none"/>'
+        '<path d="M16.2 11.4h1.4a3.4 3.4 0 1 0 0-6.8h-1.1a2.7 2.7 0 0 0-2.7 2.7v11.6a1.2 1.2 0 0 0 2.4 0v-7.5Z"/>'
+        '<circle cx="17.8" cy="8.0" r="0.7" fill="currentColor" stroke="none"/>'
+        "</svg>"
+    ),
+    "gamepad": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M6.4 6.8h11.2a4.1 4.1 0 0 1 4.0 3.3l.9 5.3a2.7 2.7 0 0 1-4.6 2.3l-2.0-1.9H8.1l-2.0 1.9a2.7 2.7 0 0 1-4.6-2.3l.9-5.3a4.1 4.1 0 0 1 4.0-3.3Z"/>'
+        '<line x1="7.4" y1="10.2" x2="7.4" y2="13.8"/>'
+        '<line x1="5.6" y1="12.0" x2="9.2" y2="12.0"/>'
+        '<circle cx="16.4" cy="10.5" r="0.8" fill="currentColor" stroke="none"/>'
+        '<circle cx="18.0" cy="12.1" r="0.8" fill="currentColor" stroke="none"/>'
+        '<circle cx="16.4" cy="13.7" r="0.8" fill="currentColor" stroke="none"/>'
+        '<circle cx="14.8" cy="12.1" r="0.8" fill="currentColor" stroke="none"/>'
+        "</svg>"
+    ),
+    "speaker": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        '<ellipse cx="12" cy="4.8" rx="6.2" ry="2.1"/>'
+        '<path d="M5.8 4.8v14.0c0 1.2 2.8 2.2 6.2 2.2s6.2-1.0 6.2-2.2V4.8"/>'
+        '<circle cx="8.6" cy="13.4" r="0.65" fill="currentColor" stroke="none"/>'
+        '<circle cx="10.9" cy="13.8" r="0.65" fill="currentColor" stroke="none"/>'
+        '<circle cx="13.1" cy="13.8" r="0.65" fill="currentColor" stroke="none"/>'
+        '<circle cx="15.4" cy="13.4" r="0.65" fill="currentColor" stroke="none"/>'
+        '<circle cx="8.6" cy="16.2" r="0.65" fill="currentColor" stroke="none"/>'
+        '<circle cx="10.9" cy="16.6" r="0.65" fill="currentColor" stroke="none"/>'
+        '<circle cx="13.1" cy="16.6" r="0.65" fill="currentColor" stroke="none"/>'
+        '<circle cx="15.4" cy="16.2" r="0.65" fill="currentColor" stroke="none"/>'
+        "</svg>"
+    ),
+    "other": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" '
+        'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+        '<rect x="5.2" y="5.2" width="13.6" height="13.6" rx="3.2"/>'
+        '<circle cx="12" cy="12" r="2.2"/>'
+        "</svg>"
+    ),
+}
+
+
+def get_taskbar_wireframe_svg(kind: str, size: int = 16) -> str:
+    """返回任务栏常显电量条专用的 1.5px 纤细线框 SVG 源码。"""
+    key = canonical_device_icon_kind(kind)
+    svg = TASKBAR_WIREFRAME_SVGS.get(key, TASKBAR_WIREFRAME_SVGS["other"])
+    px = max(12, int(size))
+    return svg.replace('width="16" height="16"', f'width="{px}" height="{px}"')
+
+
+def render_taskbar_wireframe_icon_pil(
+    kind: str,
+    size: int = 16,
+    is_dark: bool = True,
+    color: Optional[tuple[int, int, int, int]] = None,
+) -> Image.Image:
+    """以 8x 超采样光栅化 1.5px 纤细原生线框图标（透明底、自适应浅/深色任务栏）。"""
+    key = canonical_device_icon_kind(kind)
+    rgba = color if color is not None else ((246, 248, 250, 255) if is_dark else (27, 27, 27, 255))
+    target_px = max(12, int(size))
+    ss = 8
+    w = target_px * ss
+    im = Image.new("RGBA", (w, w), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+
+    def _xy(x: float, y: float) -> tuple[float, float]:
+        return (x / 24.0 * w, y / 24.0 * w)
+
+    def _box(x0: float, y0: float, x1: float, y1: float) -> list[float]:
+        return [x0 / 24.0 * w, y0 / 24.0 * w, x1 / 24.0 * w, y1 / 24.0 * w]
+
+    sw = max(2, int(round(1.5 / 24.0 * w)))
+    dot_r = max(1.0, 0.72 / 24.0 * w)
+
+    if key == "mouse":
+        d.rounded_rectangle(_box(6.5, 2.5, 17.5, 21.5), radius=5.5 / 24.0 * w, outline=rgba, width=sw)
+        d.line([_xy(12.0, 2.5), _xy(12.0, 6.0)], fill=rgba, width=sw)
+        d.rounded_rectangle(_box(10.8, 6.0, 13.2, 10.2), radius=1.2 / 24.0 * w, outline=rgba, width=max(2, int(round(sw * 0.9))))
+        cx, cy = _xy(12.0, 12.6)
+        d.ellipse([cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r], fill=rgba)
+    elif key == "keyboard":
+        d.rounded_rectangle(_box(2.0, 5.8, 22.0, 18.2), radius=2.1 / 24.0 * w, outline=rgba, width=sw)
+        key_w = max(2, int(round(1.25 / 24.0 * w)))
+        for kx in (5.0, 8.2, 11.4, 14.6, 17.8):
+            d.line([_xy(kx, 9.2), _xy(kx + 1.2, 9.2)], fill=rgba, width=key_w)
+        for kx in (5.6, 8.8, 12.0, 15.2, 18.0):
+            d.line([_xy(kx, 12.1), _xy(kx + 1.0, 12.1)], fill=rgba, width=key_w)
+        d.line([_xy(7.6, 15.1), _xy(16.4, 15.1)], fill=rgba, width=key_w)
+    elif key == "headset":
+        d.arc(_box(4.2, 3.8, 19.8, 19.4), start=180, end=360, fill=rgba, width=sw)
+        d.line([_xy(4.2, 11.6), _xy(4.2, 13.4)], fill=rgba, width=sw)
+        d.line([_xy(19.8, 11.6), _xy(19.8, 13.4)], fill=rgba, width=sw)
+        d.rounded_rectangle(_box(2.6, 12.4, 6.6, 19.8), radius=2.0 / 24.0 * w, outline=rgba, width=sw)
+        d.rounded_rectangle(_box(17.4, 12.4, 21.4, 19.8), radius=2.0 / 24.0 * w, outline=rgba, width=sw)
+    elif key == "earbuds":
+        # 左耳塞（外轮廓 + 耳机柄 + 内小圆点）
+        d.rounded_rectangle(_box(2.8, 4.4, 10.2, 11.2), radius=3.4 / 24.0 * w, outline=rgba, width=sw)
+        d.rounded_rectangle(_box(7.4, 10.2, 10.2, 20.2), radius=1.4 / 24.0 * w, outline=rgba, width=sw)
+        # 擦除头部与柄部重合段内线
+        d.rectangle(_box(7.8, 10.0, 9.8, 11.6), fill=(0, 0, 0, 0))
+        d.line([_xy(10.2, 9.2), _xy(10.2, 11.8)], fill=rgba, width=sw)
+        cx, cy = _xy(6.0, 7.8)
+        d.ellipse([cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r], fill=rgba)
+        # 右耳塞镜像
+        d.rounded_rectangle(_box(13.8, 4.4, 21.2, 11.2), radius=3.4 / 24.0 * w, outline=rgba, width=sw)
+        d.rounded_rectangle(_box(13.8, 10.2, 16.6, 20.2), radius=1.4 / 24.0 * w, outline=rgba, width=sw)
+        d.rectangle(_box(14.2, 10.0, 16.2, 11.6), fill=(0, 0, 0, 0))
+        d.line([_xy(13.8, 9.2), _xy(13.8, 11.8)], fill=rgba, width=sw)
+        cx2, cy2 = _xy(18.0, 7.8)
+        d.ellipse([cx2 - dot_r, cy2 - dot_r, cx2 + dot_r, cy2 + dot_r], fill=rgba)
+    elif key == "gamepad":
+        pts = [
+            _xy(6.4, 6.8),
+            _xy(17.6, 6.8),
+            _xy(20.6, 8.2),
+            _xy(22.1, 15.6),
+            _xy(20.4, 18.2),
+            _xy(17.6, 17.4),
+            _xy(15.6, 15.4),
+            _xy(8.4, 15.4),
+            _xy(6.4, 17.4),
+            _xy(3.6, 18.2),
+            _xy(1.9, 15.6),
+            _xy(3.4, 8.2),
+            _xy(6.4, 6.8),
+        ]
+        d.line(pts, fill=rgba, width=sw, joint="curve")
+        # 左侧十字键 +
+        d.line([_xy(7.4, 10.1), _xy(7.4, 13.9)], fill=rgba, width=max(2, int(round(sw * 0.9))))
+        d.line([_xy(5.5, 12.0), _xy(9.3, 12.0)], fill=rgba, width=max(2, int(round(sw * 0.9))))
+        # 右侧四键小圆点
+        br = max(1.1, 0.82 / 24.0 * w)
+        for bx, by in ((16.4, 10.4), (18.0, 12.0), (16.4, 13.6), (14.8, 12.0)):
+            px_b, py_b = _xy(bx, by)
+            d.ellipse([px_b - br, py_b - br, px_b + br, py_b + br], fill=rgba)
+    elif key == "speaker":
+        # 圆柱体智能音箱：顶部椭圆 + 两侧竖边 + 底部弧线 + 扬声器点阵
+        d.ellipse(_box(5.8, 2.8, 18.2, 6.8), outline=rgba, width=sw)
+        d.line([_xy(5.8, 4.8), _xy(5.8, 18.8)], fill=rgba, width=sw)
+        d.line([_xy(18.2, 4.8), _xy(18.2, 18.8)], fill=rgba, width=sw)
+        d.arc(_box(5.8, 16.6, 18.2, 21.0), start=0, end=180, fill=rgba, width=sw)
+        sr = max(1.0, 0.65 / 24.0 * w)
+        for row_y in (13.4, 16.2):
+            for col_x, dy in ((8.4, 0.0), (10.8, 0.4), (13.2, 0.4), (15.6, 0.0)):
+                px_s, py_s = _xy(col_x, row_y + dy)
+                d.ellipse([px_s - sr, py_s - sr, px_s + sr, py_s + sr], fill=rgba)
+    else:
+        d.rounded_rectangle(_box(5.0, 5.0, 19.0, 19.0), radius=3.2 / 24.0 * w, outline=rgba, width=sw)
+        d.ellipse(_box(9.8, 9.8, 14.2, 14.2), outline=rgba, width=sw)
+
+    return im.resize((target_px, target_px), Image.Resampling.LANCZOS)
+
+
+def render_taskbar_icon_or_custom_pil(
+    kind: str,
+    custom_icon: str = "",
+    *,
+    size: int = 16,
+    is_dark: bool = True,
+    color: Optional[tuple[int, int, int, int]] = None,
+    icons_dir: Optional[Path] = None,
+    corner_radius: float = 3.5,
+) -> Image.Image:
+    """任务栏常显电量条专用图标渲染：自定义图片保持原色并做柔和圆角裁切，内置品类使用 1.5px 纤细线框图标。"""
+    spec_type, spec_val = resolve_device_icon_spec(kind, custom_icon, icons_dir=icons_dir)
+    if spec_type == "file":
+        return render_custom_or_device_icon_pil(
+            kind,
+            custom_icon=custom_icon,
+            size=size,
+            is_dark=is_dark,
+            color=color,
+            icons_dir=icons_dir,
+            corner_radius=corner_radius,
+        )
+    return render_taskbar_wireframe_icon_pil(spec_val, size=size, is_dark=is_dark, color=color)

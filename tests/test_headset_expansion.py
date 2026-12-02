@@ -74,7 +74,9 @@ class HeadsetBluetoothTests(unittest.TestCase):
                                ("MOMENTUM True Wireless 4", KIND_EARBUDS),
                                ("Bose QuietComfort Ultra Headphones", KIND_HEADSET)):
             with self.subTest(name=name):
-                result, = bt.aggregate_bluetooth_pnp_nodes([node(ROOT, name, connected=True)])
+                # 从未读到过电量的蓝牙音频设备不自动放进默认主列表，但保留在手动识别候选（include_unsupported=True）中
+                self.assertEqual(bt.aggregate_bluetooth_pnp_nodes([node(ROOT, name, connected=True)]), [])
+                result, = bt.aggregate_bluetooth_pnp_nodes([node(ROOT, name, connected=True)], include_unsupported=True)
                 self.assertEqual(result.kind, expected)
                 self.assertTrue(result.connected and result.online)
                 self.assertIsNone(result.percent)
@@ -86,10 +88,12 @@ class HeadsetBluetoothTests(unittest.TestCase):
         provider = bt.BluetoothBatteryProvider()
         provider._ble_init_attempted = True
         reading, = bt.aggregate_bluetooth_pnp_nodes([node(ROOT, "Bose Headphones", 67, True)])
-        missing, = bt.aggregate_bluetooth_pnp_nodes([node(ROOT, "Bose Headphones", connected=True)])
+        missing, = bt.aggregate_bluetooth_pnp_nodes([node(ROOT, "Bose Headphones", connected=True)], include_unsupported=True)
         with patch.object(bt, "query_windows_bluetooth_pnp_batteries",
                           side_effect=[[missing], [reading], [missing], []]):
-            self.assertIsNone(provider.poll([])[0].percent)
+            # 首次从未读到过电量时不自动进入主列表
+            self.assertEqual(provider.poll([]), [])
+            # 读到有效电量后进入主列表，后续暂缺电量时保留显示直到真正断开
             self.assertEqual(provider.poll([])[0].percent, 67)
             failed, = provider.poll([])
             self.assertTrue(failed.stale and failed.online and failed.connected)

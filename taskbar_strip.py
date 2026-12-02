@@ -31,18 +31,19 @@ import winreg
 from PIL import Image, ImageDraw, ImageFont
 
 from app_config import detect_windows_light_taskbar
-from device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
+from device_icons import (
+    canonical_device_icon_kind,
+    render_custom_or_device_icon_pil,
+    render_taskbar_icon_or_custom_pil,
+)
 from floating_widget import (
     SW_HIDE,
     SW_SHOWNOACTIVATE,
-    _apply_win11_border_color_rgb,
+    _apply_layered_bitmap_ui,
     apply_non_activating_tool_style,
-    apply_window_rounded_corners,
     is_exclusive_fullscreen_active,
     is_windows_11,
-    paint_winforms_rounded_border,
     resolve_winforms_font_family,
-    set_layered_window_alpha,
     set_window_topmost_noactivate,
 )
 from providers.base import KIND_OTHER, has_retained_sleep_battery
@@ -174,11 +175,13 @@ class TaskbarStripPlacement:
 
 
 def _strip_palette(light_taskbar: bool) -> dict[str, Any]:
-    """返回自适应 Windows 浅/深色任务栏的极简视觉配色与层叠透明度。"""
+    """返回自适应 Windows 浅/深色任务栏的纯透明极简视觉配色（平时无底框，悬停极淡原生底色）。"""
     if light_taskbar:
         return {
-            "bg": (246, 248, 251),
+            "bg": (0, 0, 0),
             "border": (214, 220, 230),
+            "hover_bg": (0, 0, 0, 14),
+            "hover_border": (0, 0, 0, 18),
             "text": (27, 27, 27),
             "icon": (27, 27, 27),
             "muted": (118, 124, 134),
@@ -186,11 +189,13 @@ def _strip_palette(light_taskbar: bool) -> dict[str, Any]:
             "tier2": (180, 83, 9),
             "tier3": (196, 43, 28),
             "bolt": (22, 163, 74),
-            "alpha": 0.95,
+            "alpha": 1.0,
         }
     return {
-        "bg": (30, 35, 44),
+        "bg": (0, 0, 0),
         "border": (56, 63, 76),
+        "hover_bg": (255, 255, 255, 22),
+        "hover_border": (255, 255, 255, 28),
         "text": (246, 248, 250),
         "icon": (246, 248, 250),
         "muted": (154, 160, 170),
@@ -198,7 +203,7 @@ def _strip_palette(light_taskbar: bool) -> dict[str, Any]:
         "tier2": (245, 158, 11),
         "tier3": (248, 113, 113),
         "bolt": (34, 197, 94),
-        "alpha": 0.94,
+        "alpha": 1.0,
     }
 
 
@@ -799,12 +804,12 @@ def render_strip_icon_pil(
     icons_dir: Optional[Path] = None,
     scale: float = 1.0,
 ) -> Image.Image:
-    """渲染任务栏电量条 16×16 设备图标：内置图标随浅/深任务栏单色适配，自定义图片保原色并做 3.5px 柔和圆角裁切。"""
+    """渲染任务栏电量条 16×16 设备图标：内置品类采用 1.5px 纤细线框并自适应浅/深任务栏，自定义图片保原色并做柔和圆角裁切。"""
     pal = _strip_palette(light_taskbar)
     rgb = pal["muted"] if muted else pal["icon"]
     px = max(12, int(round(size)))
     radius_px = max(3.0, min(float(px) * 0.30, float(STRIP_CUSTOM_ICON_RADIUS_DIP) * max(1.0, float(scale))))
-    return render_custom_or_device_icon_pil(
+    return render_taskbar_icon_or_custom_pil(
         kind,
         custom_icon=custom_icon,
         size=px,
@@ -815,40 +820,47 @@ def render_strip_icon_pil(
     )
 
 
+def _load_strip_pil_font(px: int):
+    for font_name in ("segoeui.ttf", "seguisb.ttf", "msyh.ttc"):
+        try:
+            return ImageFont.truetype(font_name, max(10, int(px)))
+        except Exception:
+            continue
+    return ImageFont.load_default()
+
+
 def render_taskbar_strip_pil(
     items: list[TaskbarStripItem] | tuple[TaskbarStripItem, ...],
     *,
     light_taskbar: bool = False,
     scale: float = 1.0,
     icons_dir: Optional[Path] = None,
+    hovered: bool = False,
+    width_px: Optional[int] = None,
+    height_px: Optional[int] = None,
 ) -> Image.Image:
-    """离线/单测用 PIL 渲染器：输出极简无电池框任务栏电量条预览图（16×16 图标 + 百分比 + 绿色小闪电）。"""
+    """渲染纯透明无底框任务栏电量条 32 位 ARGB 位图（1.5px 纤细线框图标/圆角头像 + 百分比 + 绿色小闪电，悬停浮现极淡原生底色）。"""
     sc = max(0.75, min(3.0, float(scale or 1.0)))
     pal = _strip_palette(light_taskbar)
     visible = list(items[:STRIP_MAX_DEVICES])
     w_dip, h_dip = compute_strip_logical_size(visible)
-    pw = max(48, int(math.ceil(w_dip * sc)))
-    ph = max(24, int(round(h_dip * sc)))
+    pw = max(48, int(width_px if width_px is not None else math.ceil(w_dip * sc)))
+    ph = max(22, int(height_px if height_px is not None else round(h_dip * sc)))
 
-    img = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    # 平时纯透明无底框（alpha=1 肉眼 100% 不可见但保证 Win32 UpdateLayeredWindow 整条区域悬停/点击命中不闪烁）
+    img = Image.new("RGBA", (pw, ph), (0, 0, 0, 1))
     draw = ImageDraw.Draw(img)
     rad = max(2, int(round(STRIP_RADIUS_DIP * sc)))
-    alpha_u8 = int(round(pal["alpha"] * 255))
-    draw.rounded_rectangle(
-        [0, 0, pw - 1, ph - 1],
-        radius=rad,
-        fill=(*pal["bg"], alpha_u8),
-        outline=(*pal["border"], 180),
-        width=1,
-    )
+    if hovered:
+        draw.rounded_rectangle(
+            [0, 0, pw - 1, ph - 1],
+            radius=rad,
+            fill=pal["hover_bg"],
+            outline=pal["hover_border"],
+            width=1,
+        )
 
-    try:
-        font = ImageFont.truetype("seguisb.ttf", max(10, int(round(STRIP_FONT_PX * sc))))
-    except Exception:
-        try:
-            font = ImageFont.truetype("segoeui.ttf", max(10, int(round(STRIP_FONT_PX * sc))))
-        except Exception:
-            font = ImageFont.load_default()
+    font = _load_strip_pil_font(max(11, int(round((STRIP_FONT_PX + 0.5) * sc))))
 
     pad_x = int(round(STRIP_PAD_X_DIP * sc))
     icon_px = int(round(STRIP_ICON_DIP * sc))
@@ -898,7 +910,7 @@ def render_taskbar_strip_pil(
 
 
 class TaskbarBatteryStrip:
-    """任务栏常显电量条控制器（独立非激活工具窗，动态防遮挡、悬停联动与自愈重挂）。"""
+    """任务栏常显电量条控制器（纯透明每像素 Alpha 非激活工具窗，动态防遮挡、托盘互斥与自愈重挂）。"""
 
     def __init__(
         self,
@@ -911,6 +923,7 @@ class TaskbarBatteryStrip:
         on_right_click: Optional[Callable[[], Any]] = None,
         on_hover_move: Optional[Callable[[tuple[int, int], Optional[tuple[int, int, int, int]]], Any]] = None,
         on_interaction_start: Optional[Callable[[], Any]] = None,
+        on_visibility_changed: Optional[Callable[[bool], Any]] = None,
         query_geometry: Optional[Callable[[], Optional[TaskbarGeometry]]] = None,
         detect_light_taskbar: Optional[Callable[[], bool]] = None,
         check_fullscreen: Optional[Callable[[], bool]] = None,
@@ -923,6 +936,7 @@ class TaskbarBatteryStrip:
         self._on_right_click = on_right_click
         self._on_hover_move = on_hover_move
         self._on_interaction_start = on_interaction_start
+        self._on_visibility_changed = on_visibility_changed
         self._query_geometry = query_geometry or query_primary_taskbar_geometry
         self._detect_light_taskbar = detect_light_taskbar or detect_windows_light_taskbar
         self._check_fullscreen = check_fullscreen or is_exclusive_fullscreen_active
@@ -939,6 +953,9 @@ class TaskbarBatteryStrip:
         self._form = None
         self._hwnd: int = 0
         self._visible_logical: bool = False
+        self._hovered: bool = False
+        self._layered_initialized: bool = False
+        self._last_reported_visible: Optional[bool] = None
         self._strip_rect: Optional[tuple[int, int, int, int]] = None
         self._items: list[TaskbarStripItem] = []
         self._light_taskbar: bool = False
@@ -952,6 +969,20 @@ class TaskbarBatteryStrip:
         self._last_event_reason: str = ""
         self._font_cache: OrderedDict[int, Any] = OrderedDict()
         self._icon_cache: OrderedDict[tuple[str, str, int, bool, bool], Any] = OrderedDict()
+
+    def _notify_visibility(self, visible: bool) -> None:
+        cb = self._on_visibility_changed
+        if cb is None:
+            return
+        flag = bool(visible)
+        with self._lock:
+            if self._last_reported_visible is flag:
+                return
+            self._last_reported_visible = flag
+        try:
+            cb(flag)
+        except Exception:
+            pass
 
     def _run_on_ui(self, fn: Callable[[], None]) -> bool:
         host = self._get_native_host()
@@ -1013,6 +1044,7 @@ class TaskbarBatteryStrip:
                 need_hide = self._visible_logical or self._form is not None
                 if need_hide:
                     self._run_on_ui(self._hide_on_ui)
+                self._notify_visibility(False)
                 return placement
 
         fullscreen = False
@@ -1040,6 +1072,7 @@ class TaskbarBatteryStrip:
 
         if not placement.visible or placement.rect is None:
             self._run_on_ui(self._hide_on_ui)
+            self._notify_visibility(False)
             return placement
 
         tb_hwnd = geom.taskbar_hwnd if geom is not None else 0
@@ -1054,6 +1087,7 @@ class TaskbarBatteryStrip:
                 force_reanchor=force_reanchor,
             )
         )
+        self._notify_visibility(True)
         return placement
 
     def handle_window_message(self, msg: int, wparam: int = 0, lparam: int = 0) -> bool:
@@ -1315,13 +1349,16 @@ class TaskbarBatteryStrip:
         except Exception:
             pass
 
-        def _on_paint(_s, pe) -> None:
-            try:
-                self._paint_surface_ui(pe.Graphics, form.Width, form.Height)
-            except Exception:
-                pass
+        def _on_mouse_enter(_s, _e) -> None:
+            self._set_hovered_ui(True)
+            self._handle_mouse_hover()
+
+        def _on_mouse_leave(_s, _e) -> None:
+            self._set_hovered_ui(False)
 
         def _on_mouse_move(_s, _e) -> None:
+            if not self._hovered:
+                self._set_hovered_ui(True)
             self._handle_mouse_hover()
 
         def _on_mouse_down(_s, _e) -> None:
@@ -1344,8 +1381,8 @@ class TaskbarBatteryStrip:
         def _on_dpi_changed(_s, _e) -> None:
             self.on_environment_change(reason="dpi_changed", schedule_retries=False)
 
-        form.Paint += _on_paint
-        form.MouseEnter += _on_mouse_move
+        form.MouseEnter += _on_mouse_enter
+        form.MouseLeave += _on_mouse_leave
         form.MouseMove += _on_mouse_move
         form.MouseDown += _on_mouse_down
         form.MouseUp += _on_mouse_up
@@ -1356,8 +1393,44 @@ class TaskbarBatteryStrip:
 
         self._form = form
         self._hwnd = int(form.Handle.ToInt64())
+        self._layered_initialized = False
         self._hook_system_events_ui()
         return form
+
+    def _set_hovered_ui(self, hovered: bool) -> None:
+        flag = bool(hovered)
+        if self._hovered == flag:
+            return
+        self._hovered = flag
+        if not self._visible_logical or not self._hwnd or not self._strip_rect:
+            return
+        x, y, r, b = self._strip_rect
+        self._commit_layered_bitmap_ui(self._hwnd, x, y, max(1, r - x), max(1, b - y))
+
+    def _commit_layered_bitmap_ui(self, hwnd: int, x: int, y: int, w: int, h: int) -> None:
+        pil_img = render_taskbar_strip_pil(
+            self._items,
+            light_taskbar=self._light_taskbar,
+            scale=self._scale,
+            hovered=self._hovered,
+            width_px=w,
+            height_px=h,
+        )
+        try:
+            ok = _apply_layered_bitmap_ui(
+                hwnd,
+                pil_img,
+                x,
+                y,
+                reset_layered=(not self._layered_initialized),
+            )
+            if ok:
+                self._layered_initialized = True
+        finally:
+            try:
+                pil_img.close()
+            except Exception:
+                pass
 
     def _handle_mouse_hover(self) -> None:
         if self._closed or self._is_menu_open() or self._on_hover_move is None:
@@ -1401,50 +1474,56 @@ class TaskbarBatteryStrip:
     ) -> None:
         try:
             import System.Windows.Forms as WinForms
-            from System.Drawing import Color, Point, Size
+            from System.Drawing import Point, Size
 
             if self._closed or not self._is_enabled():
                 self._hide_on_ui()
+                self._notify_visibility(False)
                 return
 
             form = self._ensure_form_ui()
             hwnd = int(form.Handle.ToInt64())
             self._hwnd = hwnd
 
-            # 使用真实 GDI TextRenderer 测量精准宽度，重新校验防遮挡避免文字裁切或越界
-            pct_font = self._get_font_ui(scale)
-            flags_measure = WinForms.TextFormatFlags.SingleLine | WinForms.TextFormatFlags.NoPadding | WinForms.TextFormatFlags.NoPrefix
+            # 使用真实字体精确测量百分比文字宽度，复核防遮挡空间
+            pil_font = _load_strip_pil_font(max(11, int(round((STRIP_FONT_PX + 0.5) * scale))))
+            _probe_img = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+            _probe_draw = ImageDraw.Draw(_probe_img)
 
             def _measure_dip(txt: str) -> float:
                 try:
-                    sz = WinForms.TextRenderer.MeasureText(txt, pct_font, Size(1000, 100), flags_measure)
-                    return float(sz.Width) / max(0.75, scale)
+                    bb = _probe_draw.textbbox((0, 0), txt, font=pil_font)
+                    return float(max(1, bb[2] - bb[0])) / max(0.75, scale)
                 except Exception:
                     return _default_measure_text_dip(txt)
 
-            if geom is not None:
-                refined = compute_taskbar_strip_placement(
-                    placement.visible_items,
-                    geom,
-                    enabled=True,
-                    fullscreen_active=False,
-                    measure_text_dip=_measure_dip,
-                )
-            else:
-                refined = placement
+            try:
+                if geom is not None:
+                    refined = compute_taskbar_strip_placement(
+                        placement.visible_items,
+                        geom,
+                        enabled=True,
+                        fullscreen_active=False,
+                        measure_text_dip=_measure_dip,
+                    )
+                else:
+                    refined = placement
+            finally:
+                _probe_img.close()
 
             with self._lock:
                 self._last_placement = refined
 
             if not refined.visible or refined.rect is None:
                 self._hide_on_ui()
+                self._notify_visibility(False)
                 return
 
             x, y, w, h = refined.rect
             is_visible_now = bool(hwnd and ctypes.windll.user32.IsWindowVisible(wintypes.HWND(hwnd)))
 
             layout_sig = (x, y, w, h, round(scale, 3), taskbar_hwnd)
-            style_sig = (light_taskbar, round(scale, 3))
+            style_sig = (light_taskbar, round(scale, 3), self._hovered)
             content_sig = tuple(
                 (it.device_id, it.kind, it.custom_icon, it.value_text, it.show_bolt, it.color_role, it.percent)
                 for it in refined.visible_items
@@ -1467,14 +1546,10 @@ class TaskbarBatteryStrip:
                     set_window_topmost_noactivate(hwnd, True, show=False)
                 return
 
-            pal = _strip_palette(light_taskbar)
             self._items = list(refined.visible_items)
             self._light_taskbar = light_taskbar
             self._scale = scale
             self._taskbar_hwnd = taskbar_hwnd
-
-            if style_sig != self._last_style_sig or not is_visible_now:
-                form.BackColor = Color.FromArgb(*pal["bg"])
 
             if form.Size.Width != w or form.Size.Height != h:
                 form.Size = Size(w, h)
@@ -1482,9 +1557,7 @@ class TaskbarBatteryStrip:
                 form.Location = Point(x, y)
 
             apply_non_activating_tool_style(hwnd, layered=True)
-            set_layered_window_alpha(hwnd, float(pal["alpha"]))
-            apply_window_rounded_corners(hwnd, radius_dip=STRIP_RADIUS_DIP, scale=scale)
-            _apply_win11_border_color_rgb(hwnd, pal["border"])
+            self._commit_layered_bitmap_ui(hwnd, x, y, w, h)
 
             with self._lock:
                 self._strip_rect = (x, y, x + w, y + h)
@@ -1500,108 +1573,15 @@ class TaskbarBatteryStrip:
                 set_window_topmost_noactivate(hwnd, True, x=x, y=y, w=w, h=h, show=not is_visible_now)
             else:
                 set_window_topmost_noactivate(hwnd, True, x=x, y=y, w=w, h=h, show=False)
-            form.Invalidate()
+            self._notify_visibility(True)
         except Exception:
             pass
-
-    def _paint_surface_ui(self, g, width: int, height: int) -> None:
-        """双缓冲单表面绘制极简无电池框任务栏电量条（16px 图标 + ClearType 百分比 + 绿色小闪电）。"""
-        import System.Windows.Forms as WinForms
-        from System.Drawing import Color, PointF, Rectangle, Size, SolidBrush
-        from System.Drawing.Drawing2D import InterpolationMode, SmoothingMode
-        from System.Drawing.Text import TextRenderingHint
-
-        sc = max(0.75, float(self._scale or 1.0))
-        pal = _strip_palette(self._light_taskbar)
-        bg_col = Color.FromArgb(*pal["bg"])
-
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic
-        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit
-
-        bg_brush = SolidBrush(bg_col)
-        try:
-            g.FillRectangle(bg_brush, 0, 0, width, height)
-        finally:
-            bg_brush.Dispose()
-
-        items = list(self._items)
-        if not items:
-            return
-
-        pad_x = int(round(STRIP_PAD_X_DIP * sc))
-        icon_px = int(round(STRIP_ICON_DIP * sc))
-        icon_gap = int(round(STRIP_ICON_TEXT_GAP_DIP * sc))
-        bolt_gap = int(round(STRIP_BOLT_GAP_DIP * sc))
-        bolt_w = float(STRIP_BOLT_WIDTH_DIP) * sc
-        bolt_h = float(STRIP_BOLT_HEIGHT_DIP) * sc
-        item_gap = int(round(STRIP_ITEM_GAP_DIP * sc))
-
-        font = self._get_font_ui(sc)
-        flags_draw = (
-            WinForms.TextFormatFlags.Left
-            | WinForms.TextFormatFlags.VerticalCenter
-            | WinForms.TextFormatFlags.SingleLine
-            | WinForms.TextFormatFlags.NoPadding
-            | WinForms.TextFormatFlags.NoPrefix
-        )
-        flags_measure = (
-            WinForms.TextFormatFlags.SingleLine
-            | WinForms.TextFormatFlags.NoPadding
-            | WinForms.TextFormatFlags.NoPrefix
-        )
-
-        cur_x = pad_x
-        for idx, item in enumerate(items):
-            gdi_ic = self._get_icon_ui(
-                item.kind,
-                item.custom_icon,
-                icon_px,
-                self._light_taskbar,
-                item.percent is None,
-                sc,
-            )
-            icon_y = (height - icon_px) // 2
-            g.DrawImage(gdi_ic, cur_x, icon_y, icon_px, icon_px)
-
-            tx = cur_x + icon_px + icon_gap
-            measured = WinForms.TextRenderer.MeasureText(g, item.value_text, font, Size(1000, height), flags_measure)
-            tw = max(int(round(12 * sc)), int(measured.Width))
-            fg_rgb = _strip_value_rgb(item, pal)
-            text_rect = Rectangle(int(tx), 0, int(tw + 2), int(height))
-            WinForms.TextRenderer.DrawText(
-                g,
-                item.value_text,
-                font,
-                text_rect,
-                Color.FromArgb(*fg_rgb),
-                bg_col,
-                flags_draw,
-            )
-
-            cur_x = tx + tw
-            if item.show_bolt:
-                bx = float(cur_x + bolt_gap)
-                by = (float(height) - bolt_h) * 0.5
-                pts = [PointF(bx + px_n * bolt_w, by + py_n * bolt_h) for px_n, py_n in _BOLT_NORM_POINTS]
-                bolt_brush = SolidBrush(Color.FromArgb(*pal["bolt"]))
-                try:
-                    g.FillPolygon(bolt_brush, pts)
-                finally:
-                    bolt_brush.Dispose()
-                cur_x = int(math.ceil(bx + bolt_w))
-
-            if idx < len(items) - 1:
-                cur_x += item_gap
-
-        if not is_windows_11():
-            bcol = Color.FromArgb(*pal["border"])
-            paint_winforms_rounded_border(g, width, height, float(STRIP_RADIUS_DIP) * sc, bcol)
 
     def _hide_on_ui(self) -> None:
         try:
             with self._lock:
                 self._visible_logical = False
+                self._hovered = False
                 self._strip_rect = None
             if self._form is None or getattr(self._form, "IsDisposed", True) or not self._hwnd:
                 return
@@ -1632,7 +1612,10 @@ class TaskbarBatteryStrip:
             self._stop_watchdog_locked()
             self._cancel_reanchor_timers_locked()
             self._visible_logical = False
+            self._hovered = False
             self._strip_rect = None
+
+        self._notify_visibility(False)
 
         def _dispose_on_ui() -> None:
             self._unhook_system_events_ui()
@@ -1647,6 +1630,7 @@ class TaskbarBatteryStrip:
                     pass
                 self._form = None
                 self._hwnd = 0
+                self._layered_initialized = False
             self._dispose_all_caches_ui()
             self._last_layout_sig = None
             self._last_style_sig = None

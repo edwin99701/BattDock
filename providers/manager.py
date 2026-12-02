@@ -319,6 +319,15 @@ class DeviceManager:
             if self._hid_dirty_reason != "interface_change":
                 self._hid_dirty_reason = str(reason or "device_change")
 
+    def reset_all_sleep_backoffs(self, reason: str = "device_change") -> None:
+        """收到 WM_DEVICECHANGE / PBT_APMPOWERSTATUSCHANGE 时立即清零所有适配器的休眠/节流退避冷却。"""
+        del reason
+        for provider in self.providers:
+            try:
+                provider.reset_sleep_backoff()
+            except Exception:
+                pass
+
     def notify_power_event(self, event: str = "resume") -> None:
         """系统进入休眠或从休眠唤醒时通知全部适配器释放常驻句柄并刷新拓扑缓存。"""
         with self._poll_lock:
@@ -326,6 +335,7 @@ class DeviceManager:
             clear_hid_caps_cache()
             for provider in self.providers:
                 try:
+                    provider.reset_sleep_backoff()
                     provider.on_power_resume()
                 except Exception:
                     pass
