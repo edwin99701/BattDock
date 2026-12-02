@@ -16,7 +16,7 @@
 <br />
 
 <a href="https://github.com/edwin99701/BattDock/releases/latest">
-  <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-BattDock%20v3.0.0-111827?style=for-the-badge" alt="下载最新版本 BattDock" />
+  <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-BattDock%20v3.1.0-111827?style=for-the-badge" alt="下载最新版本 BattDock" />
 </a>
 
 </div>
@@ -38,9 +38,9 @@
 
 | | |
 | :--- | :--- |
-| **实时电量监控与自定义图标**<br>支持 430+ 项无线鼠键、耳机、手柄与蓝牙音箱匹配，统一 6 类实心图标且支持上传本地图片裁切自定义，事件驱动热插拔缓存与精简型号展示 | **三级低电量提醒**<br>默认 `30% / 20% / 10%` 统一下拉分级阈值、单设备独立覆盖、滞回防抖与不抢游戏焦点的 5 秒极简迷你弹窗 |
-| **原生 Win32 托盘三样式与悬停浮层**<br>支持横向电池 / 竖向电池 / 纯数字三种像素级动态托盘图标（自适应深浅任务栏与自愈重连）；鼠标悬停 300ms 弹出紧凑电量浮层，不抢游戏焦点 | **轻量桌面悬浮窗与极低常驻占用**<br>原生 WinForms 悬浮窗支持多设备、左右贴边自动隐藏与位置锁定；单窗口极简架构配合选图子进程隔离与后台工作集自动修剪，常驻内存显著降低 |
-| **微软原生 Fluent 单窗口极简设计**<br>浅色 / 深色 / 跟随系统自适应，单窗口双视图与一屏设置中心、WinUI 3 弹性蓝色导航条与轻量平滑动效（遵循减少动画偏好） | **一键在线更新与自动重启**<br>后台默认国内多节点高速通道优先并静默回退 GitHub，支持 4 线程分片下载与低速切源、SHA-256 校验、同盘安全回滚与自动重启 |
+| **实时电量监控、双模合卡与自定义图标**<br>支持 430+ 项无线鼠键、耳机、手柄与蓝牙音箱匹配，有线+2.4G 自动合卡、物理在场休眠全端保留上次电量，支持 6 类实心图标与本地图片圆角头像自定义 | **三级低电量提醒与独立开关**<br>全局与单设备统一的「一级预警 / 二级偏低 / 三级紧急」下拉阈值及每级独立开关、滞回防抖与不抢游戏焦点的 5 秒极简迷你弹窗 |
+| **任务栏常显电量条与原生托盘三样式**<br>可选纯透明任务栏常显电量条（自动隐藏重复托盘、零空档秒回填、主动避让第三方任务栏模式与全屏游戏）；同时保留横向/竖向/纯数字三种原生托盘图标与紧凑悬停浮层 | **轻量桌面悬浮窗与极低常驻占用**<br>原生 WinForms 悬浮窗支持多设备、左右贴边自动隐藏与位置锁定；单窗口极简架构配合选图子进程隔离与后台工作集自动修剪，常驻内存显著降低 |
+| **微软原生 Fluent 单窗口极简设计**<br>浅色 / 深色 / 跟随系统自适应，单窗口双视图与一屏设置中心、WinUI 3 弹性蓝色导航条与轻量平滑动效（遵循减少动画偏好） | **零残留在线更新与自动重启**<br>国内多节点高速通道优先并静默回退 GitHub，支持 4 线程分片下载、低速切源、SHA-256 校验、同盘安全回滚、零残留自动清理与启动自愈扫尾 |
 
 ---
 
@@ -118,13 +118,13 @@
 ### 发布产物说明
 前往 [GitHub Releases（最新版本）](https://github.com/edwin99701/BattDock/releases/latest) 下载（国内用户可直接点击下方国内加速直链）：
 
-- **`BattDock-v3.0.0-Setup.exe`**（**推荐，Windows 标准安装程序**）：双击下一步即可安装（支持任意盘符与自定义路径），自动配置目录读写权限、创建桌面与开始菜单快捷方式，支持 Windows「应用与功能」一键标准卸载及后续软件内免 UAC 一键自动更新。
-  - 国内高速下载：[国内加速节点 1](https://gh-proxy.com/https://github.com/edwin99701/BattDock/releases/download/v3.0.0/BattDock-v3.0.0-Setup.exe) ｜ [国内加速节点 2](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v3.0.0/BattDock-v3.0.0-Setup.exe)
-- **`BattDock-v3.0.0-Windows-x64-Portable.zip`**（**绿色便携版**）：免安装，解压至任意本地目录后双击 `BattDock.exe` 即可运行。
-  - 国内高速下载：[国内加速节点 1](https://gh-proxy.com/https://github.com/edwin99701/BattDock/releases/download/v3.0.0/BattDock-v3.0.0-Windows-x64-Portable.zip) ｜ [国内加速节点 2](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v3.0.0/BattDock-v3.0.0-Windows-x64-Portable.zip)
+- **`BattDock-v3.1.0-Setup.exe`**（**推荐，Windows 标准安装程序**）：双击下一步即可安装（支持任意盘符与自定义路径），自动配置目录读写权限、创建桌面与开始菜单快捷方式，支持 Windows「应用与功能」一键标准卸载及后续软件内免 UAC 一键自动更新。
+  - 国内高速下载：[国内加速节点 1](https://gh-proxy.com/https://github.com/edwin99701/BattDock/releases/download/v3.1.0/BattDock-v3.1.0-Setup.exe) ｜ [国内加速节点 2](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v3.1.0/BattDock-v3.1.0-Setup.exe)
+- **`BattDock-v3.1.0-Windows-x64-Portable.zip`**（**绿色便携版**）：免安装，解压至任意本地目录后双击 `BattDock.exe` 即可运行。
+  - 国内高速下载：[国内加速节点 1](https://gh-proxy.com/https://github.com/edwin99701/BattDock/releases/download/v3.1.0/BattDock-v3.1.0-Windows-x64-Portable.zip) ｜ [国内加速节点 2](https://gh-proxy.org/https://github.com/edwin99701/BattDock/releases/download/v3.1.0/BattDock-v3.1.0-Windows-x64-Portable.zip)
 - **`SHA256SUMS.txt`**：所有发布文件的 SHA-256 校验值清单，用于核对文件完整性。
 - **`update-summary.json`**：供软件内部直接读取的简明中文更新摘要。
-- **`VGNMouseBattery-v3.0.0-win64-UpgradeBridge.zip`**：仅供早期 `v2.2.0` 旧版平滑升级迁移使用，新用户无需手动下载。
+- **`VGNMouseBattery-v3.1.0-win64-UpgradeBridge.zip`**：仅供早期 `v2.2.0` 旧版平滑升级迁移使用，新用户无需手动下载。
 
 ### 首次启动与在线更新
 1. **开机静默自启**：在安装向导或「设置 → 常规设置」中开启开机自启，默认以 `--background` 静默驻留系统托盘，不弹出窗口。

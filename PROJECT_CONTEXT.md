@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — BattDock 权威技术架构文档
 
-> 本文档基于 **BattDock v3.0.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](./AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
+> 本文档基于 **BattDock v3.1.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](./AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
 
 ---
 
@@ -45,7 +45,7 @@
 
 ```text
 BattDock/
-├── brand.py                     # 品牌常量与版本号单一真值来源（BattDock / 3.0.0 / EXE / AUMID / 互斥量 / 仓库地址）
+├── brand.py                     # 品牌常量与版本号单一真值来源（BattDock / 3.1.0 / EXE / AUMID / 互斥量 / 仓库地址）
 ├── mouse_battery_app.py         # 主入口与核心控制器（单窗口双视图、--pick-icon-dialog 隔离子进程、工作集修剪、提醒弹窗、JS 桥、后台服务）
 ├── tray_icon.py                 # 自研独立原生 Win32 NotifyIcon 动态电池托盘控制器（含悬停回调与 Shell_NotifyIconGetRect）
 ├── tray_hover_popup.py          # 原生 WinForms 非激活托盘悬停紧凑电量浮层（Win10/11 圆角、多屏/四向任务栏锚定与限高滚动）
