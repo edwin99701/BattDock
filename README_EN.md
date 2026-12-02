@@ -16,7 +16,7 @@
 <br />
 
 <a href="https://github.com/edwin99701/BattDock/releases/latest">
-  <img src="https://img.shields.io/badge/%E2%AC%87%20Download%20Latest-BattDock%20v2.8.0-111827?style=for-the-badge" alt="Download Latest BattDock" />
+  <img src="https://img.shields.io/badge/%E2%AC%87%20Download%20Latest-BattDock%20v3.0.0-111827?style=for-the-badge" alt="Download Latest BattDock" />
 </a>
 
 </div>
@@ -34,12 +34,12 @@
 
 ## Key Features
 
-- **Multi-Brand Support**: Hardware-verified on `VGN Dragonfly F2 Pro Max`, with built-in read-only adapters (unit-tested, awaiting physical hardware verification) for wireless mice, headsets, and keyboards across Logitech / ASTRO (HID++ 2.0, G headsets & Centurion), Razer (mice, 11 keyboards, BlackShark/Kraken/Barracuda headsets), SteelSeries (Arctis/Nova/Elite/GameBuds), Corsair (SLIPSTREAM, Void/HS70/HS80/Virtuoso), HyperX (Cloud Alpha/II/III/III S/Flight/Stinger, Pulsefire), ASUS ROG / TUF, JBL Quantum, EPOS, Audeze, AKG, Skullcandy, Jabra, Poly, Fractal Design Scape, MOONDROP GM01 Pro, Alienware AW920H, Sony INZONE / PULSE 3D, AULA / MCHOSE / AJAZZ / Attack Shark / CHERRY / Rongyuan / URX / VGN / VXE / ATK keyboards & headsets, Apple Magic Keyboard, MAC-aggregated Windows Bluetooth HFP/BLE devices (iKF, Edifier, Bose, Sennheiser, Keychron, NuPhy, Royal Kludge, Akko, etc.), and a read-only Standard USB HID Battery Strength (`0x06:0x20`) catch-all provider.
-- **Native Win32 Dynamic System Tray Battery Icon & On-Demand Hover Popup**: Pixel-aligned native-style dynamic battery icon with linear fill, white-outlined charging bolt, light/dark taskbar adaptation and auto-recovery, paired with a non-activating compact battery hover popup (300ms show / 200ms hide, Win10/11 compatible) and a tray toggle for the floating widget.
-- **3-Tier & Custom Low-Battery Alerts**: Default `30% / 20% / 10%` thresholds with hysteresis, per-device overrides, system sounds, and a compact 5-second top-most mini popup that never steals fullscreen/game focus.
-- **Native Desktop Floating Widget**: Double-buffered WinForms overlay (zero extra WebView2 overhead) with single/multi-device rounded progress bars, DPI scaling, customizable opacity, size, position presets, custom label, and lock toggle.
-- **Light / Dark / System Themes & Gentle Status Motion**: Clean Win10/11-compatible dual-window UI with native taskbar click-to-toggle minimization, aligned charging indicators, gentle breathing status indicators, and full reduced-motion support.
-- **Built-In Online Updates**: Token-free GitHub Releases update checker with automatic CN mirror acceleration and silent GitHub fallback, SHA-256 verification, same-volume rollback, and zero-loss config preservation.
+- **430+ Device Coverage & Bidirectional Catalog Sync**: Hardware-verified on `VGN Dragonfly F2 Pro Max`, with built-in read-only adapters (unit-tested, awaiting physical hardware verification) covering 449 entries across 60 brand groups (mice, keyboards, headsets, earbuds, gamepads, and Bluetooth speakers), synced directly between adapters, `SUPPORTED_DEVICES.md`, and lazy-loaded UI data.
+- **Native Win32 Dynamic System Tray (3 Styles) & Hover Popup**: Switch between horizontal battery, vertical battery, and numeric tray icons with pixel-aligned rendering, light/dark taskbar adaptation, auto-recovery, and a non-activating compact hover popup.
+- **Custom Device Icons & 3-Tier Dropdown Alerts**: Supports 6 built-in solid icons plus cropped local custom icon uploads (with isolated `--pick-icon-dialog` subprocess picker), clean dropdown threshold presets, and a compact 5-second top-most mini popup that never steals game focus.
+- **Native Desktop Floating Widget & Low Background Footprint**: Double-buffered WinForms overlay with multi-device bars, edge auto-hide capsule, and automatic background working-set trimming (~10 MB idle main-process working set).
+- **Single-Window Microsoft Fluent Minimalist UI**: Clean light/dark/system single-window dual-view UI (`800×520`), WinUI 3 connected pill navigation, reduced-motion support, and native taskbar click-to-toggle minimization.
+- **Built-In Online Updates**: Token-free GitHub Releases update checker with CN mirror acceleration, 4-thread range download, low-speed failover, SHA-256 verification, same-volume rollback, and zero-loss config preservation.
 
 ---
 
@@ -74,7 +74,7 @@
 
 ## Download & Installation
 
-1. Go to [GitHub Releases](https://github.com/edwin99701/BattDock/releases/latest) and download **`BattDock-v2.8.0-Setup.exe`** (recommended Windows installer, supports custom drives/paths, standard Windows uninstall, and in-app auto-updates) or **`BattDock-v2.8.0-Windows-x64-Portable.zip`** (portable archive).
+1. Go to [GitHub Releases](https://github.com/edwin99701/BattDock/releases/latest) and download **`BattDock-v3.0.0-Setup.exe`** (recommended Windows installer, supports custom drives/paths, standard Windows uninstall, and in-app auto-updates) or **`BattDock-v3.0.0-Windows-x64-Portable.zip`** (portable archive).
 2. Run the installer or extract the ZIP and launch **`BattDock.exe`** (requires Windows 10 22H2 x64+ or Windows 11 x64).
 3. Settings are stored in `%LOCALAPPDATA%\BattDock\config.json` and preserved across updates. Legacy `VGNMouseBattery` configurations and autostart entries migrate automatically on first launch.
 

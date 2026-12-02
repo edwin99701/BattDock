@@ -1,17 +1,17 @@
 # PROJECT_CONTEXT.md — BattDock 权威技术架构文档
 
-> 本文档基于 **BattDock v2.8.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](./AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
+> 本文档基于 **BattDock v3.0.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](./AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
 
 ---
 
 ## 1. 软件定位及主要功能
 
 - **软件正式名称**：**BattDock**（轻量化 Windows 无线外设电量管理工具，开源协议 MIT）
-- **核心定位**：免安装第三方厂商驱动套件、免内核驱动，在一处轻量双主题桌面界面与系统托盘中，通过只读 USB HID 与 Windows 蓝牙接口统一监控多品牌无线鼠标、无线键盘、无线耳机与分体耳塞的实时电量。
+- **核心定位**：免安装第三方厂商驱动套件、免内核驱动，在一处轻量双主题单窗口界面与系统托盘中，通过只读 USB HID 与 Windows 蓝牙接口统一监控多品牌无线鼠标、无线键盘、无线耳机、分体耳塞、游戏手柄与蓝牙音箱的实时电量。
 - **主要功能**：
-  - 多品牌外设实时电量监控、充电/充满/休眠状态识别与分体耳塞（左/右/盒）三列展示；
-  - 原生 Win32 系统托盘动态矢量电池图标（随电量/充电/三级低电量动态变色）与实时右键菜单；
-  - 现代双窗口架构（主窗口 + 独立设置中心，浅色/深色/跟随系统主题与 Win10/11 圆角兼容）；
+  - 多品牌外设实时电量监控、充电/充满/休眠状态识别、自定义外设图标（6 种内置实心剪影 + 本地图片裁切）与分体耳塞（左/右/盒）三列展示；
+  - 原生 Win32 系统托盘动态矢量电池图标（横向电池 / 竖向电池 / 纯数字三种样式，随电量/充电/三级低电量动态变色）与实时右键菜单；
+  - 现代单窗口双视图架构（主视图 + 内嵌 Fluent 设置中心，浅色/深色/跟随系统主题与 Win10/11 直角外框兼容，闲置自动工作集修剪与子进程隔离文件选框）；
   - 每设备独立三级低电量提醒（滞回防抖、原生 WinForms 不抢焦点紧凑弹窗 + 系统通知 + 提示音）；
   - 原生 WinForms 轻量桌面悬浮窗（品牌精简显示、自定义名称、位置锁定、托盘双向开关）；
   - 零 Token GitHub Releases 在线更新（国内多节点高速通道优先 + 静默回退 GitHub、SHA-256 校验、同盘回滚与自动重启）；
@@ -45,8 +45,8 @@
 
 ```text
 BattDock/
-├── brand.py                     # 品牌常量与版本号单一真值来源（BattDock / 2.8.0 / EXE / AUMID / 互斥量 / 仓库地址）
-├── mouse_battery_app.py         # 主入口与核心控制器（主窗口/设置窗口生命周期、提醒弹窗、状态机、JS 桥、后台服务）
+├── brand.py                     # 品牌常量与版本号单一真值来源（BattDock / 3.0.0 / EXE / AUMID / 互斥量 / 仓库地址）
+├── mouse_battery_app.py         # 主入口与核心控制器（单窗口双视图、--pick-icon-dialog 隔离子进程、工作集修剪、提醒弹窗、JS 桥、后台服务）
 ├── tray_icon.py                 # 自研独立原生 Win32 NotifyIcon 动态电池托盘控制器（含悬停回调与 Shell_NotifyIconGetRect）
 ├── tray_hover_popup.py          # 原生 WinForms 非激活托盘悬停紧凑电量浮层（Win10/11 圆角、多屏/四向任务栏锚定与限高滚动）
 ├── floating_widget.py           # 原生 WinForms 桌面悬浮窗、极简动态电池绘图、Win10/11 圆角与细边工具、提示音
@@ -77,14 +77,14 @@ BattDock/
 │   ├── xinput_provider.py       # Windows 原生只读 XInput 游戏手柄检测与电量等级适配器
 │   └── bluetooth_provider.py    # Windows SetupAPI DEVPKEY_Device_BatteryLevel MAC 聚合 + AirPods Continuity BLE 解析
 ├── ui/
-│   ├── common.css               # 设计令牌、浅/深双主题、配色方案、--ui-zoom 圆角补偿、Win10 边框对齐与轻量动效
-│   ├── index.html               # 主窗口（多设备卡片、低电量高亮卡、分体耳塞三列卡、空状态、底栏更新胶囊）
-│   ├── settings.html            # 独立设置中心（6 分类导航、设备拖拽排序卡片、手动识别、支持设备子页、关于与一键复制/导出诊断）
+│   ├── common.css               # Fluent 设计令牌、浅/深双主题、--ui-zoom 补偿、下拉菜单与轻量动效
+│   ├── index.html               # 单窗口双视图界面（主视图设备卡/空状态/更新条 + 内嵌 6 分类设置中心/支持设备懒加载子页）
+│   ├── supported_devices.json   # 由 providers/supported_devices.py 生成的支持设备清单索引（点击「查看清单」时按需懒加载）
 │   └── alert.html               # v1.x 遗留静态提醒模板（当前运行时由原生 WinForms 弹窗替代，保留未删）
 ├── assets/
 │   ├── app_logo.png             # 512x512 纯黑圆角底 + 白色无线外设主 Logo（透明背景）
 │   ├── app_icon.ico             # 9 规格多分辨率 Windows ICO（16–256px）
-│   └── icons/*.svg              # mouse.svg / headset.svg / keyboard.svg / gamepad.svg / other.svg 统一实心矢量图标
+│   └── icons/*.svg              # mouse / headset / earbuds / keyboard / gamepad / speaker / other 统一实心矢量图标
 ├── installer/
 │   ├── BattDock.iss             # Inno Setup 6 安装脚本（UTF-8 BOM，管理员安装 + users-modify + runasoriginaluser）
 │   └── ChineseSimplified.isl    # 简体中文安装向导语言包（UTF-8 BOM，Microsoft YaHei UI）
@@ -177,7 +177,7 @@ BattDock/
 - **去重与防冲突**：
   - 单次 `hid.enumerate(0, 0)` 快照共享给全部 HID 适配器，异常隔离；
   - `DeviceManager` 优先用适配器返回的 `hid_path` 关联已认领的物理 HID 分组。路径缺失时只有 VID:PID 对应单一物理组才回退认领。标准 HID 与 XInput 跳过已认领组；
-  - 设置页和 [支持设备清单](SUPPORTED_DEVICES.md#当前完整匹配索引) 中的匹配索引使用 `python -m providers.supported_devices` 生成。设置页保留离线可用的数据块，通用协议与可选 WinRT BLE 的条件在索引中记录；
+  - 设置页和 [支持设备清单](SUPPORTED_DEVICES.md#当前完整匹配索引) 中的匹配索引使用 `python -m providers.supported_devices` 生成；前端数据外置在 `ui/supported_devices.json` 并按需懒加载，通用协议与可选 WinRT BLE 的条件在索引中记录；
   - 同 `device_id` 按 `在线 > 有电量 > 充电中 > 已验证` 评分去重；
   - `sanitize_device_reading()` 统一通过 `providers/device_naming.py` 规范化显示名并强制保护「离线/未知电量绝不伪造 `0%`」。
 - **已验证核心协议基线（`vgn_battery.py`，不可破坏）**：
@@ -231,7 +231,7 @@ BattDock/
 
 ## 13. GitHub 仓库及发布流程
 
-- **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v2.8.0`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
+- **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v3.0.0`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
 - **旧仓库迁移与重定向兼容说明**：仓库已正式更名为 `BattDock`，经 Python 3.12 实网测试验证，旧版客户端（`v2.2.0–v2.7.4`）使用的旧 GitHub API、`releases/latest/download/update-summary.json`、`SHA256SUMS.txt` 及安装包/便携版直连与全部 4 个国内加速节点均通过 GitHub 301 重定向正常可用；未来版本统一使用新仓库地址（切勿在同账号下重建同名旧仓库 `wireless-peripheral-battery-monitor`，以免覆盖重定向）。
 - **标准构建与发布流程**：
   1. 版本递增：同步更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss` 默认版本、`CHANGELOG.md`、`PROGRESS.md`、`PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。

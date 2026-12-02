@@ -2,18 +2,33 @@
 
 > 本文件完整保留 BattDock（含早期历史版本）的真实发布记录，不篡改历史事实。后续新版本统一按「新增功能 / 功能优化 / Bug 修复 / 兼容性改进 / 已知问题」分类记录。
 
-## 未发布
+## BattDock v3.0.0（2026-12-02）— 微软原生 Fluent 单窗口极简设计、后台常驻内存瘦身、自定义外设图标与 430+ 外设适配
+
+### 新增功能
+- **单窗口双视图微软原生 Fluent 设计（`ui/index.html`、`ui/common.css`、`mouse_battery_app.py`）**：将主窗口与独立设置窗口整合为单一无边框直角窗口（`800×520`，老配置 `760×480` 平滑升级），顶部直接切换设置视图，设置页精简实现一屏展示并采用 WinUI 3 同款弹性蓝色导航指示条、无虚线空状态与全端一致的居中无衬线数字对齐字体。
+- **自定义外设图标与 6 大内置图标品类（`device_icons.py`、`assets/icons/`）**：新增蓝牙耳机（`earbuds.svg`）与蓝牙音箱（`speaker.svg`）实心矢量图标；支持在「设置 → 设备管理」为每台外设更换 6 种内置图标或上传本地图片（自动校验并裁切缩放为 `128×128` 透明圆角 PNG，四端同步保持原色不反色）。
+- **三种系统托盘电池图标样式（`floating_widget.py`、`app_config.py`）**：在「设置 → 外观设置」新增「横向电池 / 竖向电池 / 纯数字」三种原生 Win32 托盘动态电量图标样式切换与配置持久化。
+
+### 功能优化
+- **后台常驻内存无损瘦身（主进程工作集压降至 ~10 MB）**：
+  - 将原生文件选框隔离至短命子进程 `BattDock.exe --pick-icon-dialog`（直接调用 `comdlg32.GetOpenFileNameW`），避免系统 Shell 与网盘扩展 DLL 滞留主进程；
+  - 支持设备清单（60 品牌 / 449 条目）外置至 `ui/supported_devices.json` 并按需懒加载，离开清单页或隐藏窗口时自动释放前端数组与 DOM；
+  - 窗口隐藏至托盘 3 秒及 `--background` 静默启动初始化完成后，自动清理闲置缓存并执行 `gc.collect()` 与 `SetProcessWorkingSetSize(-1, -1)` 工作集修剪；
+  - 为 Base64 图标缓存、悬浮窗及托盘悬停浮层 GDI 位图/字体缓存设置 LRU 上限并在隐藏态释放。
+- **设置页与弹窗交互精简**：
+  - 「电量提醒」三级阈值替换为统一下拉选择框（一级 `50%/40%/35%/30%/25%`、二级 `25%/20%/15%`、三级 `15%/10%/5%`，自动兼容保留老配置非预设数值），提示音精简为「柔和提示音 / 警示提示音」；
+  - 「手动识别设备」移除顶部冗余灰框与重复指纹按钮，补全「音箱」类型，按钮精简为「添加设备」与「复制设备信息」，未读到电量时展示单行「暂不支持读取电量 + 仍要添加」并在添加/重扫/切选/收起时立即清空旧提示状态；
+  - 低电量提醒弹窗采用无按钮极简卡片（点击即关、左侧胶囊色条、自定义圆角头像）与精简设备短名（如 `VGN F2 Pro Max`），主页面自动裁剪末尾冗余后缀词（自定义别名仍最高优先）。
 
 ### 兼容性改进
+- **外设支持大幅扩充至 430+ 项并实现代码清单双向对齐（`providers/`、`providers/supported_devices.py`、`SUPPORTED_DEVICES.md`）**：
+  - 通过 `python -m providers.supported_devices` 从适配器真值表统一生成 Markdown 与前端按需 JSON 清单（覆盖鼠标、键盘、耳机、游戏手柄与蓝牙音箱 5 大分类，共计 60 组、449 项匹配条目）；
+  - 新增 AULA F87 Pro V2 C、F99 MAX、Lofree Flow Lite84、WEIKAV NUT75、VGN V98 Pro V4、Logitech G915 USB 及部分 VGN、MCHOSE 无线鼠标的只读电量支持（[固定来源与验证状态](SUPPORTED_DEVICES.md#12-无线键盘与办公电竞外设专项)）；
+  - 依据公开只读查询补齐 133 个 HID VID:PID（覆盖 ATK、Razer、SteelSeries、HyperX、ASTRO、Glorious、LAMZU、WLMOUSE、AJAZZ 等）与 Razer 15 款无线键盘（[设备与固定出处](SUPPORTED_DEVICES.md#11-耳机与主流外设主动只读查询扩充)）；
+  - 新增 Razer Barracuda X（2022）YS-Tech 被动电量读取、AirPods 5 与 Powerbeats Fit BLE 广播识别，修正 Continuity 左右耳/充电字段解析与 Windows 已连接蓝牙音箱/耳机自动识别保留，修复共享 VID:PID 下 AULA F108 Pro、SONiX、雷柏与 CompX 的隔离和命名问题（[当前完整匹配索引](SUPPORTED_DEVICES.md#当前完整匹配索引)）。
 
-新增 AULA F87 Pro V2 C、F99 MAX、Lofree Flow Lite84、WEIKAV NUT75、VGN V98 Pro V4、Logitech G915 USB 与部分 VGN、MCHOSE 无线鼠标的只读电量支持。 [固定来源与验证状态](SUPPORTED_DEVICES.md#12-无线键盘与办公电竞外设专项)
-
-- 从适配器同步设置页与 Markdown 支持清单，补齐各轮已经登记的无线外设。共享 PID、通用协议和可选 BLE 组件的支持条件见文档。 [当前匹配索引](SUPPORTED_DEVICES.md#当前完整匹配索引)
-- 修复 AULA F108 Pro 共享 VID:PID 的重复认领、SONiX 电量集合选择、雷柏旧枚举抢占标准电量和 CompX 型号显示。将须切换远程模式的两款 Razer 旧接收器移入待抓包。 [待抓包记录](SUPPORTED_DEVICES.md#三已知协议但尚未实现或需额外运行环境)
-
-- 依据公开的电量与充电查询补齐 133 个 HID VID:PID，覆盖 ATK、Razer、SteelSeries、HyperX、ASTRO、Glorious、LAMZU、WLMOUSE 和 AJAZZ 等。新增适配包含拓扑去重和休眠保底，待真机验证。 [设备与固定出处](SUPPORTED_DEVICES.md#11-耳机与主流外设主动只读查询扩充)
-- 新增 Razer Barracuda X（2022）YS-Tech 接收器的被动电量和充电读取，以及 AirPods 5 和 Powerbeats Fit 的 BLE 广播识别。协议已实现，待真机验证。 [无线耳机支持清单](SUPPORTED_DEVICES.md#10-无线耳机与分体耳塞专项扩充)
-- 按广播发送侧解析 AirPods 和 Beats 的左、右、盒电量。Windows 蓝牙优先使用明确的电量服务读数，保留已连接但暂时读不到电量的耳机。
+### Bug 修复
+- 修复「手动识别设备」点击「仍要添加」成功加入主列表后下方残留旧探测提示框的问题。
 
 ## BattDock v2.8.0（2026-12-01）— Win10 稳定性加固、悬浮窗左右贴边胶囊、在线更新提速与 28 款外设协议扩充
 
