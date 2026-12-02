@@ -258,27 +258,29 @@ def device_entries() -> list[Entry]:
     return sorted(entries, key=lambda e: (e.brand.casefold(), e.name.casefold(), e.kind, e.identifier, e.condition))
 
 
-def _ui_data(entries: list[Entry]) -> str:
+def build_ui_catalog(entries: list[Entry] | None = None) -> list[dict]:
+    """构建支持设备清单 JSON 数据（供前端点击「查看清单」时按需懒加载）。"""
+    rows = entries if entries is not None else device_entries()
     groups = defaultdict(dict)
-    for entry in entries:
+    for entry in rows:
         kind = "headset" if entry.kind == "earbuds" else entry.kind
         brand = DISPLAY_BRANDS.get(entry.brand, entry.brand)
         groups[brand].setdefault((entry.name, kind), set()).add(entry.connection)
 
-    data = [
-        {"brand": brand, "items": [
-            {"name": name, "kind": kind, "conn": " / ".join(sorted(connections - {HID} or connections))}
-            for (name, kind), connections in items.items()
-        ]}
+    return [
+        {
+            "brand": brand,
+            "items": [
+                {"name": name, "kind": kind, "conn": " / ".join(sorted(connections - {HID} or connections))}
+                for (name, kind), connections in items.items()
+            ],
+        }
         for brand, items in groups.items()
     ]
-    # 保持每个型号占一行，便于审阅清单差异。
-    lines = ["  const BRAND_CATALOG = ["]
-    for group in data:
-        lines.extend(("    {", f'      "brand": {json.dumps(group["brand"], ensure_ascii=False)},', '      "items": ['))
-        lines.extend("        " + json.dumps(item, ensure_ascii=False) + "," for item in group["items"])
-        lines.extend(("      ]", "    },"))
-    return "\n".join([*lines, "  ];"])
+
+
+def _ui_json(entries: list[Entry]) -> str:
+    return json.dumps(build_ui_catalog(entries), ensure_ascii=False, indent=2) + "\n"
 
 
 def _markdown_data(entries: list[Entry]) -> str:
@@ -297,19 +299,18 @@ def _markdown_data(entries: list[Entry]) -> str:
 
 
 def render_catalogs(root: Path) -> dict[Path, str]:
-    """只替换生成块，保留 HTML 交互以及 Markdown 的来源和历史。"""
+    """同步更新 SUPPORTED_DEVICES.md 索引块与按需加载的 ui/supported_devices.json。"""
     entries = device_entries()
-    replacements = (
-        ("SUPPORTED_DEVICES.md", "<!-- BEGIN DEVICE INVENTORY -->", "<!-- END DEVICE INVENTORY -->", _markdown_data(entries)),
-        ("ui/index.html", "  // BEGIN DEVICE INVENTORY", "  // END DEVICE INVENTORY", _ui_data(entries)),
-    )
-    result = {}
-    for filename, start, end, body in replacements:
-        path = root / filename
-        text = path.read_text(encoding="utf-8")
-        before, remainder = text.split(start + "\n", 1)
-        _, after = remainder.split("\n" + end, 1)
-        result[path] = f"{before}{start}\n{body}\n{end}{after}"
+    result: dict[Path, str] = {}
+
+    md_path = root / "SUPPORTED_DEVICES.md"
+    md_text = md_path.read_text(encoding="utf-8")
+    start, end = "<!-- BEGIN DEVICE INVENTORY -->", "<!-- END DEVICE INVENTORY -->"
+    before, remainder = md_text.split(start + "\n", 1)
+    _, after = remainder.split("\n" + end, 1)
+    result[md_path] = f"{before}{start}\n{_markdown_data(entries)}\n{end}{after}"
+
+    result[root / "ui" / "supported_devices.json"] = _ui_json(entries)
     return result
 
 

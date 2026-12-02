@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import gc
 import json
 import logging
 import os
@@ -17,6 +18,185 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+
+PICK_ICON_DIALOG_FLAG = "--pick-icon-dialog"
+
+
+def _write_cli_stdout_utf8(text: str) -> None:
+    """将 UTF-8 结果可靠写入标准输出管道（兼容 --windowed 无控制台子进程）。"""
+    payload = text.encode("utf-8")
+    stream = getattr(sys, "stdout", None)
+    buf = getattr(stream, "buffer", None) if stream is not None else None
+    if buf is not None:
+        try:
+            buf.write(payload)
+            buf.flush()
+            return
+        except OSError:
+            pass
+    if stream is not None:
+        try:
+            stream.write(text)
+            stream.flush()
+            return
+        except OSError:
+            pass
+    if sys.platform == "win32":
+        try:
+            k32 = ctypes.windll.kernel32
+            k32.GetStdHandle.argtypes = [wintypes.DWORD]
+            k32.GetStdHandle.restype = wintypes.HANDLE
+            k32.WriteFile.argtypes = [
+                wintypes.HANDLE,
+                ctypes.c_void_p,
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD),
+                ctypes.c_void_p,
+            ]
+            k32.WriteFile.restype = wintypes.BOOL
+            h_out = k32.GetStdHandle(wintypes.DWORD(-11 & 0xFFFFFFFF))
+            if h_out and h_out != wintypes.HANDLE(-1).value:
+                written = wintypes.DWORD(0)
+                k32.WriteFile(h_out, payload, len(payload), ctypes.byref(written), None)
+                return
+        except Exception:
+            pass
+    try:
+        os.write(1, payload)
+    except OSError:
+        pass
+
+
+def _open_native_icon_file_dialog(title: str = "选择设备自定义图标") -> str:
+    """在极简短命子进程中调用原生 Win32 GetOpenFileNameW，退出后彻底释放系统 Shell/网盘扩展 DLL。"""
+    if sys.platform != "win32":
+        return ""
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+    class _OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ("lStructSize", wintypes.DWORD),
+            ("hwndOwner", wintypes.HWND),
+            ("hInstance", wintypes.HINSTANCE),
+            ("lpstrFilter", ctypes.c_void_p),
+            ("lpstrCustomFilter", ctypes.c_void_p),
+            ("nMaxCustFilter", wintypes.DWORD),
+            ("nFilterIndex", wintypes.DWORD),
+            ("lpstrFile", ctypes.c_void_p),
+            ("nMaxFile", wintypes.DWORD),
+            ("lpstrFileTitle", ctypes.c_void_p),
+            ("nMaxFileTitle", wintypes.DWORD),
+            ("lpstrInitialDir", ctypes.c_void_p),
+            ("lpstrTitle", ctypes.c_void_p),
+            ("Flags", wintypes.DWORD),
+            ("nFileOffset", wintypes.WORD),
+            ("nFileExtension", wintypes.WORD),
+            ("lpstrDefExt", ctypes.c_void_p),
+            ("lCustData", ctypes.c_ssize_t),
+            ("lpfnHook", ctypes.c_void_p),
+            ("lpTemplateName", ctypes.c_void_p),
+            ("pvReserved", ctypes.c_void_p),
+            ("dwReserved", wintypes.DWORD),
+            ("FlagsEx", wintypes.DWORD),
+        ]
+
+    # 可选 QA 自动取消定时（仅当显式设置 BATTDOCK_PICK_DIALOG_AUTO_CLOSE_MS 时启用）
+    auto_close_raw = str(os.environ.get("BATTDOCK_PICK_DIALOG_AUTO_CLOSE_MS") or "").strip()
+    auto_close_ms = int(auto_close_raw) if auto_close_raw.isdigit() else 0
+    stop_watcher = threading.Event()
+    if auto_close_ms > 0:
+        cur_pid = os.getpid()
+
+        def _auto_close_dialog() -> None:
+            deadline = time.monotonic() + max(0.15, auto_close_ms / 1000.0)
+            user32 = ctypes.windll.user32
+            enum_cb_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            while not stop_watcher.is_set() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if stop_watcher.is_set():
+                return
+            for _ in range(25):
+                if stop_watcher.is_set():
+                    return
+                closed_any = False
+
+                def _cb(hwnd, _lp):
+                    nonlocal closed_any
+                    pid = wintypes.DWORD(0)
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    if int(pid.value) == cur_pid and user32.IsWindowVisible(hwnd):
+                        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+                        closed_any = True
+                    return True
+
+                cb = enum_cb_t(_cb)
+                try:
+                    user32.EnumWindows(cb, 0)
+                except Exception:
+                    break
+                if closed_any:
+                    break
+                time.sleep(0.06)
+
+        threading.Thread(target=_auto_close_dialog, daemon=True).start()
+
+    ole32 = ctypes.windll.ole32
+    co_inited = False
+    try:
+        hr = int(ole32.CoInitializeEx(None, 0x2))  # COINIT_APARTMENTTHREADED
+        co_inited = hr in (0, 1)
+    except Exception:
+        pass
+    try:
+        comdlg32 = ctypes.windll.comdlg32
+        comdlg32.GetOpenFileNameW.argtypes = [ctypes.POINTER(_OPENFILENAMEW)]
+        comdlg32.GetOpenFileNameW.restype = wintypes.BOOL
+
+        file_buf = ctypes.create_unicode_buffer(32768)
+        filter_raw = "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.ico)\0*.png;*.jpg;*.jpeg;*.webp;*.ico\0\0"
+        filter_buf = ctypes.create_unicode_buffer(filter_raw, len(filter_raw))
+        title_buf = ctypes.create_unicode_buffer(title)
+        ofn = _OPENFILENAMEW()
+        ofn.lStructSize = ctypes.sizeof(_OPENFILENAMEW)
+        ofn.hwndOwner = 0
+        ofn.lpstrFilter = ctypes.addressof(filter_buf)
+        ofn.nFilterIndex = 1
+        ofn.lpstrFile = ctypes.addressof(file_buf)
+        ofn.nMaxFile = len(file_buf)
+        ofn.lpstrTitle = ctypes.addressof(title_buf)
+        # OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY
+        ofn.Flags = 0x00080000 | 0x00001000 | 0x00000800 | 0x00000008 | 0x00000004
+        if comdlg32.GetOpenFileNameW(ctypes.byref(ofn)):
+            return str(file_buf.value or "").strip()
+        return ""
+    finally:
+        stop_watcher.set()
+        if co_inited:
+            try:
+                ole32.CoUninitialize()
+            except Exception:
+                pass
+
+
+def _run_pick_icon_dialog_cli(argv: Optional[list[str]] = None) -> int:
+    """极简子进程入口（--pick-icon-dialog）：仅弹系统文件选框并向 stdout 输出 JSON 路径后立即退出。"""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if PICK_ICON_DIALOG_FLAG not in args:
+        return -1
+    selected = _open_native_icon_file_dialog("选择设备自定义图标")
+    _write_cli_stdout_utf8(json.dumps({"path": selected}, ensure_ascii=False) + "\n")
+    return 0
+
+
+# 隔离文件选框子进程：在加载 webview / CLR / PIL / 外设适配器之前直接早退，保持子进程极速启动与瞬时回收
+if __name__ == "__main__" and PICK_ICON_DIALOG_FLAG in sys.argv[1:]:
+    sys.exit(_run_pick_icon_dialog_cli(sys.argv[1:]))
 
 import webview
 
@@ -77,6 +257,7 @@ from updater import (
 from device_icons import (
     canonical_device_icon_kind,
     cleanup_unused_custom_icons,
+    clear_custom_icon_cache,
     get_custom_icon_data_url,
     get_device_icons_svg_map,
     render_custom_or_device_icon_pil,
@@ -121,6 +302,7 @@ from providers.device_naming import (
     format_alert_device_name,
     format_connection_mode_cn,
     format_device_subtitle,
+    format_main_device_name,
     resolve_compact_device_label,
     resolve_tray_hover_device_names,
 )
@@ -139,6 +321,7 @@ if sys.platform == "win32":
             pass
 
 UI_MAIN_HTML = RESOURCE_DIR / "ui" / "index.html"
+UI_SUPPORTED_DEVICES_JSON = RESOURCE_DIR / "ui" / "supported_devices.json"
 APP_ICON_ICO = RESOURCE_DIR / "assets" / "app_icon.ico"
 
 WINDOW_TITLE = APP_MAIN_TITLE
@@ -150,7 +333,84 @@ SETTINGS_DEFAULT_SIZE = (840, 742)
 ALERT_SIZE = (260, 54)
 ALERT_DURATION_SEC = 5.0
 TRAY_MOUSE_HOLD_SEC = 10 * 60
+BACKGROUND_TRIM_DELAY_SEC = 3.0
 UPDATE_INSTALL_STATUSES = ("downloading", "verifying", "preparing", "restarting")
+
+
+def trim_process_working_set() -> bool:
+    """触发垃圾回收并向操作系统归还当前进程闲置工作集内存页，不破坏后台监控与窗口秒开。"""
+    gc.collect()
+    if "System" in sys.modules:
+        try:
+            sys.modules["System"].GC.Collect()
+        except Exception:
+            pass
+    if sys.platform != "win32":
+        return False
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        hproc = k32.GetCurrentProcess()
+        k32.SetProcessWorkingSetSize.argtypes = [wintypes.HANDLE, ctypes.c_size_t, ctypes.c_size_t]
+        k32.SetProcessWorkingSetSize.restype = wintypes.BOOL
+        neg1 = ctypes.c_size_t(-1).value
+        ok = bool(k32.SetProcessWorkingSetSize(hproc, neg1, neg1))
+        try:
+            k32.K32EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+            k32.K32EmptyWorkingSet.restype = wintypes.BOOL
+            if k32.K32EmptyWorkingSet(hproc):
+                ok = True
+        except Exception:
+            try:
+                psapi = ctypes.windll.psapi
+                psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+                psapi.EmptyWorkingSet.restype = wintypes.BOOL
+                if psapi.EmptyWorkingSet(hproc):
+                    ok = True
+            except Exception:
+                pass
+        return ok
+    except Exception:
+        return False
+
+
+def _build_pick_icon_dialog_cmd() -> list[str]:
+    """构造隔离文件选框子进程命令行（打包版复调 BattDock.exe，源码版复调当前脚本）。"""
+    if IS_FROZEN:
+        return [sys.executable, PICK_ICON_DIALOG_FLAG]
+    return [sys.executable, str(Path(__file__).resolve()), PICK_ICON_DIALOG_FLAG]
+
+
+def _run_pick_icon_dialog_subprocess() -> str:
+    """拉起短命隔离子进程弹出系统文件选框并读取选中路径，退出后立即释放全部 Shell/网盘扩展 DLL。"""
+    cmd = _build_pick_icon_dialog_cmd()
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "env": env,
+    }
+    if sys.platform == "win32":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    proc = subprocess.run(cmd, **kwargs)
+    raw = (proc.stdout or b"").decode("utf-8", errors="replace").strip()
+    if not raw:
+        return ""
+    for line in reversed(raw.splitlines()):
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("{"):
+            try:
+                data = json.loads(line)
+                if isinstance(data, dict):
+                    return str(data.get("path") or "").strip()
+            except Exception:
+                pass
+        return line
+    return ""
 
 
 # ================= Windows 10 / 11 通用窗口辅助（不依赖 Win11 专属特效） =================
@@ -1061,6 +1321,8 @@ class MouseBatteryApp:
         self._active_settings_section: str = "general"
         self._reveal_lock = threading.Lock()
         self._window_lock = threading.Lock()
+        self._mem_trim_lock = threading.Lock()
+        self._mem_trim_timer: Optional[threading.Timer] = None
         self._recreating_main = False
         self._quitting = False
         self._os_shutting_down = False
@@ -1171,7 +1433,7 @@ class MouseBatteryApp:
             if not include_hidden and pref.hidden:
                 continue
             tiers = get_device_tiers(self.cfg, dev.device_id)
-            display_name = pref.alias or dev.name
+            display_name = format_main_device_name(dev, alias=pref.alias)
             is_stale = bool(getattr(dev, "stale", False) or (not dev.online))
             live_pct = None if is_stale else dev.percent
             last_ok_ts = getattr(dev, "last_success_ts", None)
@@ -1672,13 +1934,54 @@ class MouseBatteryApp:
         except Exception:
             pass
 
+    def _cancel_background_memory_trim(self) -> None:
+        with self._mem_trim_lock:
+            tmr = self._mem_trim_timer
+            self._mem_trim_timer = None
+        if tmr is not None:
+            try:
+                tmr.cancel()
+            except Exception:
+                pass
+
+    def _schedule_background_memory_trim(self, delay_sec: float = BACKGROUND_TRIM_DELAY_SEC) -> None:
+        """在主窗口隐藏至托盘或静默后台启动完成后延迟修剪闲置工作集内存。"""
+        if self._quitting:
+            return
+        self._cancel_background_memory_trim()
+        wait_s = max(0.1, float(delay_sec))
+        tmr = threading.Timer(wait_s, self._run_background_memory_trim)
+        tmr.daemon = True
+        with self._mem_trim_lock:
+            if self._quitting:
+                return
+            self._mem_trim_timer = tmr
+        tmr.start()
+
+    def _run_background_memory_trim(self) -> bool:
+        with self._mem_trim_lock:
+            self._mem_trim_timer = None
+        if self._quitting or self._allow_show or self._is_ui_window_visible(self.window, self.hwnd):
+            return False
+        clear_custom_icon_cache()
+        try:
+            self.tray_hover_popup.trim_caches()
+        except Exception:
+            pass
+        try:
+            self.floating_widget.trim_caches()
+        except Exception:
+            pass
+        return trim_process_working_set()
+
     def _hide_main_window(self) -> None:
-        """统一隐藏主窗口至托盘（不销毁窗口实例，同时彻底清除交互残留状态）。"""
+        """统一隐藏主窗口至托盘（不销毁窗口实例，同时彻底清除交互残留状态并延迟修剪工作集）。"""
         self._allow_show = False
         self._drag_state.pop("main", None)
         if _is_window_alive(self.window, self.hwnd):
             self._reset_window_interaction_state(self.window, hiding=True)
             _set_form_visibility(self.window, visible=False, opacity=0.0)
+        self._schedule_background_memory_trim(BACKGROUND_TRIM_DELAY_SEC)
 
     def _on_main_window_closing(self) -> bool:
         """拦截任务栏右键关闭、Alt+F4 与系统 WM_CLOSE，统一遵循 close_to_tray 设置。"""
@@ -1746,6 +2049,7 @@ class MouseBatteryApp:
         """响应任务栏点击恢复或系统还原：同步圆角/最大化状态、清除残留高亮并刷新最新电量。"""
         if self._quitting or not _is_window_alive(self.window, self.hwnd):
             return
+        self._cancel_background_memory_trim()
         if self.hwnd:
             try:
                 user32 = ctypes.windll.user32
@@ -1835,6 +2139,7 @@ class MouseBatteryApp:
         """从系统托盘、悬浮窗双击或重复运行 EXE 唤出单一主窗口并切换至目标视图。"""
         if self._quitting:
             return
+        self._cancel_background_memory_trim()
         self._hide_tray_hover_popup(instant=True)
         if view in ("main", "settings"):
             self.set_active_view(view, section or ("general" if view == "settings" else self._active_settings_section))
@@ -2145,8 +2450,25 @@ class MouseBatteryApp:
         self._sync_floating_widget()
         return {"ok": True, "custom_icon": custom_val, "state": self._build_state_dict()}
 
+    def get_supported_devices_catalog(self) -> list[dict[str, Any]]:
+        """按需读取支持设备清单 JSON（前端点击「查看清单」时才拉取，不常驻主进程/前端内存）。"""
+        try:
+            if UI_SUPPORTED_DEVICES_JSON.is_file():
+                data = json.loads(UI_SUPPORTED_DEVICES_JSON.read_text(encoding="utf-8"))
+                if isinstance(data, list):
+                    return data
+        except Exception as exc:
+            logging.getLogger(__name__).warning("读取 supported_devices.json 失败，回退动态构建: %s", exc)
+        try:
+            from providers.supported_devices import build_ui_catalog
+
+            return build_ui_catalog()
+        except Exception as exc:
+            logging.getLogger(__name__).warning("动态构建支持设备清单失败: %s", exc)
+            return []
+
     def choose_device_icon_file(self, device_id: str) -> dict[str, Any]:
-        """在独立 STA 线程弹出原生文件选择框（不阻塞 UI 线程），选定后即时更新并推送状态。"""
+        """拉起短命隔离子进程弹出原生文件选择框（不污染主进程内存），选定后即时更新并推送状态。"""
         did = str(device_id or "").strip()
         if not did:
             return {"ok": False, "error": "未指定设备"}
@@ -2157,30 +2479,7 @@ class MouseBatteryApp:
 
         def _worker() -> None:
             try:
-                import System.Threading as SysThread
-                import System.Windows.Forms as WinForms
-
-                holder = {"path": ""}
-
-                def _sta_run() -> None:
-                    dlg = WinForms.OpenFileDialog()
-                    try:
-                        dlg.Title = "选择设备自定义图标"
-                        dlg.Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.ico)|*.png;*.jpg;*.jpeg;*.webp;*.ico"
-                        dlg.Multiselect = False
-                        dlg.CheckFileExists = True
-                        if dlg.ShowDialog() == WinForms.DialogResult.OK:
-                            holder["path"] = str(dlg.FileName or "")
-                    finally:
-                        dlg.Dispose()
-
-                t = SysThread.Thread(SysThread.ThreadStart(_sta_run))
-                t.SetApartmentState(SysThread.ApartmentState.STA)
-                t.IsBackground = True
-                t.Start()
-                t.Join()
-
-                selected = holder["path"]
+                selected = _run_pick_icon_dialog_subprocess()
                 if not selected:
                     return
                 res = self.set_device_custom_icon_from_path(did, selected)
@@ -2933,9 +3232,16 @@ class MouseBatteryApp:
                     color=icon_rgba,
                     corner_radius=5.0 * scale,
                 )
-                buf = io.BytesIO()
-                pil_ic.save(buf, format="PNG")
-                ms = MemoryStream(buf.getvalue())
+                try:
+                    buf = io.BytesIO()
+                    pil_ic.save(buf, format="PNG")
+                    png_bytes = buf.getvalue()
+                finally:
+                    try:
+                        pil_ic.close()
+                    except Exception:
+                        pass
+                ms = MemoryStream(png_bytes)
                 gdi_icon = GdiImage.FromStream(ms)
 
                 form = WinForms.Form()
@@ -3014,8 +3320,18 @@ class MouseBatteryApp:
                     if not is_windows_11():
                         paint_winforms_rounded_border(g, form.Width, form.Height, 8.0 * scale, border_col)
 
+                tt = None
+                if disp_name != full_name or w_line1 > text_w:
+                    tt = WinForms.ToolTip()
+                    tt.AutoPopDelay = 5000
+                    tt.InitialDelay = 250
+                    tt.ShowAlways = True
+                    tt.SetToolTip(form, full_name)
+
                 def _on_form_disposed(_s, _e) -> None:
-                    for obj in (gdi_icon, line1_font, line2_font, ms):
+                    for obj in (tt, gdi_icon, line1_font, line2_font, ms):
+                        if obj is None:
+                            continue
                         try:
                             obj.Dispose()
                         except Exception:
@@ -3024,13 +3340,6 @@ class MouseBatteryApp:
                 form.Paint += _on_form_paint
                 form.Disposed += _on_form_disposed
                 form.Click += lambda _s, _e: self._close_alert_window()
-
-                if disp_name != full_name or w_line1 > text_w:
-                    tt = WinForms.ToolTip()
-                    tt.AutoPopDelay = 5000
-                    tt.InitialDelay = 250
-                    tt.ShowAlways = True
-                    tt.SetToolTip(form, full_name)
 
                 hwnd = int(form.Handle.ToInt64())
                 user32 = ctypes.windll.user32
@@ -3152,6 +3461,7 @@ class MouseBatteryApp:
                 return
             self._quitting = True
             self._stop_event.set()
+            self._cancel_background_memory_trim()
             if self._device_change_timer is not None:
                 try:
                     self._device_change_timer.cancel()
@@ -3838,6 +4148,8 @@ class MouseBatteryApp:
         if self.window is not None:
             self._setup_main_window_visuals(self.window)
         self._start_background_services_once()
+        if self.start_hidden and not self._allow_show:
+            self._schedule_background_memory_trim(BACKGROUND_TRIM_DELAY_SEC)
 
     def _show_event_loop(self) -> None:
         if sys.platform != "win32":
@@ -3935,6 +4247,9 @@ class _JsApi:
 
     def choose_device_icon_file(self, device_id: str) -> dict[str, Any]:
         return self._app.choose_device_icon_file(device_id)
+
+    def get_supported_devices_catalog(self) -> list[dict[str, Any]]:
+        return self._app.get_supported_devices_catalog()
 
     def reorder_devices(self, device_ids: list[str]) -> dict[str, Any]:
         return self._app.reorder_devices(device_ids)
@@ -4197,6 +4512,8 @@ def _schedule_legacy_cleanup() -> None:
 
 
 def main() -> None:
+    if PICK_ICON_DIALOG_FLAG in sys.argv[1:]:
+        sys.exit(_run_pick_icon_dialog_cli(sys.argv[1:]))
     start_hidden = "--background" in sys.argv
     mutexes = _acquire_single_instance()
     if mutexes is None:

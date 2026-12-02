@@ -747,7 +747,7 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
         from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
         from providers.device_naming import format_alert_device_name, resolve_compact_device_label
 
-        # 1. 低电量提醒设备名：优先自定义名 > 完整标准型号名；超长仅删冗余修饰词，绝不退化为纯品牌名
+        # 1. 低电量提醒设备名：优先自定义名 > 与悬浮窗统一的精简短名，完整标准名保留在第二返回值供悬停与系统通知
         d_vgn = DeviceBattery("vgn:1", "VGN Dragonfly F2 Pro Max", "VGN", KIND_MOUSE)
         d_ss = DeviceBattery("ss:1", "SteelSeries Arctis Nova 7", "SteelSeries", KIND_HEADSET)
         d_long = DeviceBattery(
@@ -756,9 +756,9 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
             "Logitech",
             KIND_MOUSE,
         )
-        self.assertEqual(format_alert_device_name(d_vgn), ("VGN Dragonfly F2 Pro Max", "VGN Dragonfly F2 Pro Max"))
+        self.assertEqual(format_alert_device_name(d_vgn), ("VGN F2 Pro Max", "VGN Dragonfly F2 Pro Max"))
         self.assertEqual(format_alert_device_name(d_vgn, alias="我的主力鼠"), ("我的主力鼠", "我的主力鼠"))
-        self.assertEqual(format_alert_device_name(d_ss), ("SteelSeries Arctis Nova 7", "SteelSeries Arctis Nova 7"))
+        self.assertEqual(format_alert_device_name(d_ss), ("Arctis Nova 7", "SteelSeries Arctis Nova 7"))
         short_long, full_long = format_alert_device_name(d_long)
         self.assertEqual(full_long, "Logitech G Pro X Superlight 2 DEX Wireless Gaming Mouse")
         self.assertEqual(short_long, "Logitech G Pro X Superlight 2 DEX")

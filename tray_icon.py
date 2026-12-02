@@ -356,10 +356,17 @@ def pil_image_to_hicon(image: Image.Image) -> int:
     if sys.platform != "win32" or image is None:
         return 0
     rgba = image.convert("RGBA")
-    w, h = rgba.size
-    if w <= 0 or h <= 0:
-        return 0
-    bgra_bytes = rgba.tobytes("raw", "BGRA")
+    try:
+        w, h = rgba.size
+        if w <= 0 or h <= 0:
+            return 0
+        bgra_bytes = rgba.tobytes("raw", "BGRA")
+    finally:
+        if rgba is not image:
+            try:
+                rgba.close()
+            except Exception:
+                pass
 
     hdc = _user32.GetDC(None)
     hbm_color = None

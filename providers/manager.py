@@ -1052,7 +1052,7 @@ class DeviceManager:
                 "name": final_name,
                 "raw_name": raw_name,
                 "brand": brand,
-                "kind": kind if kind in ("mouse", "keyboard", "headset", "earbuds", "gamepad", "other") else "other",
+                "kind": kind if kind in ("mouse", "keyboard", "headset", "earbuds", "gamepad", "speaker", "other") else "other",
                 "connection_mode": conn_mode,
                 "battery_detected": battery_found,
                 "provider_hint": provider_hint,

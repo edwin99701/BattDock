@@ -663,15 +663,69 @@ def resolve_compact_device_label(
 
 
 _ALERT_TRAILING_FLUFF_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\s+Wireless\s+Gaming\s+(?:Mouse|Headset|Keyboard|Earbuds)\s*$", re.IGNORECASE),
+    re.compile(r"\s*\((?:Wireless|Dongle|Receiver|2\.4\s*GHz?|BT|Bluetooth)\)\s*$", re.IGNORECASE),
+    re.compile(r"\s+Wireless\s+Gaming\s+(?:Mouse|Headset|Headphones|Keyboard|Earbuds|Controller|Gamepad)\s*$", re.IGNORECASE),
     re.compile(r"\s+Wireless\s+Mechanical\s+(?:Gaming\s+)?Keyboard\s*$", re.IGNORECASE),
     re.compile(r"\s+Mechanical\s+Gaming\s+Keyboard\s*$", re.IGNORECASE),
-    re.compile(r"\s+Gaming\s+(?:Mouse|Headset|Keyboard|Earbuds)\s*$", re.IGNORECASE),
-    re.compile(r"\s+Wireless\s+(?:Mouse|Headset|Keyboard|Earbuds)\s*$", re.IGNORECASE),
+    re.compile(r"\s+Gaming\s+(?:Mouse|Headset|Headphones|Keyboard|Earbuds|Controller|Gamepad)\s*$", re.IGNORECASE),
+    re.compile(r"\s+Wireless\s+(?:Mouse|Headset|Headphones|Keyboard|Earbuds|Controller|Gamepad|Speaker|Receiver|Dongle|Adapter)\s*$", re.IGNORECASE),
+    re.compile(r"\s+2\.4\s*GHz?\s+(?:Wireless\s+)?(?:Receiver|Dongle|Adapter)\s*$", re.IGNORECASE),
+    re.compile(r"\s+USB\s+(?:Wireless\s+)?(?:Receiver|Dongle|Adapter)\s*$", re.IGNORECASE),
+    re.compile(r"\s+(?:Nano|Lightspeed|HyperSpeed|Slipstream|Unifying|Bolt)\s+(?:USB\s+)?(?:Receiver|Dongle)\s*$", re.IGNORECASE),
     re.compile(r"\s+(?:Special|Collector'?s|Esports|Limited)\s+Edition\s*$", re.IGNORECASE),
-    re.compile(r"\s+(?:RGB|2\.4\s*GHz|Bluetooth|Dongle|Receiver|Edition)\s*$", re.IGNORECASE),
+    re.compile(r"\s+(?:RGB|2\.4\s*GHz?|Bluetooth|Dongle|Receiver|Adapter|Edition)\s*$", re.IGNORECASE),
     re.compile(r"\s+Wireless\s*$", re.IGNORECASE),
 )
+
+_GENERIC_REMAINDER_TOKENS = frozenset({
+    "usb", "hid", "wireless", "bluetooth", "bt", "rf", "2.4g", "2.4ghz",
+    "audio", "gaming", "dongle", "receiver", "adapter", "device",
+})
+
+
+def _strip_trailing_redundant_suffixes(name: str, brand: str = "") -> str:
+    """在不损失品牌与型号辨识度的前提下，循环裁剪末尾冗余连接/营销后缀词。"""
+    trimmed = re.sub(r"\s+", " ", (name or "").strip())
+    if not trimmed:
+        return ""
+    brand_only = canonical_brand_name(brand, trimmed).lower()
+    changed = True
+    while changed:
+        changed = False
+        for pat in _ALERT_TRAILING_FLUFF_PATTERNS:
+            candidate = pat.sub("", trimmed).strip(" -/·")
+            if not candidate or candidate == trimmed:
+                continue
+            cand_low = candidate.lower()
+            if cand_low == brand_only or cand_low in _GENERIC_REMAINDER_TOKENS:
+                continue
+            trimmed = candidate
+            changed = True
+            break
+    return trimmed
+
+
+def format_main_device_name(
+    device_or_name,
+    alias: str = "",
+    brand: str = "",
+) -> str:
+    """生成主页面设备显示名称：用户自定义别名最高优先，其余自动裁剪末尾冗余后缀词。"""
+    custom = re.sub(r"\s+", " ", (alias or "").strip())
+    if custom:
+        return custom
+    if device_or_name is None:
+        return "未知设备"
+    if isinstance(device_or_name, str):
+        full_name = normalize_device_display_name(device_or_name, brand=brand)
+        eff_brand = brand
+    else:
+        raw_name = (getattr(device_or_name, "name", "") or "").strip()
+        vid = getattr(device_or_name, "vid", None)
+        pid = getattr(device_or_name, "pid", None)
+        eff_brand = (getattr(device_or_name, "brand", "") or brand or "").strip()
+        full_name = normalize_device_display_name(raw_name, vid=vid, pid=pid, brand=eff_brand)
+    return _strip_trailing_redundant_suffixes(full_name, brand=eff_brand) or full_name
 
 
 def format_alert_device_name(
@@ -679,51 +733,32 @@ def format_alert_device_name(
     alias: str = "",
     max_chars: int = 34,
 ) -> tuple[str, str]:
-    """为低电量提醒弹窗生成设备名称，返回 (display_name, full_name)。
+    """为低电量提醒弹窗生成精简设备名称，返回 (display_name, full_name)。
 
     规则：
     1. 用户自定义名称（alias）优先级最高。
-    2. 优先使用完整标准设备名称（保持自然大小写），绝不直接缩减为单独品牌名。
-    3. 仅当名称过长（超过 max_chars）时，优先去除尾部冗余营销修饰词，完整保留品牌、核心系列与型号。
+    2. 与桌面悬浮窗 / 托盘悬停浮层统一复用精简短名（如 VGN F2 Pro Max，去掉 Dragonfly 等冗余中间词与尾部修饰词）。
+    3. full_name 始终保留完整标准设备名称供悬停提示与系统通知使用。
     """
+    del max_chars
     custom = re.sub(r"\s+", " ", (alias or "").strip())
     if custom:
-        full_name = custom
-    elif device is not None:
-        raw_name = (getattr(device, "name", "") or "").strip()
-        vid = getattr(device, "vid", None)
-        pid = getattr(device, "pid", None)
-        brand = (getattr(device, "brand", "") or "").strip()
-        full_name = normalize_device_display_name(raw_name, vid=vid, pid=pid, brand=brand)
-    else:
-        full_name = "VGN Dragonfly F2 Pro Max"
+        return custom, custom
+    if device is None:
+        return "VGN F2 Pro Max", "VGN Dragonfly F2 Pro Max"
 
-    if len(full_name) <= max_chars:
-        return full_name, full_name
-
-    # 仅移除冗余营销后缀，同时保证至少保留品牌 + 系列/型号（>=2 个词元且不等于纯品牌名）
-    brand_only = canonical_brand_name(
-        getattr(device, "brand", "") if device is not None else "",
-        full_name,
-    ).lower()
-    trimmed = full_name
-    for pat in _ALERT_TRAILING_FLUFF_PATTERNS:
-        if len(trimmed) <= max_chars:
-            break
-        candidate = pat.sub("", trimmed).strip(" -/·")
-        if (
-            candidate
-            and len(candidate.split()) >= 2
-            and candidate.lower() != brand_only
-        ):
-            trimmed = candidate
-
-    return trimmed, full_name
+    raw_name = (getattr(device, "name", "") or "").strip()
+    vid = getattr(device, "vid", None)
+    pid = getattr(device, "pid", None)
+    brand = (getattr(device, "brand", "") or "").strip()
+    full_name = normalize_device_display_name(raw_name, vid=vid, pid=pid, brand=brand)
+    short_name = simplify_tray_hover_device_name(device, alias="")
+    return (short_name or full_name), full_name
 
 
 _TRAY_HOVER_PREFIX_SIMPLIFY: tuple[tuple[re.Pattern[str], str], ...] = (
-    # 如 VGN Dragonfly F2 Pro Max -> VGN F2 Pro Max
-    (re.compile(r"^(VGN)\s+Dragonfly\s+([A-Z]\d+\b.*)$", re.IGNORECASE), r"\1 \2"),
+    # 如 VGN Dragonfly F2 Pro Max -> VGN F2 Pro Max；VXE Dragonfly R1 Pro Max -> VXE R1 Pro Max
+    (re.compile(r"^(VGN|VXE)\s+Dragonfly\s+([A-Z]\d+\b.*)$", re.IGNORECASE), r"\1 \2"),
     # 如 SteelSeries Arctis Nova 7 -> Arctis Nova 7
     (re.compile(r"^SteelSeries\s+(Arctis\b.*)$", re.IGNORECASE), r"\1"),
 )
@@ -741,7 +776,7 @@ def _short_conn_tag(connection_mode: str) -> str:
 
 
 def simplify_tray_hover_device_name(device, alias: str = "") -> str:
-    """生成托盘悬停浮层使用的简洁准确设备名称（自定义别名优先，保留核心型号）。"""
+    """生成托盘悬停浮层、悬浮窗与低电量弹窗统一的精简设备名称（自定义别名优先，保留核心型号）。"""
     custom = re.sub(r"\s+", " ", (alias or "").strip())
     if custom:
         return custom
@@ -761,13 +796,7 @@ def simplify_tray_hover_device_name(device, alias: str = "") -> str:
             simplified = pat.sub(repl, simplified).strip()
             break
 
-    # 去除尾部冗余营销词（保持至少核心型号不退化为纯品牌名）
-    brand_only = canonical_brand_name(brand, full_name).lower()
-    for pat in _ALERT_TRAILING_FLUFF_PATTERNS:
-        candidate = pat.sub("", simplified).strip(" -/·")
-        if candidate and candidate.lower() != brand_only:
-            simplified = candidate
-
+    simplified = _strip_trailing_redundant_suffixes(simplified, brand=brand)
     return simplified or full_name
 
 

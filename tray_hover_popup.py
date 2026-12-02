@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -74,6 +75,8 @@ _OVERFLOW_CLASS_NAMES = (
     "TopLevelWindowForOverflowXamlIsland",
     "Xaml_WindowedPopupClass",
 )
+MAX_ICON_CACHE_ENTRIES = 24
+MAX_FONT_CACHE_ENTRIES = 16
 
 
 @dataclass(frozen=True)
@@ -641,8 +644,8 @@ class TrayHoverPopup:
         self._is_dark: bool = False
         self._scale: float = 1.0
         self._popup_rect: Optional[tuple[int, int, int, int]] = None
-        self._font_cache: dict[tuple[str, int], Any] = {}
-        self._icon_cache: dict[tuple[str, int, bool, bool], Any] = {}
+        self._font_cache: OrderedDict[tuple[str, int], Any] = OrderedDict()
+        self._icon_cache: OrderedDict[tuple[str, str, int, bool, bool], Any] = OrderedDict()
         self._hover_timer = None
         self._fade_timer = None
         self._current_alpha: float = 0.0
@@ -807,6 +810,24 @@ class TrayHoverPopup:
                 pass
             self._fade_timer = None
 
+    def trim_caches(self) -> None:
+        """在托盘悬停浮层未显示时释放闲置 GDI 位图缓存，避免后台常驻堆积句柄。"""
+        if self._visible_logical or self._closed:
+            return
+
+        def _do_trim() -> None:
+            if self._visible_logical:
+                return
+            imgs = list(self._icon_cache.values())
+            self._icon_cache.clear()
+            for img in imgs:
+                try:
+                    img.Dispose()
+                except Exception:
+                    pass
+
+        self._run_on_ui(_do_trim)
+
     def _get_font_ui(self, role: str, scale: float):
         from System.Drawing import Font, FontStyle, GraphicsUnit
 
@@ -814,20 +835,29 @@ class TrayHoverPopup:
         key = (role, pt_px)
         cached = self._font_cache.get(key)
         if cached is not None:
+            self._font_cache.move_to_end(key)
             return cached
         family = resolve_winforms_font_family(numeric=(role == "pct"))
         style = FontStyle.Regular if role == "status" else FontStyle.Bold
         fnt = Font(family, float(pt_px), style, GraphicsUnit.Pixel)
         self._font_cache[key] = fnt
+        self._font_cache.move_to_end(key)
+        while len(self._font_cache) > MAX_FONT_CACHE_ENTRIES:
+            _old_k, old_fnt = self._font_cache.popitem(last=False)
+            try:
+                old_fnt.Dispose()
+            except Exception:
+                pass
         return fnt
 
     def _get_icon_ui(self, kind: str, px: int, is_dark: bool, muted: bool, custom_icon: str = ""):
-        from System.Drawing import Image as GdiImage
+        from System.Drawing import Bitmap, Image as GdiImage
         from System.IO import MemoryStream
 
         key = (kind, str(custom_icon or ""), int(px), bool(is_dark), bool(muted))
         cached = self._icon_cache.get(key)
         if cached is not None:
+            self._icon_cache.move_to_end(key)
             return cached
         pal = _palette(is_dark)
         rgb = pal["icon_muted"] if muted else pal["icon"]
@@ -839,10 +869,38 @@ class TrayHoverPopup:
             color=(rgb[0], rgb[1], rgb[2], 255),
             corner_radius=max(3.0, float(px) * 0.22),
         )
-        buf = io.BytesIO()
-        pil_img.save(buf, format="PNG")
-        gdi_img = GdiImage.FromStream(MemoryStream(buf.getvalue()))
+        try:
+            buf = io.BytesIO()
+            pil_img.save(buf, format="PNG")
+            png_bytes = buf.getvalue()
+        finally:
+            try:
+                pil_img.close()
+            except Exception:
+                pass
+        ms = MemoryStream(png_bytes)
+        tmp_img = None
+        try:
+            tmp_img = GdiImage.FromStream(ms)
+            gdi_img = Bitmap(tmp_img)
+        finally:
+            if tmp_img is not None:
+                try:
+                    tmp_img.Dispose()
+                except Exception:
+                    pass
+            try:
+                ms.Dispose()
+            except Exception:
+                pass
         self._icon_cache[key] = gdi_img
+        self._icon_cache.move_to_end(key)
+        while len(self._icon_cache) > MAX_ICON_CACHE_ENTRIES:
+            _old_k, old_img = self._icon_cache.popitem(last=False)
+            try:
+                old_img.Dispose()
+            except Exception:
+                pass
         return gdi_img
 
     def _show_or_refresh(

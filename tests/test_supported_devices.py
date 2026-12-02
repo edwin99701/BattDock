@@ -227,7 +227,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
         self.assertFalse(any("蓝牙蓝牙" in n for n in speaker_names))
         self.assertTrue(any("JBL" in n and "SoundLink" in n and "Marshall" in n for n in speaker_names))
 
-        # 验证 ui/index.html 筛选按钮与 BRAND_CATALOG 计数精确闭环
+        # 验证 ui/index.html 筛选按钮与外置 ui/supported_devices.json 计数精确闭环（前端不再静态内嵌大数组）
         root = Path(__file__).resolve().parents[1]
         html = (root / "ui" / "index.html").read_text(encoding="utf-8")
         seg_block = html.split('id="seg-supKind"', 1)[1].split("</div>", 1)[0]
@@ -242,15 +242,12 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
             self.assertIn(f'data-v="{kind_val}"', seg_block)
             self.assertIn(label, seg_block)
         self.assertIn('id="supSummaryText"', html)
+        self.assertNotIn("const BRAND_CATALOG = [", html)
+        self.assertIn("get_supported_devices_catalog", html)
 
-        inv_match = re.search(
-            r"// BEGIN DEVICE INVENTORY\s+const BRAND_CATALOG = (\[[\s\S]*?\]);\s+// END DEVICE INVENTORY",
-            html,
-        )
-        self.assertIsNotNone(inv_match)
-        # 去除尾逗号后按 JSON 严格解析
-        json_text = re.sub(r",(\s*[\]}])", r"\1", inv_match.group(1))
-        catalog = json.loads(json_text)
+        catalog_path = root / "ui" / "supported_devices.json"
+        self.assertTrue(catalog_path.is_file(), "缺少按需加载的支持设备清单 ui/supported_devices.json")
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         ui_counts = Counter()
         total_items = 0
         for grp in catalog:

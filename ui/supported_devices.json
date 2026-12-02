@@ -1,0 +1,2547 @@
+[
+  {
+    "brand": "8BitDo 八位堂",
+    "items": [
+      {
+        "name": "8BitDo Ultimate 2 Wireless",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "AJAZZ 黑爵",
+    "items": [
+      {
+        "name": "AJAZZ AK820 Max Plus",
+        "kind": "keyboard",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "AJAZZ AK980 PRO",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "AJAZZ AK992",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "AKG",
+    "items": [
+      {
+        "name": "AKG N9 Hybrid",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Alienware",
+    "items": [
+      {
+        "name": "Alienware AW920H",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Alienware Pro Wireless Gaming Keyboard",
+        "kind": "keyboard",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "Apple",
+    "items": [
+      {
+        "name": "AirPods (第 1 代)",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods (第 2 代)",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods (第 3 代)",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods 4",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods 4 (主动降噪)",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods 5",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods Max",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods Max (USB-C)",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods Max 2",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods Pro",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods Pro (第 2 代)",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods Pro 2 (USB-C)",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "AirPods Pro 3",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Apple Magic Keyboard",
+        "kind": "keyboard",
+        "conn": "蓝牙连接"
+      },
+      {
+        "name": "Apple Magic Keyboard with Numeric Keypad",
+        "kind": "keyboard",
+        "conn": "蓝牙连接"
+      },
+      {
+        "name": "Apple Magic Keyboard with Touch ID",
+        "kind": "keyboard",
+        "conn": "蓝牙连接"
+      },
+      {
+        "name": "Apple Magic Keyboard with Touch ID and Numeric Keypad",
+        "kind": "keyboard",
+        "conn": "蓝牙连接"
+      }
+    ]
+  },
+  {
+    "brand": "ASTRO",
+    "items": [
+      {
+        "name": "ASTRO A20 X",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ASTRO A50 / A50 X",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "ASTRO A50 Gen 3",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ASTRO A50 Gen 4",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "ASUS ROG",
+    "items": [
+      {
+        "name": "ASUS ProArt Mouse MD301",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ASUS ROG Cetra Open",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "ASUS ROG Cetra SpeedNova",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "ASUS ROG Delta II",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "ASUS ROG Omni 接收器",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ASUS ROG Pelta",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "ASUS ROG Strix Go 2.4",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "ASUS SmartO Mouse MD200",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ASUS TX Gaming Mini",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ASUS TX Gaming Mini Miku",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ASUS TX Gaming Mouse",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ROG Azoth",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Azoth Extreme",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Azoth Extreme SE",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Azoth X",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Chakram",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Chakram X",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Falchion",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Falchion RX Low Profile",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Gladius II Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ROG Gladius III AimPoint",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Gladius III EVA-02",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Gladius III Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Harpe Ace Aim Lab",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Harpe Ace Extreme",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Harpe Ace Mini",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Harpe II Ace",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Keris II Ace",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Keris II Origin",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Keris II Origin KJP",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Keris Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Keris Wireless AimPoint",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Keris Wireless EVA",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Pugio II",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Spatha X",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Strix Carry",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ROG Strix Impact II Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Strix Impact III Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ROG Strix Morph 96 Wireless",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ROG Strix Scope II 96 RX Wireless",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ROG Strix Scope II 96 Wireless",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "TUF Gaming M4 Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "TUF Gaming Mini Miku",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "ATK",
+    "items": [
+      {
+        "name": "ATK A9 Ultimate",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ATK F1 Ultimate",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ATK N9 V2 Pro",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ATK N9 V2 Ultimate",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ATK N9 V2 Ultra",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ATK V75X",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ATK Z87",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Attack Shark",
+    "items": [
+      {
+        "name": "Attack Shark R5 Ultra",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Attack Shark R6",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Attack Shark R8",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Attack Shark X98",
+        "kind": "keyboard",
+        "conn": "USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Audeze",
+    "items": [
+      {
+        "name": "Audeze Maxwell",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Audeze Maxwell 2",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Audeze Maxwell 2 ANC",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "AULA 狼蛛",
+    "items": [
+      {
+        "name": "AULA F108 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "AULA F75 Max",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "AULA F87 Pro V2 C",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "AULA F87 Pro V2D",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "AULA F99 MAX",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "AULA V3 SE",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "AULA / MCHOSE",
+    "items": [
+      {
+        "name": "2.4G 无线键盘",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Beats",
+    "items": [
+      {
+        "name": "Beats Fit Pro",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Flex",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Solo 3",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Solo 4",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Solo Buds",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Solo Pro",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Studio 3",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Studio Buds",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Studio Buds+",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Beats Studio Pro",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "BeatsX",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Powerbeats 3",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Powerbeats 4",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Powerbeats Fit",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Powerbeats Pro",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      },
+      {
+        "name": "Powerbeats Pro 2",
+        "kind": "headset",
+        "conn": "BLE（需可选 WinRT 组件）"
+      }
+    ]
+  },
+  {
+    "brand": "CHERRY 樱桃",
+    "items": [
+      {
+        "name": "CHERRY MX 2.0S Wireless",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "CHERRY MX 2.0S WL Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "CHERRY MX 3.0S Wireless",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "CHERRY PIXIU 75",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Corsair 海盗船",
+    "items": [
+      {
+        "name": "Corsair Dark Core RGB Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair Dark Core RGB Pro SE",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair Darkstar Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair Harpoon RGB Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair Harpoon V2 Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair HS80 MAX Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair HS80 RGB Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Corsair Ironclaw RGB Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair Ironclaw Wireless SE",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair K100 Air Wireless",
+        "kind": "keyboard",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair K57 RGB Wireless",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair K65 Plus Wireless",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair K70 Core TKL Wireless",
+        "kind": "keyboard",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair K70 Pro Mini Wireless",
+        "kind": "keyboard",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair Katar Pro Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair M55 Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair M65 RGB Ultra Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair M75 Air",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair M75 Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair MAKR 75",
+        "kind": "keyboard",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair Nightsabre Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair Sabre RGB Pro Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair Scimitar Elite Wireless SE",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair Scimitar RGB Elite Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair SLIPSTREAM 接收器",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Corsair Virtuoso RGB Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Corsair Virtuoso RGB Wireless SE",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Corsair Virtuoso RGB Wireless XT",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Corsair Void / HS70 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Corsair Void / Virtuoso / HS80 MAX Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "DAREU",
+    "items": [
+      {
+        "name": "DAREU A950 Wing",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Edifier 漫步者",
+    "items": [
+      {
+        "name": "Edifier Halo Space",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "EPOS",
+    "items": [
+      {
+        "name": "EPOS H3PRO Hybrid",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "EWEADN",
+    "items": [
+      {
+        "name": "EWEADN X23 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "EWEADN X87",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "FIFINE",
+    "items": [
+      {
+        "name": "FIFINE HT6",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Flydigi 飞智",
+    "items": [
+      {
+        "name": "Flydigi Apex 5",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Flydigi Apex 6",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Fractal Design",
+    "items": [
+      {
+        "name": "Fractal Design Scape",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "GameSir 盖世小鸡",
+    "items": [
+      {
+        "name": "GameSir Nova 2 / Nova 2 Lite",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "GameSir Nova 2 Lite",
+        "kind": "gamepad",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "GameSir Super Nova / Tarantula Pro",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Glorious",
+    "items": [
+      {
+        "name": "Glorious Model D 2 PRO",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model D 2 PRO 4K/8KHz Edition",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model D Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model D- Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model O 2 PRO",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model O 2 PRO 4K/8KHz Edition",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model O PRO Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model O Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Model O- Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Series 2 PRO",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Glorious Series One PRO Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "HyperX",
+    "items": [
+      {
+        "name": "HyperX Cloud Alpha 2 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud Alpha Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud Core Wireless DTS",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud Flight",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud Flight S",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud II Core Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud II Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud III S Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud III Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud Stinger 2 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud Stinger Core Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Cloud Stinger Core Wireless DTS",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Pulsefire Dart",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Pulsefire Haste 2 Core",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Pulsefire Haste 2 Mini",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Pulsefire Haste 2 Wireless",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "HyperX Pulsefire Haste Wireless",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Incott",
+    "items": [
+      {
+        "name": "Incott G23 V2 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Inphic",
+    "items": [
+      {
+        "name": "Inphic IN9 SLE",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Jabra",
+    "items": [
+      {
+        "name": "Jabra Evolve2 65 Flex",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Jabra Evolve3 75",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Jabra Headset (Link 380)",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Jabra Headset (Link 390)",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "JBL",
+    "items": [
+      {
+        "name": "JBL Quantum 350 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "JBL Quantum 360 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "JBL Quantum 520 Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "JBL Quantum 520X Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "JBL Quantum 610 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "JBL Quantum 650 Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "JBL Quantum 650X Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "JBL Quantum 810 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "JBL Quantum 850 Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "JBL Quantum 910 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "JBL Quantum 950 Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "JBL Quantum 950X Wireless",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "LAMZU",
+    "items": [
+      {
+        "name": "LAMZU Atlantis / Thorn",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Atlantis Mini",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Atlantis OG Champion",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Aurora 系列接收器",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "LAMZU Inca",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Inca V2",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "LAMZU Maya",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Maya M",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "LAMZU Mini",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Orcus",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "LAMZU Orcus V2",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "LAMZU Paro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Tachi Lite",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Thorn",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "LAMZU Thorn V2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Lenovo",
+    "items": [
+      {
+        "name": "Lenovo Wireless VoIP Headset",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "Lofree",
+    "items": [
+      {
+        "name": "Lofree Flow Lite84",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Logitech 罗技",
+    "items": [
+      {
+        "name": "Logitech G Pro 2 Lightspeed",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "Logitech G Pro Wireless",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "Logitech G Pro Wireless Headset",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G Pro X 2 Lightspeed",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Logitech G Pro X 3 Lightspeed",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Logitech G Pro X Superlight",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "Logitech G Pro X Superlight 2",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "Logitech G Pro X Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G522 Lightspeed",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Logitech G533",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G535",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G633",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G635",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G733",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G915",
+        "kind": "keyboard",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "Logitech G930",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Logitech G933",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G935",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech HID++ 2.0 键盘",
+        "kind": "keyboard",
+        "conn": "2.4GHz / USB（设备须提供电量）"
+      },
+      {
+        "name": "Logitech HID++ 2.0 鼠标",
+        "kind": "mouse",
+        "conn": "2.4GHz / USB（设备须提供电量）"
+      },
+      {
+        "name": "MX Keys / MX Mechanical",
+        "kind": "keyboard",
+        "conn": "2.4GHz / USB（设备须提供电量）"
+      },
+      {
+        "name": "MX Master / MX Anywhere / G502 / G304 / G305 / G903",
+        "kind": "mouse",
+        "conn": "2.4GHz / USB（设备须提供电量）"
+      }
+    ]
+  },
+  {
+    "brand": "MCHOSE 迈从",
+    "items": [
+      {
+        "name": "MCHOSE A5 Pro / A5 Pro Max",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "MCHOSE A7 V2 (1K Dongle)",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE A7 V2 (8K Dongle)",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE A7 V2 Pro",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE A7 V2 Pro+",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE A7 V2 Ultra",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE A7 V2 Ultra+",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE G3 V2 / G3 A",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE G75 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE G75 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE G87",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE G87 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE G98",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE G98 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE G98 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE GX87",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE GX87 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE K87",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE K87 V3",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE K99",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE K99 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE KX75",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE L7 / A7 V2 (Dongle)",
+        "kind": "mouse",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE UT98",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE V9 Pro",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE V9 Pro 2",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "MCHOSE V9 Turbo+",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE X75",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE X75 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE X9",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE Z75",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE Z75S",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "MCHOSE 无线键盘",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "MCHOSE / AULA",
+    "items": [
+      {
+        "name": "无线键盘",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "MOONDROP",
+    "items": [
+      {
+        "name": "MOONDROP GM01 Pro",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "Ninjutso",
+    "items": [
+      {
+        "name": "Ninjutso Sora V2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Poly",
+    "items": [
+      {
+        "name": "Poly Voyager (BT600)",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Poly Voyager Focus 2 / BT700",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      }
+    ]
+  },
+  {
+    "brand": "Pulsar",
+    "items": [
+      {
+        "name": "Pulsar X2 V2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Rapoo 雷柏",
+    "items": [
+      {
+        "name": "Rapoo VT3 MAX",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Rapoo VT3S",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Rapoo VT9",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Rapoo VT9 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Razer 雷蛇",
+    "items": [
+      {
+        "name": "Razer Barracuda X (2021)",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Barracuda X (2022) YS-Tech",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Barracuda X Chroma",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Basilisk Ultimate",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Basilisk V3 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Basilisk V3 Pro 35K",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Basilisk V3 Pro 35K Phantom Green Edition",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Basilisk V3 X HyperSpeed",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Basilisk V4 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Basilisk X HyperSpeed",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer BlackShark V2 HyperSpeed",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer BlackShark V2 Pro (2020)",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer BlackShark V2 Pro (PlayStation)",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer BlackShark V3",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer BlackShark V3 X HyperSpeed",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer BlackWidow V3 Mini HyperSpeed",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer BlackWidow V3 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer BlackWidow V4 Low-Profile HyperSpeed",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer BlackWidow V4 Low-Profile TKL HyperSpeed",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer BlackWidow V4 Mini HyperSpeed",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer BlackWidow V4 TKL HyperSpeed",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Cobra HyperSpeed",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Cobra Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer DeathAdder V2 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer DeathAdder V2 X HyperSpeed",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer DeathAdder V3 HyperSpeed",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer DeathAdder V3 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer DeathAdder V4 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer DeathStalker V2 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer DeathStalker V2 Pro TKL",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer HyperPolling 4K/8K Mouse",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Joro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Kraken Kitty V3 Pro",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Kraken V4",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Kraken V4 Pro",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Lancehead Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Mamba Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Naga Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Naga V2 HyperSpeed",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Naga V2 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Nari",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Orochi V2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Pro Click",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Pro Click V2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Pro Click V2 Vertical Edition",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Pro Type Ergo",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Pro Type Ultra",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Viper Mini SE",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Viper Ultimate",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Viper V2 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Viper V3 HyperSpeed",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Razer Viper V3 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Viper V3 Pro SE",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Razer Viper V4 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Redragon",
+    "items": [
+      {
+        "name": "Redragon Horus Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Redragon Horus Pro V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "ROCCAT",
+    "items": [
+      {
+        "name": "ROCCAT Kone Pro Air",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "ROCCAT Syn Max Air",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Rongyuan",
+    "items": [
+      {
+        "name": "Rongyuan 2.4G 无线键盘",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Scyrox",
+    "items": [
+      {
+        "name": "Scyrox V8",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Scyrox V8S",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Semico",
+    "items": [
+      {
+        "name": "Semico 2.4G 无线键盘",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Skullcandy",
+    "items": [
+      {
+        "name": "Skullcandy Crusher PLYR 720",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Skullcandy PLYR",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "SONiX",
+    "items": [
+      {
+        "name": "SONiX 2.4G 无线键盘",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Sony 索尼",
+    "items": [
+      {
+        "name": "Sony DualSense",
+        "kind": "gamepad",
+        "conn": "USB 有线连接 / 蓝牙连接"
+      },
+      {
+        "name": "Sony DualSense Edge",
+        "kind": "gamepad",
+        "conn": "USB 有线连接 / 蓝牙连接"
+      },
+      {
+        "name": "Sony DualShock 4 (USB 接收器)",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Sony DualShock 4 v1",
+        "kind": "gamepad",
+        "conn": "USB 有线连接 / 蓝牙连接"
+      },
+      {
+        "name": "Sony DualShock 4 v2",
+        "kind": "gamepad",
+        "conn": "USB 有线连接 / 蓝牙连接"
+      },
+      {
+        "name": "Sony INZONE Buds",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Sony INZONE H5",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Sony INZONE H9 II",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Sony PULSE 3D",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Sony PULSE Explore",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "SteelSeries 赛睿",
+    "items": [
+      {
+        "name": "SteelSeries Aerox 3 Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "SteelSeries Aerox 3 Wireless Gen 2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "SteelSeries Aerox 5 Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "SteelSeries Aerox 9 Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "SteelSeries Arctis 1 Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis 7",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis 7 (2019)",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis 7+",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis 9",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis GameBuds",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis GameBuds X",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Nova 5",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Nova 5 / Nova 3P",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Nova 7",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Nova Elite",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Nova Pro Omni",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Nova Pro Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Pro",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Arctis Pro Wireless",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "SteelSeries Prime Mini Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "SteelSeries Prime Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "SteelSeries Rival 3 Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "SteelSeries Rival 3 Wireless Gen 2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "SteelSeries Rival 650 Wireless",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "URX",
+    "items": [
+      {
+        "name": "URX Core75",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Veekos",
+    "items": [
+      {
+        "name": "Veekos Shine 60",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "VGN",
+    "items": [
+      {
+        "name": "VGN Dragonfly 3 Master",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly 3 Mini SE+",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly 4K",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly F1 V2 SE+",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly F2",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "VGN Dragonfly F2 Master+",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly F2 MasterGT",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly F2 Pro Max",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN Dragonfly F2 Turbo",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly F2 Turbo+",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly F2 Ultra+",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Dragonfly Y2 V2 MasterGT",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN F1 MOBA",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "VGN F1 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN N75 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN N75 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN OMNISOUND",
+        "kind": "headset",
+        "conn": "对应 HID 接口"
+      },
+      {
+        "name": "VGN S99",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN UFO Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN UFO Ultra",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN V108",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN V87 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN V98 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN V98 Pro V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN V98 Pro V3",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN V98 Pro V4",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN VXE75",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN VXE75 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN Y2 Master",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VGN Y2 Pro Max",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "VXE",
+    "items": [
+      {
+        "name": "VXE MAD R",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VXE MAD R Major+",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VXE R1 PRO / PRO MAX",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "VXE R1 Pro Max",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VXE R1 SE+",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VXE R1 SE+ (1K)",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "VXE V87",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "WEIKAV",
+    "items": [
+      {
+        "name": "WEIKAV NUT75",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "WLMOUSE",
+    "items": [
+      {
+        "name": "WLMOUSE 1K 接收器",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "WLMOUSE Beast G",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Beast Miao",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Beast X",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Beast X Max",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Beast X Mini",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Beast X Mini Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Beast X Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Beast X V2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Huan / Huan M",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Strider",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Sword X",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "WLMOUSE Ying",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "WOB",
+    "items": [
+      {
+        "name": "WOB Rainy75 V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "XIBERIA",
+    "items": [
+      {
+        "name": "XIBERIA K03S Wireless 7.1",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Zaopin",
+    "items": [
+      {
+        "name": "Zaopin Z2 Mini",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "通用协议",
+    "items": [
+      {
+        "name": "JBL Flip/Charge/Go/Clip/Pulse/Xtreme、Bose SoundLink、Marshall、Sony SRS 等蓝牙音箱",
+        "kind": "speaker",
+        "conn": "蓝牙（Windows 须提供电量）"
+      },
+      {
+        "name": "Keychron、NuPhy、Akko、Royal Kludge 等蓝牙键盘",
+        "kind": "keyboard",
+        "conn": "蓝牙（Windows 须提供电量）"
+      },
+      {
+        "name": "Sony WH/WF、iKF、Edifier 漫步者、Bose、Marshall 等蓝牙音频",
+        "kind": "headset",
+        "conn": "蓝牙（Windows 须提供电量）"
+      },
+      {
+        "name": "Xbox / XInput 无线手柄",
+        "kind": "gamepad",
+        "conn": "无线（XInput 须提供电量）"
+      },
+      {
+        "name": "标准 HID 耳机",
+        "kind": "headset",
+        "conn": "USB / 2.4GHz（设备须提供电量）"
+      },
+      {
+        "name": "标准 HID 键盘",
+        "kind": "keyboard",
+        "conn": "USB / 2.4GHz（设备须提供电量）"
+      },
+      {
+        "name": "标准 HID 鼠标",
+        "kind": "mouse",
+        "conn": "USB / 2.4GHz（设备须提供电量）"
+      },
+      {
+        "name": "标准蓝牙游戏手柄",
+        "kind": "gamepad",
+        "conn": "蓝牙（Windows 须提供电量）"
+      },
+      {
+        "name": "标准蓝牙耳机",
+        "kind": "headset",
+        "conn": "蓝牙（Windows 须提供电量）"
+      },
+      {
+        "name": "标准蓝牙键盘",
+        "kind": "keyboard",
+        "conn": "蓝牙（Windows 须提供电量）"
+      },
+      {
+        "name": "标准蓝牙音箱",
+        "kind": "speaker",
+        "conn": "蓝牙（Windows 须提供电量）"
+      },
+      {
+        "name": "标准蓝牙鼠标",
+        "kind": "mouse",
+        "conn": "蓝牙（Windows 须提供电量）"
+      }
+    ]
+  }
+]

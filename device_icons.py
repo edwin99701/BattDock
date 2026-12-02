@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 import math
 import re
 import threading
@@ -53,9 +54,16 @@ BUILTIN_ICON_LABELS: dict[str, str] = {
 MAX_CUSTOM_ICON_BYTES = 5 * 1024 * 1024
 CUSTOM_ICON_SIZE = 128
 ALLOWED_CUSTOM_ICON_FORMATS = frozenset({"PNG", "JPEG", "WEBP", "ICO"})
+MAX_DATA_URL_CACHE_ENTRIES = 24
 _SAFE_ICON_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.png$")
 _DATA_URL_CACHE_LOCK = threading.Lock()
-_DATA_URL_CACHE: dict[tuple[str, int], str] = {}
+_DATA_URL_CACHE: OrderedDict[tuple[str, int], str] = OrderedDict()
+
+
+def clear_custom_icon_cache() -> None:
+    """清空自定义图标 Base64 内存缓存，归还闲置字符串占用。"""
+    with _DATA_URL_CACHE_LOCK:
+        _DATA_URL_CACHE.clear()
 
 
 # 统一设备类型归一化：6 大内置品类各有独立图标，其余回退 other
@@ -515,14 +523,16 @@ def get_custom_icon_data_url(
         cache_key = (str(candidate), int(st.st_mtime_ns))
         with _DATA_URL_CACHE_LOCK:
             cached = _DATA_URL_CACHE.get(cache_key)
-        if cached is not None:
-            return cached
+            if cached is not None:
+                _DATA_URL_CACHE.move_to_end(cache_key)
+                return cached
         raw = candidate.read_bytes()
         url = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
         with _DATA_URL_CACHE_LOCK:
-            if len(_DATA_URL_CACHE) > 64:
-                _DATA_URL_CACHE.clear()
             _DATA_URL_CACHE[cache_key] = url
+            _DATA_URL_CACHE.move_to_end(cache_key)
+            while len(_DATA_URL_CACHE) > MAX_DATA_URL_CACHE_ENTRIES:
+                _DATA_URL_CACHE.popitem(last=False)
         return url
     except OSError:
         return ""
@@ -536,16 +546,28 @@ def _apply_rounded_corners_pil(rgba: Image.Image, radius_px: float) -> Image.Ima
         return rgba
     ss = 4
     mask_hi = Image.new("L", (w * ss, h * ss), 0)
-    ImageDraw.Draw(mask_hi).rounded_rectangle(
-        [0, 0, w * ss - 1, h * ss - 1],
-        radius=int(round(r * ss)),
-        fill=255,
-    )
-    mask = mask_hi.resize((w, h), Image.Resampling.BOX)
-    out = rgba.copy()
-    alpha = out.getchannel("A")
-    out.putalpha(ImageChops.multiply(alpha, mask))
-    return out
+    mask = None
+    alpha = None
+    combined = None
+    try:
+        ImageDraw.Draw(mask_hi).rounded_rectangle(
+            [0, 0, w * ss - 1, h * ss - 1],
+            radius=int(round(r * ss)),
+            fill=255,
+        )
+        mask = mask_hi.resize((w, h), Image.Resampling.BOX)
+        out = rgba.copy()
+        alpha = out.getchannel("A")
+        combined = ImageChops.multiply(alpha, mask)
+        out.putalpha(combined)
+        return out
+    finally:
+        for tmp in (combined, alpha, mask, mask_hi):
+            if tmp is not None:
+                try:
+                    tmp.close()
+                except Exception:
+                    pass
 
 
 def render_custom_or_device_icon_pil(
@@ -565,9 +587,14 @@ def render_custom_or_device_icon_pil(
             with Image.open(spec_val) as im:
                 rgba = im.convert("RGBA")
             if rgba.size != (target_px, target_px):
-                rgba = rgba.resize((target_px, target_px), Image.Resampling.LANCZOS)
+                resized = rgba.resize((target_px, target_px), Image.Resampling.LANCZOS)
+                rgba.close()
+                rgba = resized
             if corner_radius and corner_radius > 0.0:
-                rgba = _apply_rounded_corners_pil(rgba, float(corner_radius))
+                rounded = _apply_rounded_corners_pil(rgba, float(corner_radius))
+                if rounded is not rgba:
+                    rgba.close()
+                rgba = rounded
             return rgba
         except Exception:
             spec_val = canonical_device_icon_kind(kind)

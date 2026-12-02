@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import ctypes
 from dataclasses import dataclass
 from datetime import datetime
@@ -27,6 +28,8 @@ EDGE_MARGIN = 16
 SNAP_THRESHOLD = 14
 FLOATING_RADIUS_DIP = 10
 FLOATING_MAX_DEVICES = 6
+MAX_ICON_CACHE_ENTRIES = 24
+MAX_FONT_CACHE_ENTRIES = 16
 
 AUTO_HIDE_EDGE_THRESHOLD_DIP = 12
 AUTO_HIDE_PEEK_DIP = 6
@@ -1605,8 +1608,8 @@ class DesktopFloatingWidget:
         self._last_layout_sig = None
         self._last_style_sig = None
         self._last_content_sig = None
-        self._font_cache: dict[tuple[str, int], object] = {}
-        self._icon_cache: dict[tuple[str, int, bool, bool], object] = {}
+        self._font_cache: OrderedDict[tuple[str, int], object] = OrderedDict()
+        self._icon_cache: OrderedDict[tuple[str, str, int, bool, bool, float], object] = OrderedDict()
         self._suppressed_by_fullscreen = False
         self._locked = True
         self._dragging = False
@@ -1833,8 +1836,14 @@ class DesktopFloatingWidget:
             scale=self._scale,
             opacity=self._target_opacity,
         )
-        if _apply_layered_bitmap_ui(hwnd, pil_img, cx, cy, reset_layered=(not self._layered_bitmap_active)):
-            self._layered_bitmap_active = True
+        try:
+            if _apply_layered_bitmap_ui(hwnd, pil_img, cx, cy, reset_layered=(not self._layered_bitmap_active)):
+                self._layered_bitmap_active = True
+        finally:
+            try:
+                pil_img.close()
+            except Exception:
+                pass
 
     def _ensure_expanded_visuals_ui(self) -> None:
         form = self._form
@@ -2352,17 +2361,43 @@ class DesktopFloatingWidget:
 
         self._run_on_ui(_do)
 
+    def trim_caches(self) -> None:
+        """在悬浮窗隐藏态安全释放 GDI 位图缓存，防止长期后台驻留堆积 GDI 句柄。"""
+        if self._visible:
+            return
+
+        def _do_trim() -> None:
+            if self._visible:
+                return
+            icons = list(self._icon_cache.values())
+            self._icon_cache.clear()
+            for ic in icons:
+                try:
+                    ic.Dispose()
+                except Exception:
+                    pass
+
+        self._run_on_ui(_do_trim)
+
     def _get_font_ui(self, role: str, px: int):
         from System.Drawing import Font, FontStyle, GraphicsUnit
 
         key = (role, int(px))
         cached = self._font_cache.get(key)
         if cached is not None:
+            self._font_cache.move_to_end(key)
             return cached
         family = resolve_winforms_font_family(numeric=(role == "pct"))
         style = FontStyle.Bold if role == "pct" else FontStyle.Regular
         fnt = Font(family, float(max(10, int(px))), style, GraphicsUnit.Pixel)
         self._font_cache[key] = fnt
+        self._font_cache.move_to_end(key)
+        while len(self._font_cache) > MAX_FONT_CACHE_ENTRIES:
+            _old_k, old_fnt = self._font_cache.popitem(last=False)
+            try:
+                old_fnt.Dispose()
+            except Exception:
+                pass
         return fnt
 
     def _get_icon_ui(
@@ -2374,7 +2409,7 @@ class DesktopFloatingWidget:
         custom_icon: str = "",
         corner_radius: float = 0.0,
     ):
-        from System.Drawing import Image as GdiImage
+        from System.Drawing import Bitmap, Image as GdiImage
         from System.IO import MemoryStream
 
         canon = canonical_device_icon_kind(kind)
@@ -2382,6 +2417,7 @@ class DesktopFloatingWidget:
         key = (canon, str(custom_icon or ""), int(px), bool(is_dark), bool(muted), r_key)
         cached = self._icon_cache.get(key)
         if cached is not None:
+            self._icon_cache.move_to_end(key)
             return cached
         pal = _floating_palette(is_dark)
         rgb = pal["icon_muted"] if muted else pal["icon"]
@@ -2393,10 +2429,38 @@ class DesktopFloatingWidget:
             color=(*rgb, 255),
             corner_radius=float(corner_radius),
         )
-        buf = io.BytesIO()
-        pil_ic.save(buf, format="PNG")
-        gdi_img = GdiImage.FromStream(MemoryStream(buf.getvalue()))
+        try:
+            buf = io.BytesIO()
+            pil_ic.save(buf, format="PNG")
+            png_bytes = buf.getvalue()
+        finally:
+            try:
+                pil_ic.close()
+            except Exception:
+                pass
+        ms = MemoryStream(png_bytes)
+        tmp_img = None
+        try:
+            tmp_img = GdiImage.FromStream(ms)
+            gdi_img = Bitmap(tmp_img)
+        finally:
+            if tmp_img is not None:
+                try:
+                    tmp_img.Dispose()
+                except Exception:
+                    pass
+            try:
+                ms.Dispose()
+            except Exception:
+                pass
         self._icon_cache[key] = gdi_img
+        self._icon_cache.move_to_end(key)
+        while len(self._icon_cache) > MAX_ICON_CACHE_ENTRIES:
+            _old_k, old_img = self._icon_cache.popitem(last=False)
+            try:
+                old_img.Dispose()
+            except Exception:
+                pass
         return gdi_img
 
     @staticmethod
