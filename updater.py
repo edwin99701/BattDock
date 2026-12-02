@@ -981,6 +981,12 @@ def download_update_asset(
                     part_path.unlink()
             except OSError:
                 pass
+            for seg_file in part_path.parent.glob(f"{part_path.name}.seg*"):
+                try:
+                    if seg_file.is_file():
+                        seg_file.unlink()
+                except OSError:
+                    pass
             if cancel_event is not None and cancel_event.is_set():
                 raise RuntimeError("更新下载已取消") from exc
             if isinstance(exc, _SlowUpdateDownload) and url not in slow_retried:
@@ -1023,6 +1029,223 @@ def extract_and_verify_update(
     raise FileNotFoundError(f"更新包中未找到主程序 {exe_name}")
 
 
+def cleanup_update_work_dir(work_root: Optional[Path]) -> bool:
+    """即时清理失败、取消或校验未通过的临时下载/分片/解压工作目录。"""
+    if work_root is None:
+        return False
+    p = Path(work_root)
+    if not p.exists():
+        return False
+    try:
+        if p.is_symlink():
+            p.unlink(missing_ok=True)
+            return True
+        if p.is_dir():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.unlink(missing_ok=True)
+        return not p.exists()
+    except OSError:
+        return False
+
+
+def _is_pid_alive(pid: int) -> bool:
+    """安全检测指定 PID 进程是否仍在运行（仅查询退出码，绝不强杀无关进程）。"""
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            k32 = ctypes.windll.kernel32
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if not h:
+                err = int(k32.GetLastError())
+                return err == 5  # ERROR_ACCESS_DENIED 保守视为存活
+            try:
+                code = wintypes.DWORD(0)
+                if k32.GetExitCodeProcess(wintypes.HANDLE(h), ctypes.byref(code)):
+                    return int(code.value) == STILL_ACTIVE
+                return False
+            finally:
+                k32.CloseHandle(wintypes.HANDLE(h))
+        except Exception:
+            return True
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except Exception:
+        return True
+
+
+def cleanup_legacy_shortcuts(
+    desktop_dir: Optional[Path] = None,
+    programs_dir: Optional[Path] = None,
+) -> list[str]:
+    """清理旧版 VGNMouseBattery 桌面与开始菜单遗留快捷方式（绝不触碰 BattDock.lnk）。"""
+    removed: list[str] = []
+    candidates: list[Path] = []
+    if desktop_dir is not None:
+        candidates.append(Path(desktop_dir) / "VGNMouseBattery.lnk")
+    else:
+        user_prof = os.environ.get("USERPROFILE", "")
+        if user_prof:
+            candidates.append(Path(user_prof) / "Desktop" / "VGNMouseBattery.lnk")
+    if programs_dir is not None:
+        candidates.append(Path(programs_dir) / "VGNMouseBattery.lnk")
+    else:
+        appdata = os.environ.get("APPDATA", "")
+        if appdata:
+            candidates.append(
+                Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "VGNMouseBattery.lnk"
+            )
+    for lnk in candidates:
+        try:
+            if lnk.is_file() and not lnk.is_symlink():
+                lnk.unlink()
+                removed.append(str(lnk))
+        except OSError:
+            pass
+    return removed
+
+
+def cleanup_stale_update_artifacts(
+    app_dir: Optional[Path] = None,
+    temp_dir: Optional[Path] = None,
+    *,
+    min_age_sec: float = 12.0,
+    now_ts: Optional[float] = None,
+    active_pids: Optional[set[int]] = None,
+) -> dict[str, list[str]]:
+    """启动自愈扫尾：仅按严格白名单清理异常中断遗留的同盘回滚目录与系统临时更新目录/脚本。
+
+    安全红线：
+    - 仅匹配 `._battdock_rollback_<pid>`、`BattDockUpdate_<pid>`、`battdock_apply_update_<pid>.ps1`
+      以及 `BattDock-*.zip.part*` 临时分片；
+    - 绝不触碰 `config.json`、`custom_icons/`、`hid_diagnostics.log`、`_internal/`、`BattDock.exe`
+      或任何用户无关文件；
+    - 对仍在运行或处于宽限期内的进程产物一律跳过。
+    """
+    removed_rollback: list[str] = []
+    removed_temp_dirs: list[str] = []
+    removed_temp_files: list[str] = []
+    cur_pid = os.getpid()
+    now = float(time.time() if now_ts is None else now_ts)
+    grace = max(0.0, float(min_age_sec))
+
+    def _pid_active(pid: int) -> bool:
+        if pid == cur_pid:
+            return True
+        if active_pids is not None:
+            return pid in active_pids
+        return _is_pid_alive(pid)
+
+    re_rollback = re.compile(r"^\._battdock_rollback_(\d+)$")
+    re_work_dir = re.compile(r"^BattDockUpdate_(\d+)$")
+    re_ps1 = re.compile(r"^battdock_apply_update_(\d+)\.ps1$")
+    re_part = re.compile(r"^BattDock-.*\.zip\.part(?:\.seg\d+)?$")
+
+    if app_dir is not None:
+        app_path = Path(app_dir)
+        if app_path.is_dir():
+            try:
+                entries = list(app_path.iterdir())
+            except OSError:
+                entries = []
+            for entry in entries:
+                if entry.is_symlink() or not entry.is_dir():
+                    continue
+                m = re_rollback.match(entry.name)
+                if not m:
+                    continue
+                pid = int(m.group(1))
+                if _pid_active(pid):
+                    continue
+                try:
+                    age = max(0.0, now - float(entry.stat().st_mtime))
+                except OSError:
+                    continue
+                if age < grace:
+                    continue
+                shutil.rmtree(entry, ignore_errors=True)
+                if not entry.exists():
+                    removed_rollback.append(str(entry))
+
+    tmp_path = Path(temp_dir) if temp_dir is not None else Path(tempfile.gettempdir())
+    if tmp_path.is_dir():
+        try:
+            t_entries = list(tmp_path.iterdir())
+        except OSError:
+            t_entries = []
+        for entry in t_entries:
+            if entry.is_symlink():
+                continue
+            name = entry.name
+            m_dir = re_work_dir.match(name)
+            if m_dir and entry.is_dir():
+                pid = int(m_dir.group(1))
+                if _pid_active(pid):
+                    continue
+                try:
+                    age = max(0.0, now - float(entry.stat().st_mtime))
+                except OSError:
+                    continue
+                if age < grace:
+                    continue
+                shutil.rmtree(entry, ignore_errors=True)
+                if not entry.exists():
+                    removed_temp_dirs.append(str(entry))
+                continue
+
+            m_ps1 = re_ps1.match(name)
+            if m_ps1 and entry.is_file():
+                pid = int(m_ps1.group(1))
+                if _pid_active(pid):
+                    continue
+                try:
+                    age = max(0.0, now - float(entry.stat().st_mtime))
+                except OSError:
+                    continue
+                if age < grace:
+                    continue
+                try:
+                    entry.unlink(missing_ok=True)
+                    if not entry.exists():
+                        removed_temp_files.append(str(entry))
+                except OSError:
+                    pass
+                continue
+
+            if re_part.match(name) and entry.is_file():
+                try:
+                    age = max(0.0, now - float(entry.stat().st_mtime))
+                except OSError:
+                    continue
+                if age < grace:
+                    continue
+                try:
+                    entry.unlink(missing_ok=True)
+                    if not entry.exists():
+                        removed_temp_files.append(str(entry))
+                except OSError:
+                    pass
+
+    return {
+        "removed_rollback_dirs": removed_rollback,
+        "removed_temp_dirs": removed_temp_dirs,
+        "removed_temp_files": removed_temp_files,
+    }
+
+
 def build_windows_updater_script(
     staged_dir: Path,
     target_dir: Path,
@@ -1031,7 +1254,7 @@ def build_windows_updater_script(
     work_root: Optional[Path] = None,
     relaunch_args: str = "",
 ) -> str:
-    """生成同盘回滚、安全替换并自动重启新版 BattDock.exe 的 PowerShell 更新脚本。"""
+    """生成同盘回滚、安全替换、清理遗留与自动重启新版 BattDock.exe 的 PowerShell 更新脚本。"""
     cleanup_root = work_root or staged_dir.parent
 
     def _ps_quote(p: Path) -> str:
@@ -1051,13 +1274,28 @@ $CleanupDir = {_ps_quote(cleanup_root)}
 $ExeName = '{exe_name}'
 $LegacyExeName = '{LEGACY_EXE_NAME}'
 $LogFile = Join-Path $env:TEMP 'battdock_updater.log'
-# 关键修复：回滚目录必须与 TargetDir 位于同一磁盘卷，彻底避免跨盘 Move-Item 抛出根路径不一致异常
+# 回滚目录必须与 TargetDir 位于同一磁盘卷，彻底避免跨盘 Move-Item 抛出根路径不一致异常
 $RollbackDir = Join-Path $TargetDir ('._battdock_rollback_' + $TargetPid)
+$ProtectedUserEntries = @('config.json', 'custom_icons', 'hid_diagnostics.log')
 
 function Write-Log([string]$msg) {{
     try {{
         Add-Content -Path $LogFile -Value ("[" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "] " + $msg) -Encoding UTF8
     }} catch {{}}
+}}
+
+function Remove-TreeWithRetry([string]$pathToRemove, [int]$maxTries = 10) {{
+    if (-not $pathToRemove) {{ return }}
+    for ($i = 0; $i -lt $maxTries; $i++) {{
+        if (-not (Test-Path $pathToRemove)) {{ return }}
+        try {{
+            Remove-Item -Path $pathToRemove -Recurse -Force -ErrorAction Stop
+            if (-not (Test-Path $pathToRemove)) {{ return }}
+        }} catch {{
+            Start-Sleep -Milliseconds 250
+        }}
+    }}
+    try {{ if (Test-Path $pathToRemove) {{ Remove-Item -Path $pathToRemove -Recurse -Force -ErrorAction SilentlyContinue }} }} catch {{}}
 }}
 
 Write-Log "开始应用 BattDock 更新：$StagedDir -> $TargetDir (等待 PID=$TargetPid 退出)"
@@ -1076,13 +1314,14 @@ if ($proc) {{
 # 额外等待 WebView2 / CLR 文件句柄完全释放
 Start-Sleep -Milliseconds 400
 
-# 2. 在同盘建立回滚目录（仅移出本软件自身主程序与 _internal，绝不触碰用户目录中的其他无关文件）
-if (Test-Path $RollbackDir) {{ Remove-Item -Path $RollbackDir -Recurse -Force -ErrorAction SilentlyContinue }}
+# 2. 在同盘建立回滚目录（仅移出本软件自身程序文件及待覆盖项，绝不触碰用户配置、自定义头像或无关文件）
+if (Test-Path $RollbackDir) {{ Remove-TreeWithRetry $RollbackDir 5 }}
 New-Item -ItemType Directory -Path $RollbackDir -Force | Out-Null
 
 $CurExe = Join-Path $TargetDir $ExeName
 $CurInternal = Join-Path $TargetDir '_internal'
 $BackedUp = $false
+$StagedTopNames = @(Get-ChildItem -Path $StagedDir -Force | ForEach-Object {{ $_.Name }})
 
 for ($try = 0; $try -lt 15; $try++) {{
     try {{
@@ -1091,6 +1330,14 @@ for ($try = 0; $try -lt 15; $try++) {{
         }}
         if ((Test-Path $CurExe) -and (-not (Test-Path (Join-Path $RollbackDir $ExeName)))) {{
             Move-Item -Path $CurExe -Destination (Join-Path $RollbackDir $ExeName) -Force
+        }}
+        foreach ($itemName in $StagedTopNames) {{
+            if (($itemName -eq $ExeName) -or ($itemName -eq '_internal') -or ($ProtectedUserEntries -contains $itemName)) {{ continue }}
+            $curItem = Join-Path $TargetDir $itemName
+            $bakItem = Join-Path $RollbackDir $itemName
+            if ((Test-Path $curItem) -and (-not (Test-Path $bakItem))) {{
+                Move-Item -Path $curItem -Destination $bakItem -Force
+            }}
         }}
         $BackedUp = $true
         Write-Log "旧版文件已同盘移入回滚区（第 $($try + 1) 次尝试）"
@@ -1107,6 +1354,7 @@ if ($BackedUp) {{
     for ($try = 0; $try -lt 10; $try++) {{
         try {{
             Get-ChildItem -Path $StagedDir -Force | ForEach-Object {{
+                if ($ProtectedUserEntries -contains $_.Name) {{ return }}
                 Copy-Item -Path $_.FullName -Destination $TargetDir -Recurse -Force
             }}
             if (Test-Path (Join-Path $TargetDir $ExeName)) {{
@@ -1124,18 +1372,31 @@ if ($BackedUp) {{
 if (-not $Applied) {{
     Write-Log "更新失败，正在自动回滚至原可用版本..."
     try {{
-        $PartialInternal = Join-Path $TargetDir '_internal'
-        if (Test-Path $PartialInternal) {{ Remove-Item -Path $PartialInternal -Recurse -Force -ErrorAction SilentlyContinue }}
-        if (Test-Path (Join-Path $RollbackDir '_internal')) {{ Move-Item -Path (Join-Path $RollbackDir '_internal') -Destination $CurInternal -Force }}
-        if (Test-Path (Join-Path $RollbackDir $ExeName)) {{ Move-Item -Path (Join-Path $RollbackDir $ExeName) -Destination $CurExe -Force }}
+        foreach ($bakItem in (Get-ChildItem -Path $RollbackDir -Force -ErrorAction SilentlyContinue)) {{
+            $dstItem = Join-Path $TargetDir $bakItem.Name
+            if (Test-Path $dstItem) {{ Remove-TreeWithRetry $dstItem 5 }}
+            Move-Item -Path $bakItem.FullName -Destination $dstItem -Force
+        }}
         Write-Log "已恢复旧版本"
     }} catch {{
         Write-Log "回滚时发生异常：$($_.Exception.Message)"
     }}
 }} else {{
-    # 清理旧版残留主程序与重复开机自启项
+    # 清理旧版残留主程序、旧快捷方式与重复开机自启项
     $LegacyExe = Join-Path $TargetDir $LegacyExeName
     if (Test-Path $LegacyExe) {{ Remove-Item -Path $LegacyExe -Force -ErrorAction SilentlyContinue }}
+    try {{
+        $DesktopDir = [Environment]::GetFolderPath('Desktop')
+        if ($DesktopDir) {{
+            $LegacyDesktopLnk = Join-Path $DesktopDir 'VGNMouseBattery.lnk'
+            if (Test-Path $LegacyDesktopLnk) {{ Remove-Item -Path $LegacyDesktopLnk -Force -ErrorAction SilentlyContinue }}
+        }}
+        $ProgramsDir = [Environment]::GetFolderPath('Programs')
+        if ($ProgramsDir) {{
+            $LegacyProgramsLnk = Join-Path $ProgramsDir 'VGNMouseBattery.lnk'
+            if (Test-Path $LegacyProgramsLnk) {{ Remove-Item -Path $LegacyProgramsLnk -Force -ErrorAction SilentlyContinue }}
+        }}
+    }} catch {{}}
     try {{
         $RunKey = 'HKCU:\\{RUN_REG_PATH}'
         $oldRun = Get-ItemProperty -Path $RunKey -Name '{LEGACY_RUN_VALUE_NAME}' -ErrorAction SilentlyContinue
@@ -1149,20 +1410,20 @@ if (-not $Applied) {{
     }} catch {{}}
 }}
 
-# 4. 自动启动新版 BattDock.exe 并确认进程运行
+# 4. 自动启动新版（或回滚恢复版）BattDock.exe 并确认进程运行
 $NewExe = Join-Path $TargetDir $ExeName
 if (Test-Path $NewExe) {{
-    Write-Log "正在启动新版本：$NewExe"
+    Write-Log "正在启动程序：$NewExe"
     {arg_line}
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 600
     if ($newProc -and (-not $newProc.HasExited)) {{
-        Write-Log "新版本已正常运行 (PID=$($newProc.Id))"
+        Write-Log "程序已正常运行 (PID=$($newProc.Id))"
     }}
 }}
 
-# 5. 清理本次更新产生的回滚缓存、下载临时目录与辅助脚本
-try {{ if (Test-Path $RollbackDir) {{ Remove-Item -Path $RollbackDir -Recurse -Force -ErrorAction SilentlyContinue }} }} catch {{}}
-try {{ if (Test-Path $CleanupDir) {{ Remove-Item -Path $CleanupDir -Recurse -Force -ErrorAction SilentlyContinue }} }} catch {{}}
+# 5. 确认启动后重试清理全部回滚缓存、下载/分片/解压临时目录与更新脚本，确保零残留
+Remove-TreeWithRetry $RollbackDir 10
+Remove-TreeWithRetry $CleanupDir 10
 try {{ Remove-Item -Path $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue }} catch {{}}
 """
 

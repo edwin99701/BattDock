@@ -261,6 +261,9 @@ from updater import (
     GITHUB_REPO_URL,
     RELEASES_PAGE_URL,
     check_for_update,
+    cleanup_legacy_shortcuts,
+    cleanup_stale_update_artifacts,
+    cleanup_update_work_dir,
     download_update_asset,
     extract_and_verify_update,
     launch_windows_updater,
@@ -1376,6 +1379,7 @@ class MouseBatteryApp:
         # 软件在线更新状态（线程安全，推送给主窗口与设置窗口）
         self._update_lock = threading.Lock()
         self._update_cancel = threading.Event()
+        self._startup_cleanup_timer: Optional[threading.Timer] = None
         self._last_update_check_mono: float = 0.0
         self._last_tray_icon_key: Optional[tuple[Any, ...]] = None
         self._last_tray_title: Optional[str] = None
@@ -3069,6 +3073,7 @@ class MouseBatteryApp:
                     )
 
             try:
+                cleanup_update_work_dir(work_root)
                 # 后台默认国内高速通道优先、并发择优并静默兜底 GitHub 官方
                 upd_src = "auto"
                 upd_mirror = ""
@@ -3107,6 +3112,7 @@ class MouseBatteryApp:
                 # 确保 WebView2 / CLR 子线程立即释放全部 DLL 文件锁，让更新脚本顺利覆盖并重启新版
                 os._exit(0)
             except Exception as e:
+                cleanup_update_work_dir(work_root)
                 cancelled = self._update_cancel.is_set()
                 self._set_update_state(
                     status="available" if cancelled else "error",
@@ -3569,6 +3575,12 @@ class MouseBatteryApp:
             self._quitting = True
             self._stop_event.set()
             self._cancel_background_memory_trim()
+            if self._startup_cleanup_timer is not None:
+                try:
+                    self._startup_cleanup_timer.cancel()
+                except Exception:
+                    pass
+                self._startup_cleanup_timer = None
             if self._device_change_timer is not None:
                 try:
                     self._device_change_timer.cancel()
@@ -4306,6 +4318,40 @@ class MouseBatteryApp:
             self._tray = tray
         tray.start(wait_timeout=1.5)
 
+    def run_startup_update_cleanup(self, *, min_age_sec: float = 12.0) -> dict[str, Any]:
+        """新版启动自愈扫尾：安全清理上次异常中断遗留的回滚目录、临时更新目录与旧版遗留项。"""
+        if self._quitting or self._stop_event.is_set():
+            return {}
+        summary = cleanup_stale_update_artifacts(
+            app_dir=APP_DIR if IS_FROZEN else None,
+            min_age_sec=min_age_sec,
+        )
+        if IS_FROZEN:
+            try:
+                migrate_legacy_autostart(self.cfg.start_minimized_to_tray)
+            except Exception:
+                pass
+            try:
+                cleanup_legacy_shortcuts()
+            except Exception:
+                pass
+            try:
+                cur_exe = Path(sys.executable).resolve()
+                legacy_exe = cur_exe.with_name(LEGACY_EXE_NAME)
+                if legacy_exe != cur_exe and legacy_exe.is_file():
+                    legacy_exe.unlink()
+            except OSError:
+                pass
+        return summary
+
+    def _schedule_startup_update_cleanup(self, delay_sec: float = 10.0) -> None:
+        if self._quitting or self._stop_event.is_set():
+            return
+        tmr = threading.Timer(max(0.5, float(delay_sec)), self.run_startup_update_cleanup)
+        tmr.daemon = True
+        self._startup_cleanup_timer = tmr
+        tmr.start()
+
     def _start_background_services_once(self) -> None:
         """保证托盘、轮询、唤醒监听、单实例唤出监听与热插拔监听仅启动一次，窗口重建时不重复创建后台任务。"""
         with self._bg_lock:
@@ -4320,6 +4366,7 @@ class MouseBatteryApp:
         threading.Thread(target=self._wakeup_watch_loop, name="BattDock-Wakeup", daemon=True).start()
         threading.Thread(target=self._show_event_loop, name="BattDock-ShowEvent", daemon=True).start()
         threading.Thread(target=self._device_change_watch_loop, name="BattDock-DevChange", daemon=True).start()
+        self._schedule_startup_update_cleanup(10.0)
         if self.cfg.auto_check_updates:
             threading.Timer(12.0, lambda: self.check_updates(silent=True)).start()
 

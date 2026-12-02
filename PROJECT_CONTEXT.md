@@ -49,6 +49,7 @@ BattDock/
 ├── mouse_battery_app.py         # 主入口与核心控制器（单窗口双视图、--pick-icon-dialog 隔离子进程、工作集修剪、提醒弹窗、JS 桥、后台服务）
 ├── tray_icon.py                 # 自研独立原生 Win32 NotifyIcon 动态电池托盘控制器（含悬停回调与 Shell_NotifyIconGetRect）
 ├── tray_hover_popup.py          # 原生 WinForms 非激活托盘悬停紧凑电量浮层（Win10/11 圆角、多屏/四向任务栏锚定与限高滚动）
+├── taskbar_strip.py             # 可选任务栏常显电量条（无电池框极简排版、自定义圆角头像、动态防遮挡与自愈重挂）
 ├── floating_widget.py           # 原生 WinForms 桌面悬浮窗、极简动态电池绘图、Win10/11 圆角与细边工具、提示音
 ├── app_config.py                # 配置持久化（%LOCALAPPDATA%\BattDock\config.json）、旧版配置与开机自启迁移
 ├── updater.py                   # 在线检查更新、国内加速优选、摘要提取、SHA-256/ZIP 校验、同盘回滚与重启脚本
@@ -225,7 +226,7 @@ BattDock/
 - 实现于 `updater.py`（零第三方网络依赖，兼容系统代理）：
   - **版本检查**：默认国内加速通道优先（通过 `CN_GITHUB_MIRRORS` 4 节点读取 `releases/latest/download/update-summary.json`），失败静默回退 GitHub 官方 API（`LATEST_RELEASE_API`），严格过滤 `draft` 与 `prerelease`。
   - **更新包下载与校验**。选择 HTTPS 便携 ZIP。并发读取各线路最多 128 KiB 的更新包样本，按实际到达字节数和耗时排序。持续 10 秒低于 128 KiB/s 且备用线路预计可节省至少三分之一剩余时间时，切换线路。备用线路均失败时可重试暂缓的线路。下载后校验 `SHA256SUMS.txt`、ZIP 路径与 `BattDock.exe`。安装入口在锁内检查并标记下载状态，同一时刻只启动一个任务；后台检查结果在安装任务进行中丢弃。
-  - **原地替换、同盘回滚与自动重启**：生成 UTF-8 BOM PowerShell 脚本并以 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` + `DEVNULL` 启动；主进程同步 `NIM_DELETE` 注销托盘并 `os._exit(0)` 释放锁；脚本在目标程序**同盘目录**建立 `._battdock_rollback_<pid>` 仅移出旧 `BattDock.exe` 与 `_internal`（绝不触碰用户无关文件），复制新版失败自动完整回滚，成功后顺手清理旧 `VGNMouseBattery.exe` 与旧自启项、自动重启新版 `BattDock.exe` 并核验 PID 存活、清理全部临时文件。
+  - **原地替换、同盘回滚、零残留清理与启动自愈**：生成 UTF-8 BOM PowerShell 脚本并以 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` + `DEVNULL` 启动；主进程同步 `NIM_DELETE` 注销托盘并 `os._exit(0)` 释放锁；脚本在目标程序**同盘目录**建立 `._battdock_rollback_<pid>` 仅移出旧 `BattDock.exe`、`_internal` 及被更新包覆盖的非用户文件（绝不触碰 `config.json`/`custom_icons`/无关文件），复制新版失败自动完整回滚，成功后清理旧 `VGNMouseBattery.exe`、旧快捷方式与旧自启项、自动重启新版 `BattDock.exe` 并核验 PID 存活、带重试清理 `._battdock_rollback_*` / `BattDockUpdate_*` / `.ps1`；同时新版启动后延迟执行白名单 `cleanup_stale_update_artifacts()` 清理上次异常中断遗留产物，以及安装/校验失败时即时清理临时工作目录。
 
 ---
 

@@ -11,12 +11,18 @@
 | 项目 | 当前实况 |
 | :--- | :--- |
 | 本次正式版本 | **BattDock v3.0.0**（Tag `v3.0.0`） |
+| 开发分支进度 | `feat/v310-next` 已完成 **v3.1.0 第 1–3 阶段** 开发与单元测试（待真机/测试包验收后决定正式发布） |
 | 关键历史版本演进 | `v2.0.0` 多品牌底层 → `v2.3.0` BattDock 品牌升级 → `v2.4.0` 统一黑白图标与同盘回滚更新 → `v2.5.0` 设备拖拽与安装包 → `v2.5.1` Win10 圆角去白框 → `v2.5.2` 生命周期与 HID 缓存 → `v2.6.0` 无线键鼠耳机大扩展 → `v2.6.1` 国内更新加速 → `v2.7.0` 蓝牙 MAC 聚合与标准 HID → `v2.7.1` 全适配器精度加固与托盘悬浮窗开关 → `v2.7.2` 任务栏点击切换 → `v2.7.3` 原生 Win32 托盘控制器与核心回归门禁 → `v2.7.4` 游戏场景防白屏/防抢焦点加固与低电量提醒独立最高置顶 → `v2.7.5` 电量读取准确性专项修复、充电快速响应与全局字体优化 → `v2.7.6` 系统托盘极简动态电池图标重绘与悬停紧凑电量浮层 → `v2.7.7` 原生托盘电池重绘与多设备悬浮窗 → `v2.7.8` 鼠标准闲置保留 → `v2.7.9` 在线更新选路与防重复安装 → `v2.8.0` Win10 稳定性加固、悬浮窗左右贴边胶囊、在线更新 4 线程分片提速与 28 款外设协议扩充 → `v3.0.0` 微软原生 Fluent 单窗口极简设计、后台常驻内存瘦身（~10 MB）、自定义外设图标、托盘三样式与 430+ 外设适配 |
 | 回滚基线分支 | `backup/v2.7.0-baseline`（`8ce3fdb`，`master` 的直接祖先） |
 
 ---
 
 ## 二、最近完成的工作与 Bug 修复
+
+- **v3.1.0 迭代开发（分支 `feat/v310-next`，第 1–3 阶段已完成单测与便携测试包构建）**：
+  - **第 1 阶段（体验优化）**：托盘悬停浮窗单行紧凑布局（`195×40` 起步、行高 `28px`）、物理在场设备休眠保留上次有效电量不变灰、双模设备（有线 + 2.4G）自动合卡与配置继承、低电量提醒隔离与正式版隐藏「测试低电量弹窗」入口。
+  - **第 2 阶段（任务栏常显电量条，[taskbar_strip.py](taskbar_strip.py)）**：`AppConfig.taskbar_strip_enabled`（默认关闭）与外观设置开关；无电池框极简横向排版（最多 4 台、16×16 图标 + 百分比 + 绿色充电小闪电、自定义圆角头像保原色）；锚定 `Shell_TrayWnd`/`TrayNotifyWnd` 左侧空白并动态缩减/退避防遮挡；左键唤主窗、右键复用托盘菜单、悬停联动 `TrayHoverPopup`、`WM_TASKBARCREATED`/`WM_DISPLAYCHANGE`/`WM_DPICHANGED`/`WM_SETTINGCHANGE` 自愈重挂、全屏避让与退出零句柄泄漏。
+  - **第 3 阶段（在线更新全覆盖零残留与启动自愈扫尾，[updater.py](updater.py)、[mouse_battery_app.py](mouse_battery_app.py)）**：审计并加固 4 线程分片下载、SHA-256/Zip Slip 校验、失败/取消即时清理临时目录、同盘回滚与重试清理 `.ps1`/`._battdock_rollback_*`/`BattDockUpdate_*` 及旧版 `VGNMouseBattery.lnk`；新增 `cleanup_stale_update_artifacts()` 启动后延迟白名单扫尾，绝不触碰 `config.json`、`custom_icons/` 或任何用户文件。
 
 - **BattDock v3.0.0 正式发布（2026-12-02）**：
   - **单窗口双视图 Fluent 极简 UI**：合并设置窗口至单一无边框直角窗口（`800×520`），采用 WinUI 3 弹性蓝色导航条、一屏设置布局、全端无衬线等宽对齐数字、统一三级阈值下拉框、精简手动识别面板及无按钮极简低电量弹窗，主页面与弹窗自动裁剪冗余名称后缀。
@@ -60,8 +66,8 @@
 
 | 验证级别 | 当前状态 | 详情 |
 | :--- | :--- | :--- |
-| **代码检查通过** | 通过 | 已完成 `floating_widget.py`、`tray_icon.py`、`tray_hover_popup.py`、`device_icons.py`、`mouse_battery_app.py`、`ui/index.html`、`ui/common.css`、`ui/supported_devices.json`、`providers/*`、`brand.py`、`build_release.ps1`、`installer/BattDock.iss` 及项目文档核查 |
-| **自动化测试通过** | **220 / 220 全部通过** | 覆盖核心生命周期、托盘三样式、自定义图标、外设 449 项匹配路由、单窗口 Fluent UI、子进程选图隔离、清单懒加载、工作集修剪与更新引擎 |
+| **代码检查通过** | 通过 | 已完成 `floating_widget.py`、`tray_icon.py`、`tray_hover_popup.py`、`taskbar_strip.py`、`device_icons.py`、`mouse_battery_app.py`、`updater.py`、`ui/index.html`、`ui/common.css`、`ui/supported_devices.json`、`providers/*`、`brand.py`、`build_release.ps1`、`installer/BattDock.iss` 及项目文档核查 |
+| **自动化测试通过** | **245 / 245 全部通过** | 覆盖核心生命周期、托盘三样式、自定义图标、任务栏常显电量条、休眠保留与双模合卡、外设 449 项匹配路由、单窗口 Fluent UI、子进程选图隔离、清单懒加载、工作集修剪与零残留更新引擎 |
 | **本机实际运行通过** | 通过（Windows 11 x64） | 正式 EXE 通过 `--background` 静默启动（后台常驻主进程工作集 ~10 MB）、`--pick-icon-dialog` 隔离子进程、托盘注册/三样式、设置页切换与退出注销；发布包通过 SHA-256、ZIP 结构与主程序一致性校验 |
 | **用户实测通过** | 测试版运行验收 | 用户已实测验收单窗口 Fluent 极简 UI、自定义图标、后台内存瘦身与手动识别交互（`feat/v290-custom-icons` 至 `5a62d80`）并正式批准发布 `v3.0.0`。鼠标协议实测边界见 `SUPPORTED_DEVICES.md` |
 | **尚未验证** | 明确待测 | 见下方第四节（含 Windows 10 22H2 实体机、真实多 DPI/多显示器桌面、独占全屏游戏及非 VGN 物理外设实测） |
