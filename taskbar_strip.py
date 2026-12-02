@@ -61,11 +61,12 @@ STRIP_ITEM_GAP_DIP = 12
 STRIP_PAD_X_DIP = 10
 STRIP_HEIGHT_DIP = 30
 STRIP_RADIUS_DIP = 6
-STRIP_FONT_PX = 12
+STRIP_FONT_PX = 13
 STRIP_SAFE_GAP_LEFT_DIP = 12
 STRIP_SAFE_GAP_RIGHT_DIP = 6
 
-WATCHDOG_INTERVAL_SEC = 0.80
+WATCHDOG_INTERVAL_SEC = 0.38  # 300~500ms 低开销 Z-Order 与全屏守护间隔，点击 ^ 托盘箭头后迅速浮回任务栏上方
+GEOMETRY_SYNC_EVERY_TICKS = 3  # 每 3 个轻量守护周期（约 1.1s）执行一次完整任务栏几何防遮挡复检
 REANCHOR_RETRY_DELAYS_SEC: tuple[float, ...] = (0.20, 0.80, 1.80)
 MAX_ICON_CACHE_ENTRIES = 32
 MAX_FONT_CACHE_ENTRIES = 12
@@ -113,14 +114,8 @@ _TASKBAR_CONTAINER_CLASSES = frozenset({
     "MSTaskListWClass",
 })
 
-# 系统浮出菜单窗口类（打开开始菜单/快捷设置时不争夺 Z-order）
+# 仅在弹出右键菜单时暂不争夺 Z-order；点击 Shell_TrayWnd 或 ^ 托盘折叠窗绝不抑制电量条浮回任务栏上方
 _SYSTEM_FLYOUT_CLASSES = frozenset({
-    "Windows.UI.Core.CoreWindow",
-    "XamlExplorerHostIslandWindow",
-    "Shell_TrayWnd",
-    "NotifyIconOverflowWindow",
-    "TopLevelWindowForOverflowXamlIsland",
-    "Xaml_WindowedPopupClass",
     "#32768",
 })
 
@@ -175,13 +170,13 @@ class TaskbarStripPlacement:
 
 
 def _strip_palette(light_taskbar: bool) -> dict[str, Any]:
-    """返回自适应 Windows 浅/深色任务栏的纯透明极简视觉配色（平时无底框，悬停极淡原生底色）。"""
+    """返回自适应 Windows 浅/深色任务栏的高对比极简视觉配色（平时纯透明无灰框，悬停细腻原生微底色）。"""
     if light_taskbar:
         return {
             "bg": (0, 0, 0),
             "border": (214, 220, 230),
-            "hover_bg": (0, 0, 0, 14),
-            "hover_border": (0, 0, 0, 18),
+            "hover_bg": (0, 0, 0, 15),
+            "hover_border": (0, 0, 0, 16),
             "text": (27, 27, 27),
             "icon": (27, 27, 27),
             "muted": (118, 124, 134),
@@ -195,10 +190,10 @@ def _strip_palette(light_taskbar: bool) -> dict[str, Any]:
         "bg": (0, 0, 0),
         "border": (56, 63, 76),
         "hover_bg": (255, 255, 255, 22),
-        "hover_border": (255, 255, 255, 28),
-        "text": (246, 248, 250),
-        "icon": (246, 248, 250),
-        "muted": (154, 160, 170),
+        "hover_border": (255, 255, 255, 24),
+        "text": (255, 255, 255),
+        "icon": (255, 255, 255),
+        "muted": (168, 174, 184),
         "tier1": (251, 191, 36),
         "tier2": (245, 158, 11),
         "tier3": (248, 113, 113),
@@ -628,13 +623,13 @@ def _is_taskbar_occluded_by_fullscreen(
 
 
 def is_hwnd_above_target(hwnd: int, target_hwnd: int) -> bool:
-    """检查 hwnd 在 Z-order 中是否已位于 target_hwnd 之上（向上回溯有限步防开销）。"""
+    """检查 hwnd 在 Z-order 中是否已位于 target_hwnd 之上（向上回溯足够深度以兼容多置顶窗）。"""
     if sys.platform != "win32" or not hwnd or not target_hwnd or hwnd == target_hwnd:
         return True
     try:
         user32 = ctypes.windll.user32
         cur = int(target_hwnd)
-        for _ in range(48):
+        for _ in range(128):
             prev = int(user32.GetWindow(wintypes.HWND(cur), _GW_HWNDPREV) or 0)
             if not prev:
                 return False
@@ -804,7 +799,7 @@ def render_strip_icon_pil(
     icons_dir: Optional[Path] = None,
     scale: float = 1.0,
 ) -> Image.Image:
-    """渲染任务栏电量条 16×16 设备图标：内置品类采用 1.5px 纤细线框并自适应浅/深任务栏，自定义图片保原色并做柔和圆角裁切。"""
+    """渲染任务栏电量条 16×16 设备图标：内置品类采用全端一致的精致修长实心单色图标，自定义图片保原色并做柔和圆角裁切。"""
     pal = _strip_palette(light_taskbar)
     rgb = pal["muted"] if muted else pal["icon"]
     px = max(12, int(round(size)))
@@ -821,12 +816,31 @@ def render_strip_icon_pil(
 
 
 def _load_strip_pil_font(px: int):
-    for font_name in ("segoeui.ttf", "seguisb.ttf", "msyh.ttc"):
+    # 优先使用 SemiBold 扎实字重，确保在纯透明分层窗口上笔画饱满锐利、不发细发虚
+    for font_name in ("seguisb.ttf", "SegoeUIVF.ttf", "msyhbd.ttc", "segoeui.ttf", "msyh.ttc"):
         try:
             return ImageFont.truetype(font_name, max(10, int(px)))
         except Exception:
             continue
     return ImageFont.load_default()
+
+
+def _render_smooth_hover_pill(pw: int, ph: int, radius: float, fill_rgba: tuple[int, int, int, int], border_rgba: tuple[int, int, int, int]) -> Image.Image:
+    """4x 超采样渲染细腻平滑原生悬停微底色胶囊，彻底消除 1x 光栅化的八边形生硬切角。"""
+    ss = 4
+    hi = Image.new("RGBA", (pw * ss, ph * ss), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(hi)
+    rad_hi = max(4.0, float(radius) * ss)
+    hd.rounded_rectangle(
+        [0, 0, pw * ss - 1, ph * ss - 1],
+        radius=rad_hi,
+        fill=fill_rgba,
+        outline=border_rgba,
+        width=ss,
+    )
+    out = hi.resize((pw, ph), Image.Resampling.LANCZOS)
+    hi.close()
+    return out
 
 
 def render_taskbar_strip_pil(
@@ -839,7 +853,7 @@ def render_taskbar_strip_pil(
     width_px: Optional[int] = None,
     height_px: Optional[int] = None,
 ) -> Image.Image:
-    """渲染纯透明无底框任务栏电量条 32 位 ARGB 位图（1.5px 纤细线框图标/圆角头像 + 百分比 + 绿色小闪电，悬停浮现极淡原生底色）。"""
+    """渲染纯透明无底框任务栏电量条 32 位 ARGB 位图（修长实心图标/圆角头像 + 2x 超采样锐利 SemiBold 百分比 + 绿色小闪电）。"""
     sc = max(0.75, min(3.0, float(scale or 1.0)))
     pal = _strip_palette(light_taskbar)
     visible = list(items[:STRIP_MAX_DEVICES])
@@ -847,20 +861,20 @@ def render_taskbar_strip_pil(
     pw = max(48, int(width_px if width_px is not None else math.ceil(w_dip * sc)))
     ph = max(22, int(height_px if height_px is not None else round(h_dip * sc)))
 
-    # 平时纯透明无底框（alpha=1 肉眼 100% 不可见但保证 Win32 UpdateLayeredWindow 整条区域悬停/点击命中不闪烁）
+    # 平时纯透明无厚重底框（alpha=1 肉眼不可见但确保整条区域可流畅悬停与点击）
     img = Image.new("RGBA", (pw, ph), (0, 0, 0, 1))
-    draw = ImageDraw.Draw(img)
-    rad = max(2, int(round(STRIP_RADIUS_DIP * sc)))
     if hovered:
-        draw.rounded_rectangle(
-            [0, 0, pw - 1, ph - 1],
-            radius=rad,
-            fill=pal["hover_bg"],
-            outline=pal["hover_border"],
-            width=1,
-        )
+        pill = _render_smooth_hover_pill(pw, ph, float(STRIP_RADIUS_DIP) * sc, pal["hover_bg"], pal["hover_border"])
+        try:
+            img.alpha_composite(pill, (0, 0))
+        finally:
+            pill.close()
 
-    font = _load_strip_pil_font(max(11, int(round((STRIP_FONT_PX + 0.5) * sc))))
+    # 2x 超采样绘制百分比文字与绿色小闪电，确保透明分层窗口下字体笔画饱满锐利、不发细发虚
+    text_ss = 2
+    hi_layer = Image.new("RGBA", (pw * text_ss, ph * text_ss), (0, 0, 0, 0))
+    hi_draw = ImageDraw.Draw(hi_layer)
+    hi_font = _load_strip_pil_font(max(20, int(round(STRIP_FONT_PX * sc * text_ss))))
 
     pad_x = int(round(STRIP_PAD_X_DIP * sc))
     icon_px = int(round(STRIP_ICON_DIP * sc))
@@ -889,28 +903,39 @@ def render_taskbar_strip_pil(
 
         tx = cur_x + icon_px + icon_gap
         fg = _strip_value_rgb(item, pal)
-        bbox = draw.textbbox((0, 0), item.value_text, font=font)
-        tw = max(1, bbox[2] - bbox[0])
-        th = max(1, bbox[3] - bbox[1])
-        ty = (ph - th) // 2 - bbox[1]
-        draw.text((tx, ty), item.value_text, fill=(*fg, 255), font=font)
+        bbox = hi_draw.textbbox((0, 0), item.value_text, font=hi_font)
+        tw_hi = max(2, bbox[2] - bbox[0])
+        th_hi = max(2, bbox[3] - bbox[1])
+        ty_hi = (ph * text_ss - th_hi) // 2 - bbox[1]
+        hi_draw.text((tx * text_ss, ty_hi), item.value_text, fill=(*fg, 255), font=hi_font)
 
+        tw = int(math.ceil(tw_hi / float(text_ss)))
         cur_x = tx + tw
         if item.show_bolt:
-            bx = float(cur_x + bolt_gap)
-            by = (float(ph) - bolt_h) * 0.5
-            pts = [(bx + px_n * bolt_w, by + py_n * bolt_h) for px_n, py_n in _BOLT_NORM_POINTS]
-            draw.polygon(pts, fill=(*pal["bolt"], 255))
-            cur_x = int(math.ceil(bx + bolt_w))
+            bx = float(cur_x + bolt_gap) * text_ss
+            by = (float(ph) - bolt_h) * 0.5 * text_ss
+            pts = [
+                (bx + px_n * bolt_w * text_ss, by + py_n * bolt_h * text_ss)
+                for px_n, py_n in _BOLT_NORM_POINTS
+            ]
+            hi_draw.polygon(pts, fill=(*pal["bolt"], 255))
+            cur_x = int(math.ceil(cur_x + bolt_gap + bolt_w))
 
         if idx < len(visible) - 1:
             cur_x += item_gap
+
+    text_layer = hi_layer.resize((pw, ph), Image.Resampling.LANCZOS)
+    hi_layer.close()
+    try:
+        img.alpha_composite(text_layer, (0, 0))
+    finally:
+        text_layer.close()
 
     return img
 
 
 class TaskbarBatteryStrip:
-    """任务栏常显电量条控制器（纯透明每像素 Alpha 非激活工具窗，动态防遮挡、托盘互斥与自愈重挂）。"""
+    """任务栏常显电量条控制器（纯透明每像素 Alpha 非激活工具窗，动态防遮挡、托盘互斥、Z-Order 守护与自愈重挂）。"""
 
     def __init__(
         self,
@@ -944,6 +969,9 @@ class TaskbarBatteryStrip:
         self._lock = threading.RLock()
         self._closed = False
         self._watchdog_timer: Optional[threading.Timer] = None
+        self._watchdog_tick_count: int = 0
+        self._last_fg_hwnd: int = 0
+        self._zorder_recovery_count: int = 0
         self._reanchor_timers: list[threading.Timer] = []
         self._system_events_hooked = False
         self._sys_display_handler = None
@@ -1176,13 +1204,64 @@ class TaskbarBatteryStrip:
             except Exception:
                 pass
 
+    def ensure_above_taskbar(self) -> bool:
+        """低开销 Z-Order 守护：若电量条掉到 Shell_TrayWnd 下方（如点击 ^ 托盘箭头后）且非全屏态，立即无激活浮回上方。"""
+        with self._lock:
+            if self._closed or not self._visible_logical or not self._hwnd:
+                return False
+            hwnd = self._hwnd
+            tb_hwnd = self._taskbar_hwnd
+
+        if self._is_menu_open() or is_system_flyout_foreground():
+            return False
+        try:
+            if self._check_fullscreen():
+                self.sync(force_reanchor=False)
+                return False
+        except Exception:
+            pass
+
+        if sys.platform == "win32" and not tb_hwnd:
+            try:
+                tb_hwnd = int(ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None) or 0)
+            except Exception:
+                tb_hwnd = 0
+        if not tb_hwnd:
+            return False
+        if is_hwnd_above_target(hwnd, tb_hwnd):
+            return False
+
+        # 掉到任务栏下方：立即无激活提升回 HWND_TOPMOST（SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER）
+        ok = bool(set_window_topmost_noactivate(hwnd, True, show=False))
+        if ok:
+            with self._lock:
+                self._zorder_recovery_count += 1
+        return ok
+
     def _on_watchdog_tick(self) -> None:
         with self._lock:
             self._watchdog_timer = None
             if self._closed or not self._is_enabled():
                 return
+            self._watchdog_tick_count += 1
+            tick_num = self._watchdog_tick_count
+
+        fg_changed = False
+        if sys.platform == "win32":
+            try:
+                cur_fg = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+                if cur_fg != self._last_fg_hwnd:
+                    self._last_fg_hwnd = cur_fg
+                    fg_changed = True
+            except Exception:
+                pass
+
         try:
-            self.sync(force_reanchor=False)
+            # 1) 每次 380ms 守护都做极轻量 Z-Order 复核，点击 ^ 托盘箭头后 380ms 内自动浮回任务栏上方
+            self.ensure_above_taskbar()
+            # 2) 前台变化或每 ~1.1s 执行完整几何防遮挡与全屏状态复核
+            if fg_changed or (tick_num % GEOMETRY_SYNC_EVERY_TICKS == 0) or (not self._visible_logical):
+                self.sync(force_reanchor=False)
         except Exception:
             pass
         with self._lock:
@@ -1485,15 +1564,15 @@ class TaskbarBatteryStrip:
             hwnd = int(form.Handle.ToInt64())
             self._hwnd = hwnd
 
-            # 使用真实字体精确测量百分比文字宽度，复核防遮挡空间
-            pil_font = _load_strip_pil_font(max(11, int(round((STRIP_FONT_PX + 0.5) * scale))))
+            # 使用真实 2x SemiBold 字体精确测量百分比文字宽度，复核防遮挡空间
+            pil_font = _load_strip_pil_font(max(20, int(round(STRIP_FONT_PX * scale * 2))))
             _probe_img = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
             _probe_draw = ImageDraw.Draw(_probe_img)
 
             def _measure_dip(txt: str) -> float:
                 try:
                     bb = _probe_draw.textbbox((0, 0), txt, font=pil_font)
-                    return float(max(1, bb[2] - bb[0])) / max(0.75, scale)
+                    return float(max(2, bb[2] - bb[0])) / (2.0 * max(0.75, scale))
                 except Exception:
                     return _default_measure_text_dip(txt)
 

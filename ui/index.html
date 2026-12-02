@@ -2500,16 +2500,19 @@
     const retainedSleep = Boolean(
       dev.connected && dev.asleep && (dev.retained_sleep || (dev.live_percent !== null && dev.live_percent !== undefined))
     );
-    const isStale = Boolean((dev.stale || !dev.online) && !retainedSleep);
+    const retainedBattery = Boolean(
+      dev.connected && (dev.retained_battery || retainedSleep || (dev.live_percent !== null && dev.live_percent !== undefined))
+    );
+    const isStale = Boolean((dev.stale || !dev.online) && !retainedBattery);
     const livePct = isStale ? null : (dev.live_percent !== undefined ? dev.live_percent : dev.percent);
     const hasPct = livePct !== null && livePct !== undefined;
-    const fullyCharged = !retainedSleep && (dev.full || (dev.charging && hasPct && livePct >= 100));
-    const isCharging = dev.connected && !dev.asleep && !isStale && dev.charging && !fullyCharged;
+    const fullyCharged = !retainedBattery && (dev.full || (dev.charging && hasPct && livePct >= 100));
+    const isCharging = dev.connected && !dev.asleep && !isStale && !retainedBattery && dev.charging && !fullyCharged;
     const chargeStatus = `<span class="chg-inline${isCharging ? " is-charging" : ""}">${ICONS.bolt}<span>${fullyCharged ? "已充满" : "充电中"}</span></span>`;
 
     if (dev.sub_batteries) {
       let subHtml = "";
-      if (isCharging || (!isStale && dev.connected && !dev.asleep && fullyCharged)) {
+      if (isCharging || (!isStale && !retainedBattery && dev.connected && !dev.asleep && fullyCharged)) {
         subHtml = conn ? `<span>${conn}</span><span>·</span>${chargeStatus}` : chargeStatus;
       } else if (!dev.connected) {
         subHtml = conn ? `<span>${conn}</span><span>·</span><span>未连接</span>` : `<span>未连接</span>`;
@@ -2528,9 +2531,9 @@
       }
       const sb = dev.sub_batteries;
       const parts = [
-        ["left", isStale ? null : sb.left_percent, (isStale || retainedSleep) ? false : sb.left_charging],
-        ["right", isStale ? null : sb.right_percent, (isStale || retainedSleep) ? false : sb.right_charging],
-        ["case", isStale ? null : sb.case_percent, (isStale || retainedSleep) ? false : sb.case_charging],
+        ["left", isStale ? null : sb.left_percent, (isStale || retainedBattery) ? false : sb.left_charging],
+        ["right", isStale ? null : sb.right_percent, (isStale || retainedBattery) ? false : sb.right_charging],
+        ["case", isStale ? null : sb.case_percent, (isStale || retainedBattery) ? false : sb.case_charging],
       ];
       parts.forEach(([key, pct, chg]) => {
         const item = el.querySelector(`.sub-item[data-part="${key}"]`);
@@ -2554,12 +2557,13 @@
     let statePart = "";
     if (!dev.connected) statePart = `<span>未连接</span>`;
     else if (dev.asleep) statePart = `<span>休眠中</span>`;
+    else if (retainedBattery && (dev.stale || !dev.online)) statePart = "";
     else if (dev.battery_status_text) statePart = `<span>${escHtml(dev.battery_status_text)}</span>`;
     else if (isStale) statePart = `<span>${escHtml(dev.status_detail || "读取失败")}</span>`;
     else if (fullyCharged || isCharging) statePart = chargeStatus;
     else if (!dev.online && !hasPct) statePart = `<span>未连接</span>`;
 
-    if (isStale && !retainedSleep && dev.percent !== null && dev.percent !== undefined) {
+    if (isStale && !retainedBattery && dev.percent !== null && dev.percent !== undefined) {
       const refTime = dev.last_success_str ? ` (${escHtml(dev.last_success_str)})` : "";
       statePart = statePart
         ? `${statePart}<span>·</span><span class="tabular-nums">上次 ${dev.percent}%${refTime}</span>`

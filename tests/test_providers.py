@@ -2594,13 +2594,13 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         # 过期数据与缓存数据绝不触发低电量提醒
         self.assertEqual(evaluate_tiered_alerts([stale_dev, cached_online], cfg, {}), [])
 
-        # 主窗口序列化：过期数据 live_percent 必须为 None，alert_level 为 offline
+        # 主窗口序列化：物理在线且曾读到过有效电量 8%，保留显示 8% 与三级预警色（但仍绝不触发低电量弹窗提醒）
         app = MouseBatteryApp(start_hidden=True)
         app.devices = [stale_dev]
         serialized = app._sorted_devices()
         self.assertEqual(len(serialized), 1)
-        self.assertIsNone(serialized[0]["live_percent"])
-        self.assertEqual(serialized[0]["alert_level"], "offline")
+        self.assertEqual(serialized[0]["live_percent"], 8)
+        self.assertEqual(serialized[0]["alert_level"], "tier3")
 
     def test_charging_fast_response_tray_sync_pending_merge_and_monotonic_guard(self) -> None:
         from unittest.mock import MagicMock
@@ -2729,7 +2729,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
              patch.object(mba.time, "monotonic") as mono:
             for tick, pct, val_text, main_live_pct in (
                 (100, 16, "充电 · 16%", 16),
-                (110, 16, "16%", None),
+                (110, 16, "16%", 16),
                 (145, 16, "休眠 · 16%", 16),
                 (709.99, 16, "休眠 · 16%", 16),
                 (710, 16, "休眠 · 16%", 16),
@@ -2841,7 +2841,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         normal = DeviceBattery(device_id="vgn", name="VGN Dragonfly F2 Pro Max", brand="VGN",
                                kind=KIND_MOUSE, percent=65, connected=True, online=True)
         charging = replace(normal, device_id="charge", name="Logitech G Pro X Superlight 2", brand="Logitech", charging=True, percent=25)
-        expired = replace(normal, device_id="expired", name="Razer Viper V3 Pro", brand="Razer", stale=True)
+        expired = replace(normal, device_id="expired", name="Razer Viper V3 Pro", brand="Razer", percent=None, stale=True)
         rows = build_tray_hover_rows([normal, charging, expired])
         self.assertEqual(rows[0].name, "VGN F2 Pro Max")
         self.assertEqual([r.status_text for r in rows], ["", "", ""])
@@ -3058,9 +3058,9 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
             DeviceBattery(device_id="d1", name="VGN Dragonfly F2 Pro Max", brand="VGN", kind=KIND_MOUSE, percent=75, charging=True, connected=True, online=True, connection_mode="2.4GHz"),
             DeviceBattery(device_id="d2", name="SteelSeries Arctis Nova 7", brand="SteelSeries", kind=KIND_HEADSET, percent=82, connected=True, online=True, connection_mode="2.4GHz"),
             DeviceBattery(device_id="d3", name="ATK68", brand="ATK", kind=KIND_KEYBOARD, percent=20, connected=True, online=True, connection_mode="2.4GHz"),
-            # 过期缓存数据不得伪装实时电量
+            # 物理在线的缓存数据保留上次有效电量展示，不抹成 —
             DeviceBattery(device_id="d4", name="Logitech G Pro X Superlight 2", brand="Logitech", kind=KIND_MOUSE, percent=64, connected=True, online=False, stale=True, from_cache=True),
-            # 休眠状态显示灰态休眠
+            # 休眠且从未读到电量显示灰态休眠
             DeviceBattery(device_id="d5", name="Razer Viper V3 Pro", brand="Razer", kind=KIND_MOUSE, percent=None, connected=True, online=False, asleep=True),
             # 隐藏设备不应展示
             DeviceBattery(device_id="d_hid", name="Hidden Mouse", brand="VGN", kind=KIND_MOUSE, percent=50, connected=True, online=True),
@@ -3070,7 +3070,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertEqual((rows[0].name, rows[0].value_text, rows[0].show_bolt, rows[0].alert_level), ("VGN F2 Pro Max", "充电 · 75%", True, "charging"))
         self.assertEqual((rows[1].name, rows[1].value_text, rows[1].show_bolt, rows[1].alert_level), ("SteelSeries Arctis Nova 7", "82%", False, "normal"))
         self.assertEqual((rows[2].name, rows[2].value_text, rows[2].show_bolt, rows[2].alert_level), ("ATK68", "20%", False, "tier2"))
-        self.assertEqual((rows[3].value_text, rows[3].alert_level, rows[3].percent), ("—", "stale", None))
+        self.assertEqual((rows[3].value_text, rows[3].alert_level, rows[3].percent), ("64%", "held", 64))
         self.assertEqual((rows[4].value_text, rows[4].alert_level, rows[4].percent), ("休眠 · —", "sleep", None))
 
         w_dip, h_dip, vis, scrollable = compute_popup_logical_size(rows)

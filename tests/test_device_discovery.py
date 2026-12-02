@@ -128,7 +128,8 @@ class TestDeviceDiscovery(unittest.TestCase):
             self.assertTrue(retained.connected)
             self.assertTrue(retained.stale)
             self.assertEqual(retained.device_state, DEVICE_STATE_BATTERY_READ_FAILED)
-            self.assertIsNone(retained.percent)
+            self.assertEqual(retained.percent, 83)
+            self.assertTrue(retained.from_cache)
             self.assertEqual(retained.last_success_ts, 100)
             self.assertFalse(manager.get_poll_diagnostics()["recent_polls"][-1]["ok"])
             self.assertEqual(manager.poll(), [])
@@ -191,7 +192,9 @@ class TestDeviceDiscovery(unittest.TestCase):
         failed, = manager.poll([keyboard], reason="manual_refresh", force_query=True)
         self.assertEqual(failed.device_id, first.device_id)
         self.assertTrue(failed.connected and failed.stale)
-        self.assertIsNone(failed.percent)
+        # 物理在线且此前已读到过 61%：偶发读取失败期间统一保留 61% 供全端展示，同时标记 stale/from_cache
+        self.assertEqual(failed.percent, 61)
+        self.assertTrue(failed.from_cache)
         self.assertEqual(failed.last_success_ts, first.last_success_ts)
         back, = manager.poll([dict(keyboard, path=b"kbd-new")])
         self.assertEqual((back.device_id, back.percent), (first.device_id, 66))
@@ -286,7 +289,8 @@ class TestDeviceDiscovery(unittest.TestCase):
             devices = manager.poll([receiver])
             self.assertEqual(len(devices), 1)
             self.assertTrue(devices[0].stale)
-            self.assertIsNone(devices[0].percent)
+            self.assertEqual(devices[0].percent, 75)
+            self.assertTrue(devices[0].from_cache)
 
             link.ping.side_effect = lambda idx: "offline" if idx == 1 else "empty"
             devices = manager.poll([receiver])

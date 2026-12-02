@@ -528,22 +528,22 @@ class DeviceManager:
                 else:
                     cached = self._last_valid_readings.get(prev.device_id)
                     base_prev = cached if (cached is not None and cached.percent is not None) else prev
-                    can_retain_sleep = (
+                    can_retain_cached = (
                         not hid_scan_error
                         and prev.provider_name not in self._provider_errors
-                        and prev.asleep
                         and base_prev.percent is not None
                     )
-                    if can_retain_sleep:
+                    if can_retain_cached:
+                        is_sleep_keep = bool(prev.asleep)
                         raw_devices.append(make_cached_device(
                             base_prev,
                             connected=True,
                             online=False,
-                            asleep=True,
+                            asleep=is_sleep_keep,
                             connection_mode=prev.connection_mode,
-                            status_detail="休眠中",
+                            status_detail="休眠中" if is_sleep_keep else "读取失败",
                             stale=True,
-                            failure_reason="device_asleep",
+                            failure_reason="device_asleep" if is_sleep_keep else "read_failed",
                             preserve_charging=False,
                         ))
                     else:
@@ -730,7 +730,7 @@ class DeviceManager:
                 self._last_valid_readings[dev.device_id] = dev
                 for aid in dev.alt_device_ids:
                     self._last_valid_readings[aid] = dev
-            elif dev.asleep and dev.percent is None:
+            elif (dev.asleep or dev.stale or not dev.online) and dev.percent is None:
                 cached = self._last_valid_readings.get(dev.device_id)
                 if cached is None:
                     for aid in dev.alt_device_ids:

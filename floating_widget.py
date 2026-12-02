@@ -22,6 +22,7 @@ from app_config import FloatingWidgetConfig, normalize_tray_icon_style
 from brand import APP_FLOATING_TITLE
 from device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
 from providers import DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
+from providers.base import has_retained_battery
 from providers.device_naming import format_device_subtitle
 
 EDGE_MARGIN = 16
@@ -954,20 +955,28 @@ class FloatingDeviceItem:
         return bool(self.connected and self.asleep and self.percent is not None)
 
     @property
+    def is_retained_battery(self) -> bool:
+        return bool(
+            self.connected
+            and self.percent is not None
+            and (self.asleep or self.stale or not self.online)
+        )
+
+    @property
     def is_inactive(self) -> bool:
-        if self.is_retained_sleep:
+        if self.is_retained_battery:
             return False
         return (not self.connected) or (not self.online) or self.asleep or self.stale or (self.percent is None)
 
     @property
     def show_bolt(self) -> bool:
-        return (not self.is_inactive) and (not self.is_retained_sleep) and self.charging and (not self.full)
+        return (not self.is_inactive) and (not self.is_retained_battery) and self.charging and (not self.full)
 
     @property
     def value_text(self) -> str:
         if not self.connected:
             return "离线"
-        if self.is_retained_sleep:
+        if self.is_retained_battery:
             return f"{max(0, min(100, int(self.percent)))}%"
         if self.asleep:
             return "休眠"
@@ -2710,8 +2719,9 @@ class DesktopFloatingWidget:
         if items is not None:
             render_items = list(items)[:FLOATING_MAX_DEVICES]
         else:
+            retained = has_retained_battery(device) if device is not None else False
             is_stale = bool(device and (getattr(device, "stale", False) or not device.online))
-            pct = None if (device is None or is_stale) else device.percent
+            pct = None if (device is None or (is_stale and not retained)) else device.percent
             chg = bool(device.charging) if (device is not None and not is_stale) else False
             full = bool(device.full) if (device is not None and not is_stale) else False
             title = (display_name or (device.name if device else "未连接外设")).strip()
@@ -2756,8 +2766,9 @@ class DesktopFloatingWidget:
             if details:
                 hover_detail = "\n".join(details)
             elif device is not None:
+                retained_d = has_retained_battery(device)
                 is_stale_d = bool(getattr(device, "stale", False) or not device.online)
-                pct_d = None if is_stale_d else device.percent
+                pct_d = None if (is_stale_d and not retained_d) else device.percent
                 sub = format_device_subtitle(
                     device.connection_mode, device.connected, device.online,
                     device.asleep, device.charging, device.full, pct_d,

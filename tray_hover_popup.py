@@ -44,7 +44,7 @@ from floating_widget import (
     set_layered_window_alpha,
     set_window_topmost_noactivate,
 )
-from providers.base import KIND_OTHER, has_retained_sleep_battery
+from providers.base import KIND_OTHER, has_retained_battery, has_retained_sleep_battery
 
 # 统一 Windows 原生紧凑状态面板视觉规范常量（逻辑 DIP）
 POPUP_MIN_WIDTH_DIP = 195
@@ -119,11 +119,11 @@ def get_tray_display_percent(
     device: Any,
     held_percents: Optional[dict[str, int]] = None,
 ) -> Optional[int]:
-    """托盘图标与浮层展示电量：优先实时电量，其次休眠前保留电量，仅真断连或从未读到返回 None。"""
+    """托盘、任务栏条与浮层展示电量：优先实时电量，其次物理在线设备的保留有效电量，仅断连或从未读到返回 None。"""
     live = get_tray_live_percent(device)
     if live is not None:
         return live
-    if has_retained_sleep_battery(device):
+    if has_retained_battery(device):
         return max(0, min(100, int(device.percent)))
     if device is not None and getattr(device, "connected", False) and held_percents:
         did = str(getattr(device, "device_id", "") or "")
@@ -173,10 +173,10 @@ def build_tray_hover_rows(
         asleep = bool(dev.asleep)
         stale = bool(getattr(dev, "stale", False))
         live_pct = get_tray_live_percent(dev)
-        sleep_retained = max(0, min(100, int(dev.percent))) if has_retained_sleep_battery(dev) else None
+        retained_pct = max(0, min(100, int(dev.percent))) if has_retained_battery(dev) else None
         held_pct = (
-            sleep_retained
-            if sleep_retained is not None
+            retained_pct
+            if retained_pct is not None
             else (held_percents.get(did) if connected and live_pct is None else None)
         )
         pct = live_pct if live_pct is not None else held_pct

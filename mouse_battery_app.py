@@ -313,7 +313,7 @@ from providers import (
     STATUS_UNSUPPORTED,
     STATUS_VERIFIED,
 )
-from providers.base import has_retained_sleep_battery
+from providers.base import has_retained_battery, has_retained_sleep_battery
 from providers.device_naming import (
     format_alert_device_name,
     format_connection_mode_cn,
@@ -1485,8 +1485,9 @@ class MouseBatteryApp:
             tiers = get_device_tiers(self.cfg, dev.device_id, alt_ids=getattr(dev, "alt_device_ids", ()))
             display_name = format_main_device_name(dev, alias=pref.alias)
             retained_sleep = has_retained_sleep_battery(dev)
+            retained_battery = has_retained_battery(dev)
             is_stale = bool(getattr(dev, "stale", False) or (not dev.online))
-            live_pct = dev.percent if (not is_stale or retained_sleep) else None
+            live_pct = dev.percent if (not is_stale or retained_battery) else None
             last_ok_ts = getattr(dev, "last_success_ts", None)
             d = dev.to_dict()
             d["original_name"] = dev.name
@@ -1494,6 +1495,7 @@ class MouseBatteryApp:
             d["display_name"] = display_name
             d["connection_label"] = _connection_label(dev)
             d["retained_sleep"] = retained_sleep
+            d["retained_battery"] = retained_battery
             d["live_percent"] = live_pct
             d["battery_status_text"] = dev.battery_status_text
             d["last_success_str"] = (
@@ -1524,14 +1526,14 @@ class MouseBatteryApp:
 
     def _compute_alert_level(self, dev: DeviceBattery, tiers: list[int]) -> str:
         """返回 normal | tier1 | tier2 | tier3 | charging | offline | unknown。"""
-        retained_sleep = has_retained_sleep_battery(dev)
+        retained_battery = has_retained_battery(dev)
         if not dev.connected:
             return "offline"
-        if not retained_sleep and (not dev.online or dev.asleep or getattr(dev, "stale", False)):
+        if not retained_battery and (not dev.online or dev.asleep or getattr(dev, "stale", False)):
             return "offline"
         if dev.percent is None:
             return "unknown"
-        if dev.charging and not retained_sleep:
+        if dev.charging and not retained_battery:
             return "charging"
         pct = int(dev.percent)
         # 按 3 级规则阈值判断色阶
@@ -1727,9 +1729,9 @@ class MouseBatteryApp:
         items: list[FloatingDeviceItem] = []
         for dev, lbl in zip(selected_devs, labels):
             t1, t2, t3 = self._get_active_tier_thresholds(dev.device_id)
-            retained_sleep = has_retained_sleep_battery(dev)
+            retained_battery = has_retained_battery(dev)
             is_stale = bool(getattr(dev, "stale", False) or not dev.online)
-            display_pct = dev.percent if (not is_stale or retained_sleep) else None
+            display_pct = dev.percent if (not is_stale or retained_battery) else None
             sub = format_device_subtitle(
                 dev.connection_mode,
                 dev.connected,
@@ -1739,13 +1741,8 @@ class MouseBatteryApp:
                 False if is_stale else dev.full,
                 display_pct,
             )
-            if retained_sleep and display_pct is not None:
+            if retained_battery and display_pct is not None:
                 detail = f"{dev.name} · {sub} · {display_pct}%" if sub else f"{dev.name} · {display_pct}%"
-            elif is_stale and dev.percent is not None:
-                last_ts = getattr(dev, "last_success_ts", None) or dev.timestamp
-                ts_s = datetime.fromtimestamp(last_ts).strftime("%H:%M") if last_ts else ""
-                ref_s = f"上次 {dev.percent}% ({ts_s})" if ts_s else f"上次 {dev.percent}%"
-                detail = f"{dev.name} · {sub} · {ref_s}" if sub else f"{dev.name} · {ref_s}"
             else:
                 pct_s = f"{display_pct}%" if display_pct is not None else "—"
                 detail = f"{dev.name} · {sub} · {pct_s}" if sub else f"{dev.name} · {pct_s}"
@@ -4061,7 +4058,7 @@ class MouseBatteryApp:
         for d in devices:
             if not d.connected or get_tray_live_percent(d) is not None:
                 continue
-            if has_retained_sleep_battery(d):
+            if has_retained_battery(d):
                 held_percents[d.device_id] = max(0, min(100, int(d.percent)))
                 continue
             if (d.kind != KIND_MOUSE or not d.from_cache or d.last_success_ts is None or d.percent is None):

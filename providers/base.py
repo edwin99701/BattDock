@@ -125,6 +125,21 @@ def has_retained_sleep_battery(device: Any) -> bool:
     )
 
 
+def has_retained_battery(device: Any) -> bool:
+    """统一全端保底展示语义：物理在线设备只要此前已读到有效电量，休眠或偶发超时/失败一律保留展示与配色。"""
+    return bool(
+        device is not None
+        and getattr(device, "connected", False)
+        and getattr(device, "percent", None) is not None
+        and (
+            getattr(device, "asleep", False)
+            or getattr(device, "from_cache", False)
+            or getattr(device, "stale", False)
+            or (not getattr(device, "online", True))
+        )
+    )
+
+
 def make_cached_device(
     prev: DeviceBattery,
     *,

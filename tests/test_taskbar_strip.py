@@ -572,44 +572,166 @@ class TestTaskbarStripLifecycleAndSelfHealing(unittest.TestCase):
 class TestV310FinalPolishFourItems(unittest.TestCase):
     """6. 第 3 阶段收官 4 项精修专项验收：1.5px 线框/纯透明、托盘互斥兜底、充电清退避与蓝牙插电过滤。"""
 
-    def test_wireframe_1_5px_icons_and_pure_transparent_hover_surface(self):
-        # 1) 6 大纤细 1.5px 线框 SVG 均存在且为无填充细轮廓
+    def test_unified_solid_icons_bold_text_and_smooth_transparent_hover_surface(self):
+        # 1) 6 大精致修长实心单色图标全端一致（深色纯白 #FFFFFF，浅色深炭黑 #1B1B1B）
+        dark_pal = _strip_palette(light_taskbar=False)
+        light_pal = _strip_palette(light_taskbar=True)
+        self.assertEqual(dark_pal["icon"], (255, 255, 255))
+        self.assertEqual(dark_pal["text"], (255, 255, 255))
+        self.assertEqual(light_pal["icon"], (27, 27, 27))
+        self.assertEqual(light_pal["text"], (27, 27, 27))
+
         for kind in ("mouse", "keyboard", "headset", "earbuds", "gamepad", "speaker"):
-            svg = di.get_taskbar_wireframe_svg(kind, size=16)
-            self.assertIn('stroke-width="1.5"', svg)
-            self.assertIn('fill="none"', svg)
+            svg = di.get_device_svg(kind, size=16)
+            self.assertIn('fill="currentColor"', svg)
             ic_dark = render_strip_icon_pil(kind, "", size=16, light_taskbar=False, scale=1.0)
             ic_light = render_strip_icon_pil(kind, "", size=16, light_taskbar=True, scale=1.0)
+            ref_dark = di.render_device_icon_pil(kind, size=16, is_dark=True, color=(255, 255, 255, 255))
             try:
                 self.assertEqual(ic_dark.size, (16, 16))
                 self.assertEqual(ic_light.size, (16, 16))
-                # 纤细线框并非实心块：至少 30% 像素为透明镂空
+                # 任务栏实心图标与主界面/悬浮窗完全同源一致
+                self.assertEqual(ic_dark.tobytes(), ref_dark.tobytes())
                 px_d = ic_dark.load()
-                transparent_cnt = sum(
-                    1 for y in range(16) for x in range(16) if px_d[x, y][3] < 32
-                )
-                self.assertGreater(transparent_cnt, 80, f"{kind} 应为镂空线框图标")
+                solid_cnt = sum(1 for y in range(16) for x in range(16) if px_d[x, y][3] >= 200)
+                self.assertGreaterEqual(solid_cnt, 40, f"{kind} 应为清晰饱满的实心单色图标")
             finally:
                 ic_dark.close()
                 ic_light.close()
+                ref_dark.close()
 
-        # 2) 平时纯透明无底框，悬停时浮现极淡原生底色
+        # 2) 平时纯透明无厚重灰底框，悬停时 4x 超采样平滑浮现极淡原生悬停微底色
         item = TaskbarStripItem("m1", KIND_MOUSE, 95, True, False, False, False, "95%", True)
         im_idle = render_taskbar_strip_pil([item], light_taskbar=False, scale=1.0, hovered=False)
         im_hover_dark = render_taskbar_strip_pil([item], light_taskbar=False, scale=1.0, hovered=True)
         im_hover_light = render_taskbar_strip_pil([item], light_taskbar=True, scale=1.0, hovered=True)
         try:
-            # 平时背景像素 alpha 仅 1（纯透明无底框）
             self.assertLessEqual(im_idle.getpixel((2, 2))[3], 1)
-            # 悬停态呈现极淡原生底色（alpha 在 10..40 之间）
-            self.assertGreaterEqual(im_hover_dark.getpixel((4, 4))[3], 15)
-            self.assertLessEqual(im_hover_dark.getpixel((4, 4))[3], 40)
-            self.assertGreaterEqual(im_hover_light.getpixel((4, 4))[3], 10)
-            self.assertLessEqual(im_hover_light.getpixel((4, 4))[3], 35)
+            self.assertGreaterEqual(im_hover_dark.getpixel((5, 5))[3], 15)
+            self.assertLessEqual(im_hover_dark.getpixel((5, 5))[3], 40)
+            self.assertGreaterEqual(im_hover_light.getpixel((5, 5))[3], 10)
+            self.assertLessEqual(im_hover_light.getpixel((5, 5))[3], 35)
+            # 圆角外角平滑透明过渡（绝无直角/硬边残留）
+            self.assertLess(im_hover_dark.getpixel((0, 0))[3], im_hover_dark.getpixel((5, 5))[3])
         finally:
             im_idle.close()
             im_hover_dark.close()
             im_hover_light.close()
+
+    def test_zorder_recovery_after_clicking_tray_chevron(self):
+        # 守护间隔位于 300~500ms 区间，且 Shell_TrayWnd / ^ 托盘折叠窗绝不抑制 Z-Order 恢复
+        self.assertGreaterEqual(ts.WATCHDOG_INTERVAL_SEC, 0.30)
+        self.assertLessEqual(ts.WATCHDOG_INTERVAL_SEC, 0.50)
+        self.assertNotIn("Shell_TrayWnd", ts._SYSTEM_FLYOUT_CLASSES)
+        self.assertNotIn("NotifyIconOverflowWindow", ts._SYSTEM_FLYOUT_CLASSES)
+
+        fs_flag = [False]
+        strip = TaskbarBatteryStrip(
+            get_native_host=lambda: None,
+            get_items_snapshot=lambda: [],
+            is_enabled=lambda: True,
+            check_fullscreen=lambda: fs_flag[0],
+        )
+        strip._visible_logical = True
+        strip._hwnd = 0x2222
+        strip._taskbar_hwnd = 0x1001
+
+        try:
+            # 模拟点击 ^ 箭头后电量条掉到 Shell_TrayWnd 下方 -> 立即无激活浮回 HWND_TOPMOST
+            with patch.object(ts, "is_hwnd_above_target", return_value=False), \
+                 patch.object(ts, "is_system_flyout_foreground", return_value=False), \
+                 patch.object(ts, "set_window_topmost_noactivate", return_value=True) as mock_top:
+                recovered = strip.ensure_above_taskbar()
+            self.assertTrue(recovered)
+            mock_top.assert_called_once_with(0x2222, True, show=False)
+            self.assertEqual(strip._zorder_recovery_count, 1)
+
+            # 全屏游戏态绝不强行置顶
+            fs_flag[0] = True
+            strip.sync = MagicMock()
+            with patch.object(ts, "is_hwnd_above_target", return_value=False), \
+                 patch.object(ts, "set_window_topmost_noactivate", return_value=True) as mock_top_fs:
+                self.assertFalse(strip.ensure_above_taskbar())
+            mock_top_fs.assert_not_called()
+            strip.sync.assert_called_once()
+        finally:
+            strip.close()
+
+    def test_vgn_idle_sleep_no_false_failure_and_all_surfaces_retain_battery(self):
+        from floating_widget import FloatingDeviceItem
+        from tray_hover_popup import build_tray_hover_rows
+        from vgn_battery import VgnBatteryReader
+
+        snap = [{
+            "vendor_id": 0x3554, "product_id": 0xFB3E, "usage_page": 0xFF02, "usage": 0x0002,
+            "interface_number": 1, "path": b"vgn-24g", "product_string": "VGN DragonFly F2 Pro Max",
+        }]
+        reader = VgnBatteryReader()
+        ok_stats = {"ok": True, "duration_ms": 6.0, "timeouts": 0, "retries": 0, "io_error": False, "skipped_backoff": False}
+        timeout_stats = {"ok": False, "duration_ms": 18.0, "timeouts": 1, "retries": 1, "io_error": False, "skipped_backoff": False}
+        # 构造合法 17 字节 VGN 95% 未充电帧（Byte[6]=95, Byte[7]=0 未充电, Byte[8..9]=4000mV, 校验和 0x55）
+        frame = bytearray(17)
+        frame[0] = 0x08
+        frame[1] = 0x04
+        frame[6] = 95
+        frame[7] = 0x00
+        frame[8] = 0x0F
+        frame[9] = 0xA0
+        frame[16] = (0x55 - sum(frame[:16])) & 0xFF
+
+        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)):
+            with patch.object(reader, "_query_once", return_value=(bytes(frame), ok_stats)):
+                r1 = reader.read(hid_snapshot=snap, force=True)
+            self.assertEqual((r1.online, r1.percent, r1.charging), (True, 95, False))
+
+            # 鼠标静止不到 1 分钟首次无应答：2.4G 接收器仍在线，归类为正常「休眠中」并保留 95%，不再误报「读取失败」
+            with patch.object(reader, "_query_once", return_value=(None, timeout_stats)):
+                r2 = reader.read(hid_snapshot=snap, force=True)
+            self.assertTrue(r2.connected)
+            self.assertTrue(r2.asleep)
+            self.assertEqual(r2.status_detail, "休眠中")
+            self.assertEqual(r2.percent, 95)
+
+        # 统一全端保底展示语义：无论休眠还是偶发单次超时（asleep=False, stale=True），四端均保留 95% 与对应颜色
+        transient_fail = _make_device(
+            "vgn:3554:fb3e", KIND_MOUSE, 95,
+            name="VGN Dragonfly F2 Pro Max", connected=True, online=False,
+            asleep=False, stale=True, from_cache=True,
+        )
+        with patch.object(mba, "load_config", return_value=AppConfig()):
+            app = mba.MouseBatteryApp(start_hidden=True)
+        app.devices = [transient_fail]
+
+        # 1) 主界面
+        main_item, = app._sorted_devices()
+        self.assertEqual(main_item["live_percent"], 95)
+        self.assertEqual(main_item["alert_level"], "normal")
+        self.assertTrue(main_item["retained_battery"])
+        # 2) 任务栏常显电量条
+        strip_item, = build_taskbar_strip_items([transient_fail])
+        self.assertEqual((strip_item.value_text, strip_item.color_role), ("95%", "normal"))
+        # 3) 桌面悬浮窗
+        flt_item, = app._build_floating_device_items(app_config.get_floating_config(app.cfg))
+        self.assertEqual(flt_item.value_text, "95%")
+        self.assertFalse(flt_item.is_inactive)
+        # 4) 悬停浮层
+        hover_row, = build_tray_hover_rows([transient_fail])
+        self.assertEqual((hover_row.value_text, hover_row.percent), ("95%", 95))
+        # 5) 缓存/超时数据仍绝不触发低电量弹窗提醒
+        low_stale = _make_device("vgn:low", KIND_MOUSE, 8, connected=True, online=False, stale=True, from_cache=True)
+        self.assertEqual(mba.evaluate_tiered_alerts([low_stale], app.cfg, {}), [])
+
+        # 仅在真正拔出断连或从未读到电量时才显示 —
+        unplugged = _make_device("vgn:off", KIND_MOUSE, 95, connected=False, online=False, stale=True)
+        never_read = _make_device("vgn:unk", KIND_MOUSE, None, connected=True, online=False, stale=True)
+        app.devices = [unplugged, never_read]
+        s_off, s_unk = app._sorted_devices()
+        self.assertIsNone(s_off["live_percent"])
+        self.assertIsNone(s_unk["live_percent"])
+        self.assertEqual(build_taskbar_strip_items([unplugged]), [])
+        self.assertEqual(build_taskbar_strip_items([never_read])[0].value_text, "—")
+        flt_unk = FloatingDeviceItem("vgn:unk", KIND_MOUSE, "VGN", None, False, False, True, False, False, True)
+        self.assertEqual(flt_unk.value_text, "—")
 
     def test_tray_icon_auto_hides_when_strip_active_and_restores_on_fallback_or_disable(self):
         from tray_icon import NIM_ADD, NIM_DELETE, TrayIconController

@@ -703,11 +703,18 @@ class VgnBatteryReader:
             state.last_valid = reading
             return reading, qstats
 
-        # 本次未收到有效回包：累计失联次数；绝不在失败前 2 次伪装 online=True，也绝不错误翻转充电状态
+        # 本次未收到有效回包：累计失联次数；绝不伪装 online=True 或错误翻转充电状态
         state.consecutive_misses += 1
         qstats["consecutive_misses"] = state.consecutive_misses
-        is_asleep = (not is_wired_pid) and (state.consecutive_misses >= self.SLEEP_MISS_THRESHOLD)
-        fail_reason = "io_error" if qstats.get("io_error") else ("device_asleep" if is_asleep else "timeout")
+        has_io_error = bool(qstats.get("io_error"))
+        was_charging = bool(state.last_valid is not None and state.last_valid.charging)
+        # 2.4G 无线接收器仍在场且无 USB I/O 错误时：非充电态鼠标静止无应答即为正常硬件休眠（不再误判“读取失败”）；
+        # 充电态鼠标遇偶发超时仍需连续 3 次无应答才转休眠，防止单次抖动误翻转充电状态。
+        if (not is_wired_pid) and (not has_io_error) and (not was_charging):
+            is_asleep = True
+        else:
+            is_asleep = (not is_wired_pid) and (state.consecutive_misses >= self.SLEEP_MISS_THRESHOLD)
+        fail_reason = "io_error" if has_io_error else ("device_asleep" if is_asleep else "timeout")
 
         if state.last_valid is not None:
             prev = state.last_valid

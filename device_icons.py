@@ -86,32 +86,31 @@ def canonical_device_icon_kind(kind: str) -> str:
 
 # 24x24 统一纯实心剪影 SVG 路径（使用 currentColor，浅色黑、深色白，无 mask id 冲突）
 SVG_ICONS: dict[str, str] = {
-    # 实心鼠标：左按键 + 右按键（围绕滚轮切槽）+ 实心滚轮胶囊 + 卵形下掌托
+    # 精致修长实心鼠标：一体流畅修长轮廓 + 顶部简洁中缝与胶囊滚轮镂空（无生硬腰斩横缝）
     KIND_MOUSE: (
-        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-        '<path d="M11.35 2.05V4.25C10.5 4.45 9.95 5.18 9.95 6.08V7.92C9.95 8.82 10.5 9.55 11.35 9.75V10.15H6V8C6 4.78 8.35 2.26 11.35 2.05Z"/>'
-        '<path d="M12.65 2.05C15.65 2.26 18 4.78 18 8V10.15H12.65V9.75C13.5 9.55 14.05 8.82 14.05 7.92V6.08C14.05 5.18 13.5 4.45 12.65 4.25V2.05Z"/>'
-        '<rect x="11.0" y="5.1" width="2.0" height="3.8" rx="1.0"/>'
-        '<path d="M6 11.45H18V15.35C18 19.12 15.38 22 12 22C8.62 22 6 19.12 6 15.35V11.45Z"/>'
+        '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true">'
+        '<path d="M12 2.2C8.9 2.2 6.4 4.7 6.4 7.8V16.2C6.4 19.3 8.9 21.8 12 21.8C15.1 21.8 17.6 19.3 17.6 16.2V7.8C17.6 4.7 15.1 2.2 12 2.2Z'
+        ' M11.55 2.0H12.45V5.3H11.55V2.0Z'
+        ' M12 5.0C11.35 5.0 10.85 5.5 10.85 6.15V8.75C10.85 9.4 11.35 9.9 12 9.9C12.65 9.9 13.15 9.4 13.15 8.75V6.15C13.15 5.5 12.65 5.0 12 5.0Z"/>'
         '</svg>'
     ),
-    # 实心头戴式耳机：宽润 1:1 比例马蹄形头梁无缝融合左右约 9° 微内收厚实圆角耳罩
+    # 精致修长实心头戴耳机：纤细流畅弧形头梁 + 修长圆润实心耳罩
     KIND_HEADSET: (
         '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-        '<path d="M3.2 13.6C3.0 6.9 6.6 2.5 12 2.5C17.4 2.5 21.0 6.9 20.8 13.6H17.6C17.7 8.7 15.5 5.4 12 5.4C8.5 5.4 6.3 8.7 6.4 13.6H3.2Z"/>'
-        '<rect x="2.2" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(-9 4.85 16.6)"/>'
-        '<rect x="16.5" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(9 19.15 16.6)"/>'
+        '<path d="M3.6 13.5C3.5 7.1 6.9 2.7 12 2.7C17.1 2.7 20.5 7.1 20.4 13.5H18.1C18.2 8.4 15.7 5.0 12 5.0C8.3 5.0 5.8 8.4 5.9 13.5H3.6Z"/>'
+        '<rect x="2.6" y="12.3" width="4.6" height="8.5" rx="2.2" transform="rotate(-7 4.9 16.55)"/>'
+        '<rect x="16.8" y="12.3" width="4.6" height="8.5" rx="2.2" transform="rotate(7 19.1 16.55)"/>'
         '</svg>'
     ),
-    # 实心分体耳塞 TWS：左右对称入耳耳塞头 + 微倾耳塞嘴 + 圆润耳柄
+    # 实心分体耳塞 TWS：左右对称修长入耳耳塞头 + 微倾耳塞嘴 + 纤细圆润耳柄
     KIND_EARBUDS: (
         '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-        '<circle cx="7.0" cy="7.8" r="3.3"/>'
-        '<rect x="2.3" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(-18 4.1 7.7)"/>'
-        '<rect x="7.6" y="8.4" width="2.7" height="11.0" rx="1.35"/>'
-        '<circle cx="17.0" cy="7.8" r="3.3"/>'
-        '<rect x="18.1" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(18 19.9 7.7)"/>'
-        '<rect x="13.7" y="8.4" width="2.7" height="11.0" rx="1.35"/>'
+        '<circle cx="7.1" cy="7.7" r="3.1"/>'
+        '<rect x="2.6" y="6.4" width="3.4" height="2.4" rx="1.2" transform="rotate(-18 4.3 7.6)"/>'
+        '<rect x="7.8" y="8.4" width="2.4" height="11.0" rx="1.2"/>'
+        '<circle cx="16.9" cy="7.7" r="3.1"/>'
+        '<rect x="18.0" y="6.4" width="3.4" height="2.4" rx="1.2" transform="rotate(18 19.7 7.6)"/>'
+        '<rect x="13.8" y="8.4" width="2.4" height="11.0" rx="1.2"/>'
         '</svg>'
     ),
     # 实心紧凑键盘：外框大圆角 + 3 行整齐镂空按键（evenodd，顶5/中5交错宽键/底3含长空格）
@@ -259,30 +258,21 @@ def render_device_icon_pil(
         return [x0 * s, y0 * s, x1 * s, y1 * s]
 
     if canon == KIND_MOUSE:
-        # 1. 外轮廓：上圆半径 6，中段微直，下端饱满卵形底
-        md.ellipse(_box(6.0, 2.0, 18.0, 14.0), fill=255)
-        md.rectangle(_box(6.0, 8.0, 18.0, 15.2), fill=255)
-        md.ellipse(_box(6.0, 8.4, 18.0, 22.0), fill=255)
-        # 2. 切出横向分界线（y=10.15..11.45）
-        md.rectangle(_box(5.0, 10.15, 19.0, 11.45), fill=0)
-        # 3. 切出上部纵向中缝（x=11.35..12.65, y=1.5..10.2）
-        md.rectangle(_box(11.35, 1.5, 12.65, 10.2), fill=0)
-        # 4. 切出滚轮胶囊镂空槽（x=9.95..14.05, y=4.2..9.8）
-        md.rounded_rectangle(_box(9.95, 4.2, 14.05, 9.8), radius=2.05 * s, fill=0)
-        # 5. 回填中央实心滚轮胶囊（x=11.0..13.0, y=5.1..8.9）
-        md.rounded_rectangle(_box(11.0, 5.1, 13.0, 8.9), radius=1.0 * s, fill=255)
+        # 精致修长实心鼠标：流畅完整卵形轮廓 + 顶部简洁中缝与胶囊滚轮镂空
+        md.rounded_rectangle(_box(6.4, 2.2, 17.6, 21.8), radius=5.6 * s, fill=255)
+        md.rectangle(_box(11.55, 2.0, 12.45, 5.4), fill=0)
+        md.rounded_rectangle(_box(10.85, 5.0, 13.15, 9.9), radius=1.15 * s, fill=0)
 
     elif canon == KIND_HEADSET:
-        # 1. 宽润 1:1 马蹄形头梁（外椭圆减去内椭圆，保留上半部至耳罩顶部无缝衔接）
+        # 精致修长头戴耳机：纤细流畅弧形头梁 + 修长圆润实心耳罩（左 -7°，右 +7°）
         outer = Image.new("L", (ss, ss), 0)
         od = ImageDraw.Draw(outer)
-        od.ellipse(_box(3.1, 2.5, 20.9, 22.3), fill=255)
-        od.ellipse(_box(6.35, 5.4, 17.65, 19.5), fill=0)
-        od.rectangle(_box(0.0, 13.6, 24.0, 24.0), fill=0)
+        od.ellipse(_box(3.5, 2.7, 20.5, 21.5), fill=255)
+        od.ellipse(_box(5.85, 5.0, 18.15, 19.2), fill=0)
+        od.rectangle(_box(0.0, 13.5, 24.0, 24.0), fill=0)
         mask.paste(255, (0, 0), outer)
-        # 2. 左右微内收纯实心厚圆角耳罩（左 -9°，右 +9°）
-        left_cup = _rotated_rounded_rect_mask(ss, 2.2, 12.1, 5.3, 9.0, 2.35, -9.0, s)
-        right_cup = _rotated_rounded_rect_mask(ss, 16.5, 12.1, 5.3, 9.0, 2.35, 9.0, s)
+        left_cup = _rotated_rounded_rect_mask(ss, 2.6, 12.3, 4.6, 8.5, 2.2, -7.0, s)
+        right_cup = _rotated_rounded_rect_mask(ss, 16.8, 12.3, 4.6, 8.5, 2.2, 7.0, s)
         mask.paste(255, (0, 0), left_cup)
         mask.paste(255, (0, 0), right_cup)
 
@@ -335,16 +325,16 @@ def render_device_icon_pil(
             md.ellipse(_box(cx - 0.88, cy - 0.88, cx + 0.88, cy + 0.88), fill=0)
 
     elif canon == KIND_EARBUDS:
-        # 左耳塞：圆润耳塞头 + 微倾入耳嘴 + 圆润耳柄
-        md.ellipse(_box(7.0 - 3.3, 7.8 - 3.3, 7.0 + 3.3, 7.8 + 3.3), fill=255)
-        left_tip = _rotated_rounded_rect_mask(ss, 2.3, 6.4, 3.6, 2.6, 1.3, -18.0, s)
+        # 左耳塞：修长圆润耳塞头 + 微倾入耳嘴 + 纤细圆润耳柄
+        md.ellipse(_box(7.1 - 3.1, 7.7 - 3.1, 7.1 + 3.1, 7.7 + 3.1), fill=255)
+        left_tip = _rotated_rounded_rect_mask(ss, 2.6, 6.4, 3.4, 2.4, 1.2, -18.0, s)
         mask.paste(255, (0, 0), left_tip)
-        md.rounded_rectangle(_box(7.6, 8.4, 10.3, 19.4), radius=1.35 * s, fill=255)
+        md.rounded_rectangle(_box(7.8, 8.4, 10.2, 19.4), radius=1.2 * s, fill=255)
         # 右耳塞：对称镜像
-        md.ellipse(_box(17.0 - 3.3, 7.8 - 3.3, 17.0 + 3.3, 7.8 + 3.3), fill=255)
-        right_tip = _rotated_rounded_rect_mask(ss, 18.1, 6.4, 3.6, 2.6, 1.3, 18.0, s)
+        md.ellipse(_box(16.9 - 3.1, 7.7 - 3.1, 16.9 + 3.1, 7.7 + 3.1), fill=255)
+        right_tip = _rotated_rounded_rect_mask(ss, 18.0, 6.4, 3.4, 2.4, 1.2, 18.0, s)
         mask.paste(255, (0, 0), right_tip)
-        md.rounded_rectangle(_box(13.7, 8.4, 16.4, 19.4), radius=1.35 * s, fill=255)
+        md.rounded_rectangle(_box(13.8, 8.4, 16.2, 19.4), radius=1.2 * s, fill=255)
 
     elif canon == KIND_SPEAKER:
         md.rounded_rectangle(_box(5.0, 2.5, 19.0, 21.5), radius=2.6 * s, fill=255)
@@ -804,16 +794,13 @@ def render_taskbar_icon_or_custom_pil(
     icons_dir: Optional[Path] = None,
     corner_radius: float = 3.5,
 ) -> Image.Image:
-    """任务栏常显电量条专用图标渲染：自定义图片保持原色并做柔和圆角裁切，内置品类使用 1.5px 纤细线框图标。"""
-    spec_type, spec_val = resolve_device_icon_spec(kind, custom_icon, icons_dir=icons_dir)
-    if spec_type == "file":
-        return render_custom_or_device_icon_pil(
-            kind,
-            custom_icon=custom_icon,
-            size=size,
-            is_dark=is_dark,
-            color=color,
-            icons_dir=icons_dir,
-            corner_radius=corner_radius,
-        )
-    return render_taskbar_wireframe_icon_pil(spec_val, size=size, is_dark=is_dark, color=color)
+    """任务栏常显电量条统一图标渲染：自定义图片保持原色并做柔和圆角裁切，内置品类使用全端一致的精致修长实心单色图标。"""
+    return render_custom_or_device_icon_pil(
+        kind,
+        custom_icon=custom_icon,
+        size=size,
+        is_dark=is_dark,
+        color=color,
+        icons_dir=icons_dir,
+        corner_radius=corner_radius,
+    )
