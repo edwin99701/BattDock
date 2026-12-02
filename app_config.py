@@ -108,8 +108,8 @@ class AppConfig:
     # 窗口位置与尺寸（保留历史字段向后兼容）
     x: Optional[int] = None
     y: Optional[int] = None
-    width: int = 760
-    height: int = 480
+    width: int = 800
+    height: int = 520
     lock_position: bool = False
     topmost: bool = False
 

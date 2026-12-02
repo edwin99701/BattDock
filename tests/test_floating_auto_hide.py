@@ -117,7 +117,7 @@ class TestFloatingAutoHide(unittest.TestCase):
                 self.assertFalse(get_floating_config(reloaded).auto_hide_edge)
 
         settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("贴边自动隐藏（靠屏幕左右边缘缩进）", settings_html)
+        self.assertIn("左右贴边自动隐藏", settings_html)
         self.assertIn("toggleFloating('auto_hide_edge')", settings_html)
         self.assertIn("sw-fltAutoHide", settings_html)
 

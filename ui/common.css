@@ -1,4 +1,4 @@
-/* BattDock — 统一设计令牌、轻量交互动效与跨窗口基础样式（Windows 10 / 11 通用） */
+/* BattDock — Win10 / Win11 通用中性 Fluent 设计令牌与基础控件样式 */
 
 :root {
   --font-sans: Inter, "Segoe UI Variable", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
@@ -8,91 +8,112 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* 浅色主题 */
-  --bg-app: #F5F6FA;
-  --bg-titlebar: #F7F8FB;
-  --bg-sidebar: #F1F3F8;
+  /* 浅色主题（Win10/11 微软「设置」中性 Fluent 色阶） */
+  --bg-app: #F3F3F3;
+  --bg-titlebar: #F3F3F3;
+  --bg-sidebar: #F3F3F3;
   --bg-card: #FFFFFF;
-  --bg-subpanel: #F6F7FA;
-  --bg-icon-box: #F3F5F8;
-  --bg-hover: rgba(15, 23, 42, 0.05);
-  --bg-active: rgba(15, 23, 42, 0.085);
+  --bg-subpanel: #F9F9F9;
+  --bg-subtle: #F7F7F7;
+  --bg-icon-box: #F3F3F3;
+  --bg-hover: rgba(0, 0, 0, 0.042);
+  --bg-active: rgba(0, 0, 0, 0.072);
   --bg-input: #FFFFFF;
+  --win-cap-hover: rgba(0, 0, 0, 0.06);
+  --win-cap-active: rgba(0, 0, 0, 0.10);
 
-  --border-window: #DDE1EA;
-  --border-card: #E6E9F0;
-  --border-hairline: #ECEEF4;
-  --border-input: #D5DAE4;
+  --border-window: #CCCCCC;
+  --border-card: rgba(0, 0, 0, 0.075);
+  --border-hairline: rgba(0, 0, 0, 0.06);
+  --border-subtle: rgba(0, 0, 0, 0.075);
+  --border-input: rgba(0, 0, 0, 0.15);
 
-  --text-primary: #181B22;
-  --text-secondary: #5E6675;
-  --text-muted: #8A92A2;
+  --text-primary: #1A1A1A;
+  --text-secondary: #5C5C5C;
+  --text-muted: #767676;
 
-  --brand: #2563EB;
-  --brand-hover: #1D4ED8;
-  --brand-soft: #DCE9FE;
-  --brand-text: #1D4ED8;
+  --brand: #0067C0;
+  --brand-hover: #005A9E;
+  --brand-soft: rgba(0, 103, 192, 0.10);
+  --brand-text: #005FB8;
+  --brand-on: #FFFFFF;
 
-  --track-bg: #E9ECF2;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.035);
-  --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --track-bg: #E5E5E5;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.028);
+  --shadow-popover: 0 8px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
 
   /* 标准电量状态色 */
-  --bat-normal: #22C55E;
-  --bat-charging: #16A34A;
-  --bat-tier1: #EAB308;
-  --bat-tier2: #F59E0B;
-  --bat-tier3: #EF4444;
-  --bat-offline: #CBD5E1;
+  --bat-normal: #16A34A;
+  --bat-charging: #15803D;
+  --bat-tier1: #CA8A04;
+  --bat-tier2: #EA580C;
+  --bat-tier3: #DC2626;
+  --bat-offline: #C4C4C4;
 
   /* 低电量高亮卡片 */
-  --warn-card-bg: #FFF7ED;
-  --warn-card-border: #F2D6B5;
+  --warn-card-bg: #FFF9F2;
+  --warn-card-border: #F2D7B6;
   --warn-icon-bg: #FDECE0;
   --warn-badge-bg: #FDE8C8;
   --warn-badge-text: #B45309;
   --warn-pct-text: #C25E12;
 
   /* 紧急电量高亮卡片 */
-  --crit-card-bg: #FEF2F2;
-  --crit-card-border: #FACACA;
+  --crit-card-bg: #FFF5F5;
+  --crit-card-border: #F6C8C8;
   --crit-icon-bg: #FEE2E2;
   --crit-badge-bg: #FEE2E2;
   --crit-badge-text: #B91C1C;
-  --crit-pct-text: #DC2626;
+  --crit-pct-text: #C42B1C;
 
-  --toggle-off: #CBD2DF;
-  --toggle-on: #2563EB;
+  /* Windows 原生 40x20 胶囊开关令牌 */
+  --toggle-off: transparent;
+  --toggle-off-border: #6E6E6E;
+  --toggle-off-knob: #5E5E5E;
+  --toggle-on: #0067C0;
+  --toggle-on-knob: #FFFFFF;
 }
 
 :root[data-theme="dark"] {
-  --bg-app: #151820;
-  --bg-titlebar: #1A1D26;
-  --bg-sidebar: #181B24;
-  --bg-card: #202430;
-  --bg-subpanel: #1B1F2A;
-  --bg-icon-box: #2A2F3E;
-  --bg-hover: rgba(255, 255, 255, 0.07);
-  --bg-active: rgba(255, 255, 255, 0.12);
-  --bg-input: #1A1E28;
+  --bg-app: #202020;
+  --bg-titlebar: #202020;
+  --bg-sidebar: #202020;
+  --bg-card: #2B2B2B;
+  --bg-subpanel: #252525;
+  --bg-subtle: #272727;
+  --bg-icon-box: #333333;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(255, 255, 255, 0.10);
+  --bg-input: #2D2D2D;
+  --win-cap-hover: rgba(255, 255, 255, 0.08);
+  --win-cap-active: rgba(255, 255, 255, 0.13);
 
-  --border-window: #2B3040;
-  --border-card: #2D3242;
-  --border-hairline: #282D3B;
-  --border-input: #383F52;
+  --border-window: #3A3A3A;
+  --border-card: rgba(255, 255, 255, 0.075);
+  --border-hairline: rgba(255, 255, 255, 0.06);
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-input: rgba(255, 255, 255, 0.15);
 
-  --text-primary: #F1F5F9;
-  --text-secondary: #9EA7B8;
-  --text-muted: #70798C;
+  --text-primary: #F3F3F3;
+  --text-secondary: #A6A6A6;
+  --text-muted: #808080;
 
-  --brand: #3B82F6;
-  --brand-hover: #60A5FA;
-  --brand-soft: rgba(59, 130, 246, 0.20);
-  --brand-text: #93C5FD;
+  --brand: #4CC2FF;
+  --brand-hover: #60CDFF;
+  --brand-soft: rgba(76, 194, 255, 0.14);
+  --brand-text: #60CDFF;
+  --brand-on: #111111;
 
-  --track-bg: #2E3444;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.24);
-  --shadow-popover: 0 10px 28px rgba(0, 0, 0, 0.42), 0 1px 4px rgba(0, 0, 0, 0.28);
+  --track-bg: #3A3A3A;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.18);
+  --shadow-popover: 0 10px 24px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.28);
+
+  --bat-normal: #22C55E;
+  --bat-charging: #4ADE80;
+  --bat-tier1: #EAB308;
+  --bat-tier2: #F59E0B;
+  --bat-tier3: #EF4444;
+  --bat-offline: #525252;
 
   --warn-card-bg: rgba(245, 158, 11, 0.10);
   --warn-card-border: rgba(245, 158, 11, 0.34);
@@ -108,8 +129,11 @@
   --crit-badge-text: #FCA5A5;
   --crit-pct-text: #F87171;
 
-  --toggle-off: #41485A;
-  --toggle-on: #3B82F6;
+  --toggle-off: transparent;
+  --toggle-off-border: #9E9E9E;
+  --toggle-off-knob: #C8C8C8;
+  --toggle-on: #4CC2FF;
+  --toggle-on-knob: #111111;
 }
 
 /* 配色方案扩展 */
@@ -127,7 +151,7 @@
   --bat-tier3: #F87171;
 }
 
-/* 遵循“界面动画”开关及 Windows 系统减少动画偏好 */
+/* 遵循 Windows 系统减少动画偏好 */
 :root[data-anim="off"] *,
 :root[data-anim="off"] *::before,
 :root[data-anim="off"] *::after {
@@ -142,7 +166,7 @@
   }
 }
 
-/* 窗口隐藏或重新唤出后等待真实鼠标进入移动前，彻底屏蔽 Chromium 缓存的残留 :hover / :active 视觉高亮（不阻断点击与键盘导航） */
+/* 窗口隐藏或重新唤出后等待真实鼠标进入移动前，彻底屏蔽 Chromium 缓存的残留 :hover / :active 高亮 */
 :root.ui-await-pointer .win-btn:hover,
 :root.ui-await-pointer .win-btn:active,
 :root.ui-await-pointer .win-btn.close:hover,
@@ -166,7 +190,7 @@
 :root.ui-await-pointer .btn-primary:active {
   background: var(--brand) !important;
   border-color: var(--brand) !important;
-  color: #FFFFFF !important;
+  color: var(--brand-on) !important;
   transform: none !important;
   transition: none !important;
 }
@@ -183,13 +207,6 @@
   border-color: var(--crit-card-border) !important;
 }
 
-:root.ui-await-pointer .update-pill:hover,
-:root.ui-await-pointer .update-pill:active {
-  background: var(--brand-soft) !important;
-  transform: none !important;
-  transition: none !important;
-}
-
 :root.ui-await-pointer .cselect-btn:hover,
 :root.ui-await-pointer .cselect-btn:active {
   border-color: var(--border-input) !important;
@@ -199,7 +216,7 @@
 
 :root.ui-await-pointer .nav-item:not(.active):hover {
   background: transparent !important;
-  color: var(--text-secondary) !important;
+  color: var(--text-primary) !important;
 }
 
 * {
@@ -243,7 +260,7 @@ input, select, textarea {
   -webkit-user-select: text;
 }
 
-/* 全平台统一利落直角无边框窗口外框（自适应浅/深主题 1px 细外框，内部卡片与控件保持柔和圆角） */
+/* 全平台统一利落直角无边框窗口外框（自适应浅/深主题 1px 细外框） */
 .app-shell {
   width: 100%;
   height: 100%;
@@ -260,34 +277,31 @@ input, select, textarea {
   border-color: transparent;
 }
 
-/* 顶部统一标题栏 */
+/* 标准 Windows 标题栏（控制按钮紧贴顶边与右边，零悬空） */
 .titlebar {
   flex-shrink: 0;
-  height: 46px;
-  padding: 0 10px 0 16px;
+  height: 38px;
+  padding: 0 0 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: var(--bg-titlebar);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  border-bottom: 1px solid var(--border-hairline);
   cursor: default;
-}
-
-:root[data-theme="dark"] .titlebar {
-  border-bottom-color: rgba(255, 255, 255, 0.06);
 }
 
 .titlebar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  height: 100%;
 }
 
 .app-logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -296,7 +310,7 @@ input, select, textarea {
 }
 
 :root[data-theme="dark"] .app-logo {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
 .app-logo img {
@@ -307,7 +321,7 @@ input, select, textarea {
 }
 
 .app-title {
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: -0.01em;
@@ -315,38 +329,64 @@ input, select, textarea {
 
 .titlebar-controls {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-start;
+  height: 100%;
+  gap: 0;
   flex-shrink: 0;
 }
 
-/* 标题栏按钮：120ms 悬停过渡 + 100ms 轻缩放 */
+/* 通用标题栏按钮基类 */
 .win-btn {
-  width: 34px;
-  height: 30px;
   border: none;
-  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), transform 100ms var(--ease-out);
+  transition: background-color 110ms var(--ease-out), color 110ms var(--ease-out);
 }
 
-.win-btn:hover {
+/* 克制的 32×32px 轻矩形工具热区（刷新、设置、返回） */
+.win-btn.tool-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+}
+
+.win-btn.tool-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.win-btn:active {
+.win-btn.tool-btn:active {
   background: var(--bg-active);
-  transform: scale(0.96);
 }
 
-.win-btn.close:hover {
-  background: #E81123;
+/* 标准 Windows 46×32px 零圆角窗口控制热区（紧贴顶边与右边） */
+.win-btn.cap-btn {
+  width: 46px;
+  height: 32px;
+  border-radius: 0;
+  color: var(--text-primary);
+}
+
+.win-btn.cap-btn:hover {
+  background: var(--win-cap-hover);
+  color: var(--text-primary);
+}
+
+.win-btn.cap-btn:active {
+  background: var(--win-cap-active);
+}
+
+.win-btn.cap-btn.close:hover {
+  background: #C42B1C;
+  color: #FFFFFF;
+}
+
+.win-btn.cap-btn.close:active {
+  background: #B22719;
   color: #FFFFFF;
 }
 
@@ -359,23 +399,24 @@ input, select, textarea {
   outline-offset: 1px;
 }
 
-/* 通用按钮：120ms 悬停过渡 + 100ms 轻微缩放反馈 */
+/* 通用按钮（Fluent 4px 微圆角、清爽中性面） */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 4px;
   border: 1px solid var(--border-input);
   background: var(--bg-card);
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out), color 120ms var(--ease-out), transform 100ms var(--ease-out);
+  transition: background-color 110ms var(--ease-out), border-color 110ms var(--ease-out), color 110ms var(--ease-out);
 }
 
 .btn:hover {
@@ -383,7 +424,7 @@ input, select, textarea {
 }
 
 .btn:active {
-  transform: scale(0.975);
+  background: var(--bg-active);
 }
 
 .btn:disabled {
@@ -394,7 +435,7 @@ input, select, textarea {
 .btn-primary {
   background: var(--brand);
   border-color: var(--brand);
-  color: #FFFFFF;
+  color: var(--brand-on);
 }
 
 .btn-primary:hover {
@@ -403,61 +444,71 @@ input, select, textarea {
 }
 
 .btn-sm {
-  height: 28px;
+  height: 27px;
   padding: 0 10px;
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .btn-icon {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
 }
 
-/* 蓝色胶囊开关：150ms 平滑移动与颜色过渡（纯 Ease-Out，无弹簧过冲） */
+/* Windows 原生 40×20px 细胶囊 Toggle 开关 */
 .toggle {
   position: relative;
-  width: 42px;
-  height: 24px;
+  width: 40px;
+  height: 20px;
   border-radius: 999px;
-  border: none;
+  border: 1px solid var(--toggle-off-border);
   background: var(--toggle-off);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 150ms var(--ease-inout);
+  transition: background-color 140ms var(--ease-inout), border-color 140ms var(--ease-inout);
+}
+
+.toggle:hover {
+  background: var(--bg-hover);
 }
 
 .toggle.on {
   background: var(--toggle-on);
+  border-color: var(--toggle-on);
+}
+
+.toggle.on:hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
 }
 
 .toggle-knob {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: #FFFFFF;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.20);
-  transition: transform 150ms var(--ease-out);
+  background: var(--toggle-off-knob);
+  transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-inout);
   pointer-events: none;
 }
 
 .toggle.on .toggle-knob {
-  transform: translateX(18px);
+  background: var(--toggle-on-knob);
+  transform: translateX(20px);
 }
 
 /* 输入框 */
 .input {
   height: 30px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: 4px;
   border: 1px solid var(--border-input);
   background: var(--bg-input);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
   outline: none;
   transition: border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
 }
@@ -466,7 +517,7 @@ input, select, textarea {
   border-color: var(--brand);
 }
 
-/* 轻量自定义下拉菜单：150ms 淡入 + 4px 轻位移，深浅主题一致 */
+/* 轻量 Fluent 下拉菜单 */
 .cselect {
   position: relative;
   display: inline-block;
@@ -475,9 +526,9 @@ input, select, textarea {
 
 .cselect-btn {
   width: 100%;
-  height: 30px;
-  padding: 0 28px 0 10px;
-  border-radius: 7px;
+  height: 28px;
+  padding: 0 26px 0 10px;
+  border-radius: 4px;
   border: 1px solid var(--border-input);
   background: var(--bg-input);
   color: var(--text-primary);
@@ -490,15 +541,11 @@ input, select, textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: border-color 120ms var(--ease-out), background-color 120ms var(--ease-out), transform 100ms var(--ease-out);
+  transition: border-color 110ms var(--ease-out), background-color 110ms var(--ease-out);
 }
 
 .cselect-btn:hover {
-  border-color: var(--text-muted);
-}
-
-.cselect-btn:active {
-  transform: scale(0.985);
+  background: var(--bg-hover);
 }
 
 .cselect-arrow {
@@ -508,7 +555,7 @@ input, select, textarea {
   margin-top: -6px;
   color: var(--text-secondary);
   pointer-events: none;
-  transition: transform 150ms var(--ease-out);
+  transition: transform 140ms var(--ease-out);
 }
 
 .cselect.open .cselect-arrow {
@@ -521,15 +568,15 @@ input, select, textarea {
   min-width: 128px;
   max-height: 220px;
   overflow-y: auto;
-  padding: 4px;
-  border-radius: 9px;
-  border: 1px solid var(--border-card);
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid var(--border-input);
   background: var(--bg-card);
   box-shadow: var(--shadow-popover);
   opacity: 0;
   transform: translateY(-4px);
   pointer-events: none;
-  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
 }
 
 .cselect-menu.open {
@@ -542,7 +589,7 @@ input, select, textarea {
   width: 100%;
   padding: 6px 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
@@ -552,7 +599,7 @@ input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  transition: background-color 110ms var(--ease-out), color 110ms var(--ease-out);
 }
 
 .cselect-opt:hover {
@@ -565,10 +612,10 @@ input, select, textarea {
   font-weight: 600;
 }
 
-/* 细滚动条 */
+/* 5px 极细半透明自动淡出滚动条 */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -576,30 +623,58 @@ input, select, textarea {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.36);
+  background: transparent;
   border-radius: 999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.58);
+*:hover::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.34);
 }
 
-/* 轻量顶部提示条：180ms 淡入 / 140ms 淡出 */
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.56);
+}
+
+/* 柔和浅/深自适应轻量提示（替代黑底白字网页味 Tooltip 与 Toast） */
+.ui-tooltip {
+  position: fixed;
+  z-index: 320;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-input);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.ui-tooltip.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .toast-bar {
   position: fixed;
-  top: 54px;
+  top: 46px;
   left: 50%;
-  transform: translate(-50%, -8px);
+  transform: translate(-50%, -6px);
   z-index: 300;
-  padding: 7px 14px;
-  border-radius: 8px;
-  background: #1E293B;
-  color: #F8FAFC;
-  font-size: 12.5px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  padding: 6px 12px;
+  border-radius: 5px;
+  border: 1px solid var(--border-input);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 12px;
+  box-shadow: var(--shadow-popover);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
 }
 
 .toast-bar.show {

@@ -143,7 +143,7 @@ WINDOW_TITLE = APP_MAIN_TITLE
 SETTINGS_WINDOW_TITLE = APP_SETTINGS_TITLE
 ALERT_WINDOW_TITLE = APP_ALERT_TITLE
 
-MAIN_DEFAULT_SIZE = (760, 480)
+MAIN_DEFAULT_SIZE = (800, 520)
 SETTINGS_DEFAULT_SIZE = (840, 742)
 ALERT_SIZE = (324, 68)
 ALERT_DURATION_SEC = 5.0
@@ -444,7 +444,7 @@ def _sync_native_form_backcolor(win: Optional[webview.Window], is_dark: bool) ->
         from System import Action
         from System.Drawing import Color
 
-        col = Color.FromArgb(21, 24, 32) if is_dark else Color.FromArgb(245, 246, 250)
+        col = Color.FromArgb(32, 32, 32) if is_dark else Color.FromArgb(243, 243, 243)
 
         def _apply():
             try:
@@ -1562,11 +1562,21 @@ class MouseBatteryApp:
 
     # ================= 窗口控制（主窗口 & 独立设置窗口） =================
 
+    def _resolve_main_logical_size(self) -> tuple[int, int]:
+        """解析主窗口逻辑宽高；若沿用旧版 760x480 默认值则自动平滑升级至 800x520。"""
+        raw_w = int(self.cfg.width or 0)
+        raw_h = int(self.cfg.height or 0)
+        if (raw_w, raw_h) in ((0, 0), (760, 480)):
+            return MAIN_DEFAULT_SIZE
+        return (
+            max(580, raw_w or MAIN_DEFAULT_SIZE[0]),
+            max(380, raw_h or MAIN_DEFAULT_SIZE[1]),
+        )
+
     def _compute_main_initial_logical_bounds(self) -> tuple[int, int, int, int]:
         """计算主窗口首次创建时的逻辑坐标与尺寸 (log_x, log_y, log_w, log_h)，首帧直接居中无闪烁。"""
         work, scale = _get_current_monitor_work_area_and_scale()
-        log_w = max(580, int(self.cfg.width or MAIN_DEFAULT_SIZE[0]))
-        log_h = max(380, int(self.cfg.height or MAIN_DEFAULT_SIZE[1]))
+        log_w, log_h = self._resolve_main_logical_size()
         phys_w = int(round(log_w * scale))
         phys_h = int(round(log_h * scale))
         px, py, pw, ph = _compute_centered_rect(work, phys_w, phys_h)
@@ -1588,8 +1598,9 @@ class MouseBatteryApp:
             self._main_maximized = False
         _wx, _wy, ww, wh = _get_window_rect(self.hwnd)
         if ww < 300 or wh < 200:
-            ww = int(round(max(580, int(self.cfg.width or MAIN_DEFAULT_SIZE[0])) * scale))
-            wh = int(round(max(380, int(self.cfg.height or MAIN_DEFAULT_SIZE[1])) * scale))
+            log_w, log_h = self._resolve_main_logical_size()
+            ww = int(round(log_w * scale))
+            wh = int(round(log_h * scale))
         px, py, pw, ph = _compute_centered_rect(work, ww, wh)
         _set_window_pos(self.hwnd, px, py, pw, ph, topmost=self.cfg.topmost)
 
@@ -1609,7 +1620,7 @@ class MouseBatteryApp:
         return px, py, pw, ph, scale
 
     def _theme_bg_hex(self) -> str:
-        return "#151820" if self._effective_theme() == "dark" else "#F5F6FA"
+        return "#202020" if self._effective_theme() == "dark" else "#F3F3F3"
 
     def _reveal_main_if_needed(self) -> None:
         """在主窗口完成精确居中与首帧渲染后，播放 180ms 轻量淡入（关闭动画时瞬显）。"""
@@ -1707,8 +1718,9 @@ class MouseBatteryApp:
         if self.hwnd:
             _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
             work, scale = _get_window_monitor_work_area_and_scale(self.hwnd)
-            target_w = int(round(max(580, int(self.cfg.width or MAIN_DEFAULT_SIZE[0])) * scale))
-            target_h = int(round(max(380, int(self.cfg.height or MAIN_DEFAULT_SIZE[1])) * scale))
+            log_w, log_h = self._resolve_main_logical_size()
+            target_w = int(round(log_w * scale))
+            target_h = int(round(log_h * scale))
             tpx, tpy, tpw, tph = _compute_centered_rect(work, target_w, target_h)
             _set_window_pos(self.hwnd, tpx, tpy, tpw, tph, topmost=self.cfg.topmost)
             if not self._allow_show:
@@ -1961,6 +1973,8 @@ class MouseBatteryApp:
             return self._build_state_dict()
 
         if "autostart" in patch:
+            if bool(patch["autostart"]) and "start_minimized_to_tray" not in patch:
+                self.cfg.start_minimized_to_tray = True
             set_autostart(bool(patch["autostart"]), self.cfg.start_minimized_to_tray)
 
         if "start_minimized_to_tray" in patch:

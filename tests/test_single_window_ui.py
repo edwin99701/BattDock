@@ -151,11 +151,11 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         ):
             self.assertIn(token, index_html)
 
-        # 外框为统一利落直角（border-radius: 0），内部卡片仍保留圆角
+        # 外框为统一利落直角（border-radius: 0），内部卡片仍保留柔和圆角
         shell_css = common_css.split(".app-shell {", 1)[1].split("}", 1)[0]
         self.assertIn("border-radius: 0;", shell_css)
         self.assertNotIn("calc(10px / var(--ui-zoom))", common_css)
-        self.assertIn("border-radius: 12px;", index_html)
+        self.assertIn("border-radius: 6px;", index_html)
 
         # 完整 JS 语法校验
         scripts = re.findall(r"<script>([\s\S]*?)</script>", index_html)
@@ -171,6 +171,78 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
                 timeout=10,
             )
             self.assertEqual(proc.returncode, 0, f"ui/index.html JS 语法错误:\n{proc.stderr}")
+
+    def test_fluent_polish_window_size_and_slimmed_settings_pages(self):
+        """验证 800×520 默认尺寸、Win10/11 原生 Fluent 控件规范与 6 个精简设置页不变量。"""
+        # 1. 默认窗口尺寸升级至 800×520，旧版 760×480 自动平滑升级，自定义尺寸保持不变
+        self.assertEqual(mba.MAIN_DEFAULT_SIZE, (800, 520))
+        cfg = AppConfig()
+        self.assertEqual((cfg.width, cfg.height), (800, 520))
+        app = self._make_stub_app()
+        app.cfg.width, app.cfg.height = 760, 480
+        self.assertEqual(app._resolve_main_logical_size(), (800, 520))
+        app.cfg.width, app.cfg.height = 960, 640
+        self.assertEqual(app._resolve_main_logical_size(), (960, 640))
+
+        # 2. Win10/11 原生 Fluent 视觉令牌与控件规格（46×32 零圆角控制区、#C42B1C 红底、40×20 胶囊开关、5px 细滚动条）
+        common_css = (ROOT / "ui" / "common.css").read_text(encoding="utf-8")
+        for token in (
+            "--bg-app: #F3F3F3;",
+            "--bg-app: #202020;",
+            "--bg-card: #2B2B2B;",
+            "--brand: #0067C0;",
+            "--brand: #4CC2FF;",
+            "width: 46px;",
+            "height: 32px;",
+            "background: #C42B1C;",
+            "width: 40px;",
+            "height: 20px;",
+            "width: 5px;",
+            ".ui-tooltip",
+        ):
+            self.assertIn(token, common_css, f"common.css 缺少 Fluent 令牌: {token}")
+
+        # 3. 逐页精简核验（去冗长 page-desc 副标题，各核心页精简项数精确匹配）
+        index_html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('class="page-desc"', index_html)
+
+        def _sec(sec_id: str) -> str:
+            return index_html.split(f'id="{sec_id}"', 1)[1].split("</section>", 1)[0]
+
+        gen = _sec("page-general")
+        self.assertEqual(gen.count('class="setting-card'), 3)
+        for hidden_id in ("sw-startMin", "sw-autoMon"):
+            self.assertNotIn(hidden_id, gen)
+
+        alerts = _sec("page-alerts")
+        for keep_id in ("sw-alertMaster", "tier-sw-0", "tier-sw-1", "tier-sw-2", "sw-popup", "sw-winNotify", "sw-sound"):
+            self.assertIn(keep_id, alerts)
+        for hidden_id in ("sw-customAlert", "customBar", "customTags"):
+            self.assertNotIn(hidden_id, alerts)
+
+        appearance = _sec("page-appearance")
+        self.assertEqual(appearance.count('class="setting-card'), 5)
+        for keep_id in ("seg-theme", "seg-trayStyle", "sw-trayHover", "cs-colors", "cs-scale"):
+            self.assertIn(keep_id, appearance)
+        for hidden_id in ("sw-anim", "seg-density", "sw-showBar", "sw-showIcon"):
+            self.assertNotIn(hidden_id, appearance)
+
+        floating = _sec("page-floating")
+        self.assertEqual(floating.count('class="setting-card'), 6)
+        for keep_tok in ("sw-fltEnable", "rng-fltOpacity", "seg-fltSize", "cs-fltDev", "sw-fltLock", "resetFloatingPosition()", "sw-fltAutoHide"):
+            self.assertIn(keep_tok, floating)
+        for hidden_id in ("sw-fltTop", "cs-fltPos", "inp-fltLabel"):
+            self.assertNotIn(hidden_id, floating)
+
+        about = _sec("page-about")
+        self.assertEqual(about.count("about-bar-btn"), 5)
+        for label in ("检查更新", "支持设备清单", "项目主页", "本地目录", "开源许可", "复制诊断", "导出诊断"):
+            self.assertIn(label, about)
+        self.assertNotIn("sw-autoUpdate", about)
+
+        # 设备管理卡片移除重复的「启用电量监控」且单设备默认折叠
+        self.assertNotIn("启用电量监控", index_html)
+        self.assertNotIn("allDevices.length === 1", index_html)
 
 
 if __name__ == "__main__":

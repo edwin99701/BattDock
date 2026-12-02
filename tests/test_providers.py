@@ -3273,10 +3273,9 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertEqual(rows[0].name, "VGN Dragonfly F2 Pro Max")
         app.manager.poll.assert_not_called()
 
-        # 设置视图外观设置含「悬停显示设备电量」开关及规范说明文字
+        # 设置视图外观设置含「托盘悬停显示电量」开关
         settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("悬停显示设备电量", settings_html)
-        self.assertIn("鼠标停留在系统托盘图标上时，快速查看已连接设备的电量。", settings_html)
+        self.assertIn("托盘悬停显示电量", settings_html)
         self.assertIn("tray_hover_popup_enabled", settings_html)
 
     def test_v277_unified_floating_widget_multi_device_snap_and_popup_specs(self):

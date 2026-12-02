@@ -40,12 +40,12 @@
   .density-comfortable .device-list { gap: 10px; }
   .density-comfortable .device-card { padding: 13px 16px; }
 
-  /* 设备卡片：状态颜色 200ms 平滑过渡 */
+  /* 设备卡片：Fluent 扁平柔和圆角卡片 */
   .device-card {
     flex-shrink: 0;
     background: var(--bg-card);
     border: 1px solid var(--border-card);
-    border-radius: 11px;
+    border-radius: 6px;
     box-shadow: var(--shadow-card);
     transition: background-color 200ms var(--ease-out), border-color 200ms var(--ease-out), opacity 200ms var(--ease-out);
   }
@@ -346,8 +346,8 @@
     to { opacity: 1; transform: translateY(0); }
   }
 
-  .titlebar-settings-left { display: none; align-items: center; gap: 10px; min-width: 0; }
-  .titlebar-main-actions { display: inline-flex; align-items: center; gap: 2px; }
+  .titlebar-settings-left { display: none; align-items: center; gap: 6px; min-width: 0; }
+  .titlebar-main-actions { display: inline-flex; align-items: center; height: 32px; gap: 2px; margin-right: 4px; }
   .app-shell.in-settings .titlebar-main-left { display: none; }
   .app-shell.in-settings .titlebar-settings-left { display: flex; }
   .app-shell.in-settings .titlebar-main-actions { display: none; }
@@ -450,49 +450,49 @@
     overflow: hidden;
   }
 
-  /* 左侧导航栏（稳定不动，选中态 150ms 平滑过渡） */
+  /* 左侧导航栏（Win10/11 原生 Fluent 侧栏） */
   .sidebar {
-    width: 172px;
+    width: 168px;
     flex-shrink: 0;
     background: var(--bg-sidebar);
-    border-right: 1px solid var(--border-card);
-    padding: 12px 8px;
+    border-right: 1px solid var(--border-hairline);
+    padding: 10px 8px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
 
   .nav-item {
     position: relative;
-    height: 38px;
-    padding: 0 12px 0 14px;
+    height: 34px;
+    padding: 0 10px 0 12px;
     border: none;
-    border-radius: 8px;
+    border-radius: 4px;
     background: transparent;
     color: var(--text-primary);
     font-family: inherit;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     display: flex;
     align-items: center;
     gap: 10px;
     cursor: pointer;
     text-align: left;
-    transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 100ms var(--ease-out);
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
   }
 
   .nav-item svg {
     color: var(--text-secondary);
     flex-shrink: 0;
-    transition: color 150ms var(--ease-out);
+    transition: color 120ms var(--ease-out);
   }
 
   .nav-item:hover { background: var(--bg-hover); }
-  .nav-item:active { transform: scale(0.985); }
+  .nav-item:active { background: var(--bg-active); }
 
   .nav-item.active {
-    background: linear-gradient(90deg, rgba(37, 99, 235, 0.15) 0%, rgba(37, 99, 235, 0.05) 100%);
-    color: var(--brand-text);
+    background: var(--bg-hover);
+    color: var(--text-primary);
     font-weight: 600;
   }
 
@@ -502,14 +502,14 @@
     content: "";
     position: absolute;
     left: 0;
-    top: 9px;
-    bottom: 9px;
+    top: 8px;
+    bottom: 8px;
     width: 3px;
     border-radius: 999px;
     background: var(--brand);
     opacity: 0;
     transform: scaleY(0.4);
-    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+    transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
   }
 
   .nav-item.active::before {
@@ -517,19 +517,19 @@
     transform: scaleY(1);
   }
 
-  /* 右侧内容区（仅此处播放过渡动画，支持普通与最大化/宽屏自适应布局） */
+  /* 右侧内容区（800×520 单屏适配，宽屏/最大化自动延展居中） */
   .content-pane {
     flex: 1;
     min-width: 0;
     overflow-y: auto;
-    padding: 14px 18px 20px;
+    padding: 12px 20px 14px;
     background: var(--bg-app);
   }
 
   .page {
     display: none;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
     max-width: 680px;
     margin: 0 auto;
@@ -540,98 +540,127 @@
   }
 
   .app-shell.maximized .sidebar {
-    width: 214px;
-    padding: 16px 12px;
+    width: 204px;
+    padding: 14px 12px;
   }
 
   .app-shell.maximized .content-pane {
-    padding: 22px 40px 28px;
+    padding: 20px 36px 24px;
   }
 
   .app-shell.maximized .page {
     max-width: 860px;
-    gap: 12px;
+    gap: 10px;
   }
 
   @media (min-width: 1040px) {
     .sidebar {
-      width: 214px;
-      padding: 16px 12px;
+      width: 204px;
+      padding: 14px 12px;
     }
 
     .content-pane {
-      padding: 22px 40px 28px;
+      padding: 20px 36px 24px;
     }
 
     .page {
       max-width: 860px;
-      gap: 12px;
+      gap: 10px;
     }
   }
 
   /* 各类轻量过渡动画（可随时打断重播，零弹簧回弹） */
-  .page.anim-win-enter { animation: winEnter 220ms var(--ease-out) both; }
-  .page.anim-tab { animation: tabSwitch 180ms var(--ease-out) both; }
-  .page.anim-slide-in { animation: subSlideIn 220ms var(--ease-out) both; }
-  .page.anim-slide-back { animation: subSlideBack 220ms var(--ease-out) both; }
+  .page.anim-win-enter { animation: winEnter 200ms var(--ease-out) both; }
+  .page.anim-tab { animation: tabSwitch 160ms var(--ease-out) both; }
+  .page.anim-slide-in { animation: subSlideIn 200ms var(--ease-out) both; }
+  .page.anim-slide-back { animation: subSlideBack 200ms var(--ease-out) both; }
 
   @keyframes winEnter {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  @keyframes tabSwitch {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }
   }
 
+  @keyframes tabSwitch {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
   @keyframes subSlideIn {
-    from { opacity: 0; transform: translateX(14px); }
+    from { opacity: 0; transform: translateX(12px); }
     to { opacity: 1; transform: translateX(0); }
   }
 
   @keyframes subSlideBack {
-    from { opacity: 0; transform: translateX(-14px); }
+    from { opacity: 0; transform: translateX(-12px); }
     to { opacity: 1; transform: translateX(0); }
   }
 
   .page-header {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 2px 0 2px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+    padding: 0 0 2px;
   }
 
   .page-title {
-    font-size: 17px;
-    font-weight: 700;
+    font-size: 16px;
+    font-weight: 600;
     color: var(--text-primary);
     line-height: 1.25;
   }
 
-  .page-desc {
+  .settings-group-label {
     font-size: 12px;
+    font-weight: 600;
     color: var(--text-secondary);
+    padding: 4px 2px 0;
   }
 
-  /* 分组卡片 */
+  /* 独立扁平 SettingsCard 行（微软「设置」风格：紧凑行高、4px 间距、4px 圆角、1px 细边框） */
+  .settings-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .setting-card {
+    min-height: 46px;
+    padding: 8px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-card);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    transition: background-color 110ms var(--ease-out), border-color 110ms var(--ease-out);
+  }
+
+  .setting-card.compact {
+    min-height: 40px;
+    padding: 6px 14px;
+  }
+
+  /* 容器卡片（设备管理/手动识别/更新面板） */
   .card {
     background: var(--bg-card);
     border: 1px solid var(--border-card);
-    border-radius: 10px;
-    padding: 12px 16px;
-    box-shadow: var(--shadow-card);
+    border-radius: 4px;
+    padding: 10px 14px;
+    box-shadow: none;
   }
 
   .card-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
     margin-bottom: 6px;
   }
 
-  .card-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+  .card-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
   .card-sub { font-size: 11.5px; color: var(--text-secondary); margin-top: 1px; }
 
   .row {
@@ -650,9 +679,9 @@
   .row-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
   .row-ico { color: var(--text-secondary); display: inline-flex; flex-shrink: 0; }
   .row-text { display: flex; flex-direction: column; min-width: 0; }
-  .row-label { font-size: 13.5px; font-weight: 500; color: var(--text-primary); }
-  .row-hint { font-size: 11.5px; color: var(--text-secondary); margin-top: 1px; }
-  .row-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .row-label { font-size: 13px; font-weight: 500; color: var(--text-primary); line-height: 1.3; }
+  .row-hint { font-size: 11.5px; color: var(--text-secondary); margin-top: 1px; line-height: 1.3; }
+  .row-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
   /* 三级色点（严格与一级黄 / 二级橙 / 三级红体系一致） */
   .tier-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
@@ -1174,11 +1203,11 @@
     margin-bottom: 8px;
   }
 
-  /* 分段选项组 */
+  /* 分段选项组（Fluent 轻圆角） */
   .seg-group {
     display: inline-flex;
-    padding: 3px;
-    border-radius: 8px;
+    padding: 2px;
+    border-radius: 4px;
     background: var(--bg-subpanel);
     border: 1px solid var(--border-hairline);
     gap: 2px;
@@ -1186,30 +1215,40 @@
 
   .seg-btn {
     border: none;
-    border-radius: 6px;
-    padding: 5px 12px;
+    border-radius: 3px;
+    padding: 4px 10px;
     background: transparent;
     color: var(--text-secondary);
     font-family: inherit;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     cursor: pointer;
-    transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 100ms var(--ease-out);
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
   }
 
-  .seg-btn:active { transform: scale(0.975); }
   .seg-btn.active { background: var(--bg-card); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 
   /* 透明度滑块 */
   .range-wrap { display: flex; align-items: center; gap: 10px; }
   input[type="range"] { width: 140px; accent-color: var(--brand); cursor: pointer; }
 
-  /* 关于页面 */
-  .about-hero { display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; }
+  /* 关于页面（单屏紧凑布局，底部五按钮无截断） */
+  .about-hero-card {
+    min-height: 64px;
+    padding: 12px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-card);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .about-hero { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .about-logo {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1217,7 +1256,7 @@
     overflow: hidden;
   }
   :root[data-theme="dark"] .about-logo {
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
   .about-logo img {
     width: 100%;
@@ -1225,12 +1264,31 @@
     object-fit: contain;
     display: block;
   }
-  .about-meta { display: flex; flex-direction: column; justify-content: center; gap: 3px; }
-  .about-name { font-size: 17px; font-weight: 700; line-height: 1.25; color: var(--text-primary); letter-spacing: -0.01em; }
-  .about-ver { font-size: 13px; line-height: 1.25; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-  .about-ver #aboutVer { font-family: var(--font-mono); font-size: 12.5px; }
-  .about-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
-  .btn-ico-text { display: inline-flex; align-items: center; gap: 6px; }
+  .about-meta { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+  .about-name-row { display: flex; align-items: baseline; gap: 8px; }
+  .about-name { font-size: 15.5px; font-weight: 700; line-height: 1.25; color: var(--text-primary); letter-spacing: -0.01em; }
+  .about-ver { font-size: 12px; line-height: 1.25; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .about-ver #aboutVer { font-family: var(--font-mono); font-size: 12px; }
+  .about-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .about-bar-card {
+    padding: 8px 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-card);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .about-bar-btn {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .btn-ico-text { display: inline-flex; align-items: center; gap: 5px; }
   .btn-ico-text svg { flex-shrink: 0; display: block; }
 
   /* 软件更新面板（顶部版本对比 + 中部简明摘要 + 底部自动重启提示与操作按钮） */
@@ -1762,6 +1820,7 @@
 </head>
 <body>
   <div id="toast" class="toast-bar"></div>
+  <div id="uiTip" class="ui-tooltip" role="tooltip"></div>
   <div id="cselectMenu" class="cselect-menu" role="listbox"></div>
   <div id="iconPickerPopover" class="icon-picker-popover" role="dialog" aria-label="更换设备图标" onclick="event.stopPropagation()"></div>
 
@@ -1779,8 +1838,8 @@
     </div>
   </div>
 
-  <div id="appShell" class="app-shell density-comfortable">
-    <!-- 顶部自适应单窗口标题栏 -->
+  <div id="appShell" class="app-shell density-standard">
+    <!-- 顶部标准 Windows 标题栏（控制按钮紧贴顶边与右边，46×32px 零圆角热区） -->
     <div id="titlebar" class="titlebar">
       <div id="titlebarMainLeft" class="titlebar-left titlebar-main-left">
         <div class="app-logo" aria-hidden="true">
@@ -1789,8 +1848,8 @@
         <span class="app-title">BattDock</span>
       </div>
       <div id="titlebarSettingsLeft" class="titlebar-left titlebar-settings-left">
-        <button class="win-btn" title="返回主窗口" onclick="exitSettingsView()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button class="win-btn tool-btn" data-tip="返回主窗口" aria-label="返回主窗口" onclick="exitSettingsView()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
           </svg>
         </button>
@@ -1798,33 +1857,33 @@
       </div>
       <div class="titlebar-controls">
         <div class="titlebar-main-actions">
-          <button id="refreshBtn" class="win-btn refresh-btn" title="刷新设备电量" onclick="refreshNow()">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button id="refreshBtn" class="win-btn tool-btn refresh-btn" data-tip="刷新设备电量" aria-label="刷新设备电量" onclick="refreshNow()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
               <polyline points="21 3 21 9 15 9"/>
             </svg>
           </button>
-          <button id="settingsBtn" class="win-btn" title="设置" onclick="openSettings()">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <button id="settingsBtn" class="win-btn tool-btn" data-tip="设置" aria-label="设置" onclick="openSettings()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"/>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
           </button>
         </div>
-        <button class="win-btn" title="最小化" onclick="minimizeWin()">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <line x1="5" y1="12" x2="19" y2="12"/>
+        <button class="win-btn cap-btn" data-tip="最小化" aria-label="最小化" onclick="minimizeWin()">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2">
+            <line x1="1" y1="6" x2="11" y2="6"/>
           </svg>
         </button>
-        <button id="maxBtn" class="win-btn" title="最大化" onclick="toggleMax()">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-            <rect x="4" y="4" width="16" height="16" rx="2"/>
+        <button id="maxBtn" class="win-btn cap-btn" data-tip="最大化" aria-label="最大化" onclick="toggleMax()">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2">
+            <rect x="1.5" y="1.5" width="9" height="9"/>
           </svg>
         </button>
-        <button class="win-btn close" title="关闭" onclick="closeWin()">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <line x1="6" y1="6" x2="18" y2="18"/>
-            <line x1="18" y1="6" x2="6" y2="18"/>
+        <button class="win-btn cap-btn close" data-tip="关闭" aria-label="关闭" onclick="closeWin()">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2">
+            <line x1="1.5" y1="1.5" x2="10.5" y2="10.5"/>
+            <line x1="10.5" y1="1.5" x2="1.5" y2="10.5"/>
           </svg>
         </button>
       </div>
@@ -1892,37 +1951,23 @@
       </aside>
 
       <main id="contentPane" class="content-pane">
-        <!-- 1. 常规设置（默认页） -->
+        <!-- 1. 常规设置（精简至 3 项，一屏展示） -->
         <section id="page-general" class="page active">
           <div class="page-header">
             <div class="page-title">常规设置</div>
-            <div class="page-desc">管理软件启动行为、托盘驻留和后台电量轮询周期</div>
           </div>
 
-          <div class="card">
-            <div class="card-header"><div class="card-title">启动与托盘</div></div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">开机自动启动</span><span class="row-hint">登录 Windows 后自动运行监控程序</span></div>
+          <div class="settings-stack">
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">开机自动启动</span><span class="row-hint">开启时静默最小化至托盘</span></div>
               <button id="sw-autostart" class="toggle" onclick="toggleBool('autostart')"><span class="toggle-knob"></span></button>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">开机启动时最小化至系统托盘</span><span class="row-hint">开机自启静默驻留托盘，不弹出主窗口</span></div>
-              <button id="sw-startMin" class="toggle" onclick="toggleBool('start_minimized_to_tray')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">关闭窗口时最小化至托盘</span><span class="row-hint">点击右上角关闭按钮时继续在后台监控</span></div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">关闭窗口最小化至托盘</span></div>
               <button id="sw-closeTray" class="toggle" onclick="toggleBool('close_to_tray')"><span class="toggle-knob"></span></button>
             </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header"><div class="card-title">后台监控</div></div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">自动监控外设电量</span><span class="row-hint">按设定间隔自动检测设备热插拔与实时电量</span></div>
-              <button id="sw-autoMon" class="toggle" onclick="toggleBool('auto_monitor')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">电量检测间隔</span><span class="row-hint">较长间隔可进一步降低后台唤醒频率</span></div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">电量检测间隔</span></div>
               <div id="cs-poll" class="cselect"></div>
             </div>
           </div>
@@ -1932,36 +1977,29 @@
         <section id="page-devices" class="page">
           <div class="page-header">
             <div class="page-title">设备管理</div>
-            <div class="page-desc">重命名设备、隐藏或暂停监控、调整排序以及为单台设备配置独立提醒阈值</div>
+            <div class="card-header-actions">
+              <button id="btnManualRecognize" class="btn btn-sm" onclick="openManualRecognizePanel()">手动识别设备</button>
+              <button class="btn btn-sm" onclick="window.pywebview?.api?.refresh_now();showToast('正在重新扫描设备...')">重新扫描</button>
+            </div>
           </div>
 
           <div class="card">
-            <div class="card-header">
-              <div><div class="card-title">已识别设备</div><div class="card-sub">单台设备的独立提醒阈值优先于全局设置</div></div>
-              <div class="card-header-actions">
-                <button id="btnManualRecognize" class="btn btn-sm" onclick="openManualRecognizePanel()">手动识别设备</button>
-                <button class="btn btn-sm" onclick="window.pywebview?.api?.refresh_now();showToast('正在重新扫描设备...')">重新扫描</button>
-              </div>
-            </div>
             <div id="deviceMgrList"></div>
           </div>
 
           <div id="manualRecognizeCard" class="card manual-card">
             <div class="card-header">
-              <div>
-                <div class="card-title">手动识别设备</div>
-                <div class="card-sub">扫描当前在线但尚未自动加入主列表的真实外设，仅执行安全只读探测</div>
-              </div>
+              <div class="card-title">手动识别设备</div>
               <div class="card-header-actions">
                 <button id="btnManualRescan" class="btn btn-sm" onclick="triggerManualCandidateScan()">重新扫描</button>
                 <button class="btn btn-sm" onclick="closeManualRecognizePanel()">收起</button>
               </div>
             </div>
-            <div class="manual-safety-note">已自动过滤系统虚拟 HID 驱动。探测过程严格遵守只读规则，不会向未知外设发送写报文或修改任何参数。</div>
+            <div class="manual-safety-note">已过滤系统虚拟 HID，仅执行安全只读探测。</div>
             <div id="manualCandidateList" class="manual-cand-list"></div>
             <div id="manualSelectedForm" class="manual-form" style="display:none">
               <div class="manual-form-row">
-                <div class="row-text"><span class="row-label">设备类型</span><span class="row-hint">选择该外设对应的图标与分类</span></div>
+                <div class="row-text"><span class="row-label">设备类型</span></div>
                 <div id="manualKindSeg" class="seg-group">
                   <button class="seg-btn" data-val="mouse" onclick="setManualKind('mouse')">鼠标</button>
                   <button class="seg-btn" data-val="keyboard" onclick="setManualKind('keyboard')">键盘</button>
@@ -1971,8 +2009,8 @@
                 </div>
               </div>
               <div class="manual-form-row">
-                <div class="row-text"><span class="row-label">自定义设备名称</span><span class="row-hint">留空则沿用识别到的设备名称</span></div>
-                <input id="manualCustomName" class="input" style="width:220px" placeholder="输入便于区分的设备名称" />
+                <div class="row-text"><span class="row-label">自定义名称</span></div>
+                <input id="manualCustomName" class="input" style="width:220px" placeholder="留空沿用原名称" />
               </div>
               <div class="manual-form-actions">
                 <button id="btnManualCopyFp" class="btn btn-sm" onclick="copySelectedManualFingerprint()">复制脱敏指纹</button>
@@ -1984,208 +2022,161 @@
           </div>
         </section>
 
-        <!-- 3. 电量提醒 -->
+        <!-- 3. 电量提醒（单屏展示） -->
         <section id="page-alerts" class="page">
           <div class="page-header">
             <div class="page-title">电量提醒</div>
-            <div class="page-desc">设置外设电量的提醒阈值、通知方式和提醒行为</div>
+            <button class="btn btn-sm" onclick="window.pywebview?.api?.test_low_battery();showToast('已触发测试低电量提醒')">测试提醒</button>
           </div>
 
-          <div class="card">
-            <div class="card-header">
-              <div><div class="card-title">提醒阈值设置</div><div class="card-sub">当设备电量低于以下阈值时，自动发送提醒通知</div></div>
-              <button id="sw-alertMaster" class="toggle" title="低电量提醒总开关" onclick="toggleBool('alerts_master_enabled')"><span class="toggle-knob"></span></button>
-            </div>
-            <div id="tierRowsWrap">
-              <div class="row">
-                <div class="row-left"><span class="tier-dot yellow"></span><span class="row-label">电量预警（一级）</span></div>
-                <div class="row-right">
-                  <div class="pct-input-wrap">
-                    <input id="tier-val-0" type="number" min="5" max="95" class="pct-input" onchange="updateTier(0)" /><span class="pct-unit">%</span>
-                    <div class="pct-spins">
-                      <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(0, 5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-                      <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(0, -5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-                    </div>
-                  </div>
-                  <button id="tier-sw-0" class="toggle" onclick="toggleTierRule(0)"><span class="toggle-knob"></span></button>
-                </div>
-              </div>
-              <div class="row">
-                <div class="row-left"><span class="tier-dot orange"></span><span class="row-label">电量偏低（二级）</span></div>
-                <div class="row-right">
-                  <div class="pct-input-wrap">
-                    <input id="tier-val-1" type="number" min="5" max="95" class="pct-input" onchange="updateTier(1)" /><span class="pct-unit">%</span>
-                    <div class="pct-spins">
-                      <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(1, 5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-                      <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(1, -5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-                    </div>
-                  </div>
-                  <button id="tier-sw-1" class="toggle" onclick="toggleTierRule(1)"><span class="toggle-knob"></span></button>
-                </div>
-              </div>
-              <div class="row">
-                <div class="row-left"><span class="tier-dot red"></span><span class="row-label">电量紧急（三级）</span></div>
-                <div class="row-right">
-                  <div class="pct-input-wrap">
-                    <input id="tier-val-2" type="number" min="1" max="90" class="pct-input" onchange="updateTier(2)" /><span class="pct-unit">%</span>
-                    <div class="pct-spins">
-                      <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(2, 5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-                      <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(2, -5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-                    </div>
-                  </div>
-                  <button id="tier-sw-2" class="toggle" onclick="toggleTierRule(2)"><span class="toggle-knob"></span></button>
-                </div>
-              </div>
+          <div class="settings-stack">
+            <div class="setting-card compact">
+              <div class="row-text"><span class="row-label">低电量提醒</span></div>
+              <button id="sw-alertMaster" class="toggle" aria-label="低电量提醒总开关" onclick="toggleBool('alerts_master_enabled')"><span class="toggle-knob"></span></button>
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-header">
-              <div><div class="card-title">自定义提醒</div><div class="card-sub">添加更多电量提醒阈值，满足个性化需求</div></div>
-              <button id="sw-customAlert" class="toggle" onclick="toggleBool('custom_alerts_enabled')"><span class="toggle-knob"></span></button>
-            </div>
-            <div id="customBar" class="custom-bar">
-              <span style="font-size:13px;color:var(--text-secondary)">自定义阈值：</span>
-              <div class="pct-input-wrap">
-                <input id="customValInput" type="number" min="1" max="95" value="15" class="pct-input" /><span class="pct-unit">%</span>
-                <div class="pct-spins">
-                  <button class="pct-spin-btn" tabindex="-1" onclick="stepCustom(5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-                  <button class="pct-spin-btn" tabindex="-1" onclick="stepCustom(-5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <div id="tierRowsWrap" class="settings-stack">
+            <div class="setting-card compact">
+              <div class="row-left"><span class="tier-dot yellow"></span><span class="row-label">一级预警</span></div>
+              <div class="row-right">
+                <div class="pct-input-wrap">
+                  <input id="tier-val-0" type="number" min="5" max="95" class="pct-input" onchange="updateTier(0)" /><span class="pct-unit">%</span>
+                  <div class="pct-spins">
+                    <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(0, 5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                    <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(0, -5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                  </div>
                 </div>
+                <button id="tier-sw-0" class="toggle" onclick="toggleTierRule(0)"><span class="toggle-knob"></span></button>
               </div>
-              <button class="btn btn-sm" onclick="addCustomThreshold()">+ 添加</button>
             </div>
-            <div id="customTags" class="tag-list"></div>
+            <div class="setting-card compact">
+              <div class="row-left"><span class="tier-dot orange"></span><span class="row-label">二级偏低</span></div>
+              <div class="row-right">
+                <div class="pct-input-wrap">
+                  <input id="tier-val-1" type="number" min="5" max="95" class="pct-input" onchange="updateTier(1)" /><span class="pct-unit">%</span>
+                  <div class="pct-spins">
+                    <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(1, 5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                    <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(1, -5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                  </div>
+                </div>
+                <button id="tier-sw-1" class="toggle" onclick="toggleTierRule(1)"><span class="toggle-knob"></span></button>
+              </div>
+            </div>
+            <div class="setting-card compact">
+              <div class="row-left"><span class="tier-dot red"></span><span class="row-label">三级紧急</span></div>
+              <div class="row-right">
+                <div class="pct-input-wrap">
+                  <input id="tier-val-2" type="number" min="1" max="90" class="pct-input" onchange="updateTier(2)" /><span class="pct-unit">%</span>
+                  <div class="pct-spins">
+                    <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(2, 5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                    <button class="pct-spin-btn" tabindex="-1" onclick="stepTier(2, -5)"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                  </div>
+                </div>
+                <button id="tier-sw-2" class="toggle" onclick="toggleTierRule(2)"><span class="toggle-knob"></span></button>
+              </div>
+            </div>
           </div>
 
-          <div class="card">
-            <div class="card-header">
-              <div class="card-title">提醒方式</div>
-              <button class="btn btn-sm" onclick="window.pywebview?.api?.test_low_battery();showToast('已触发测试低电量提醒')">测试提醒效果</button>
-            </div>
-            <div class="row">
+          <div class="settings-group-label">提醒方式</div>
+          <div class="settings-stack">
+            <div class="setting-card compact">
               <div class="row-left">
-                <span class="row-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
-                <div class="row-text"><span class="row-label">弹窗通知</span><span class="row-hint">在桌面右下角显示极速置顶电量提醒（不抢游戏焦点）</span></div>
+                <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+                <div class="row-text"><span class="row-label">弹窗通知</span><span class="row-hint">右下角置顶，不抢焦点</span></div>
               </div>
               <button id="sw-popup" class="toggle" onclick="toggleBool('popup_alert_enabled')"><span class="toggle-knob"></span></button>
             </div>
-            <div class="row">
+            <div class="setting-card compact">
               <div class="row-left">
-                <span class="row-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/></svg></span>
-                <div class="row-text"><span class="row-label">Windows 系统通知</span><span class="row-hint">同时通过 Windows 系统托盘通知栏推送提醒</span></div>
+                <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/></svg></span>
+                <div class="row-text"><span class="row-label">Windows 系统通知</span></div>
               </div>
               <button id="sw-winNotify" class="toggle" onclick="toggleBool('windows_notify_enabled')"><span class="toggle-knob"></span></button>
             </div>
-            <div class="row">
+            <div class="setting-card compact">
               <div class="row-left">
-                <span class="row-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span>
-                <div class="row-text"><span class="row-label">提醒声音</span><span class="row-hint">弹窗时播放系统提示音</span></div>
+                <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span>
+                <div class="row-text"><span class="row-label">提示音</span></div>
               </div>
               <div class="row-right">
-                <div id="cs-sound" class="cselect" style="min-width:112px"></div>
-                <button class="btn btn-icon" title="试听提示音" onclick="window.pywebview?.api?.preview_sound(appState?.config?.sound_name || 'default')">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <div id="cs-sound" class="cselect" style="min-width:108px"></div>
+                <button class="btn btn-icon" data-tip="试听提示音" aria-label="试听提示音" onclick="window.pywebview?.api?.preview_sound(appState?.config?.sound_name || 'default')">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                 </button>
                 <button id="sw-sound" class="toggle" onclick="toggleBool('sound_enabled')"><span class="toggle-knob"></span></button>
               </div>
             </div>
-            <div class="row">
+            <div class="setting-card compact">
               <div class="row-left">
-                <span class="row-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span>
-                <div class="row-text"><span class="row-label">重复提醒</span><span class="row-hint">关闭时同一放电周期绝不重复；开启后按间隔再次提醒</span></div>
+                <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span>
+                <div class="row-text"><span class="row-label">重复提醒</span></div>
               </div>
               <div class="row-right">
-                <div id="cs-repeat" class="cselect" style="min-width:100px"></div>
+                <div id="cs-repeat" class="cselect" style="min-width:96px"></div>
                 <button id="sw-repeat" class="toggle" onclick="toggleBool('repeat_alert_enabled')"><span class="toggle-knob"></span></button>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- 4. 外观设置 -->
+        <!-- 4. 外观设置（精简至 5 项，一屏展示） -->
         <section id="page-appearance" class="page">
           <div class="page-header">
             <div class="page-title">外观设置</div>
-            <div class="page-desc">自定义浅色/深色主题、缩放比例、界面动画与设备列表显示方式</div>
           </div>
 
-          <div class="card">
-            <div class="row">
-              <div class="row-text"><span class="row-label">主题模式</span><span class="row-hint">主窗口、设置窗口与悬浮窗统一联动切换</span></div>
+          <div class="settings-stack">
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">主题模式</span></div>
               <div class="seg-group" id="seg-theme">
                 <button class="seg-btn" data-v="light" onclick="patchSettings({ theme: 'light' })">浅色</button>
                 <button class="seg-btn" data-v="dark" onclick="patchSettings({ theme: 'dark' })">深色</button>
                 <button class="seg-btn" data-v="system" onclick="patchSettings({ theme: 'system' })">跟随系统</button>
               </div>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">界面动画</span><span class="row-hint">开启轻量过渡与交互动效，并遵循 Windows 系统动画偏好</span></div>
-              <button id="sw-anim" class="toggle" onclick="toggleBool('animations_enabled')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">界面缩放</span><span class="row-hint">适配不同分辨率与 DPI 缩放偏好</span></div>
-              <div id="cs-scale" class="cselect"></div>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">电量状态颜色</span><span class="row-hint">调整正常与低电量进度条色彩风格</span></div>
-              <div id="cs-colors" class="cselect"></div>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">设备列表显示密度</span><span class="row-hint">控制主窗口设备卡片的紧凑程度</span></div>
-              <div class="seg-group" id="seg-density">
-                <button class="seg-btn" data-v="compact" onclick="patchSettings({ list_density: 'compact' })">紧凑</button>
-                <button class="seg-btn" data-v="standard" onclick="patchSettings({ list_density: 'standard' })">标准</button>
-                <button class="seg-btn" data-v="comfortable" onclick="patchSettings({ list_density: 'comfortable' })">舒适</button>
-              </div>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">显示电量进度条</span><span class="row-hint">在设备名称下方显示水平电量条</span></div>
-              <button id="sw-showBar" class="toggle" onclick="toggleBool('show_progress_bar')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">显示设备类型图标</span><span class="row-hint">在卡片左侧展示鼠标、键盘、耳机、耳塞、手柄或音箱图标</span></div>
-              <button id="sw-showIcon" class="toggle" onclick="toggleBool('show_device_icon')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">悬停显示设备电量</span><span class="row-hint">鼠标停留在系统托盘图标上时，快速查看已连接设备的电量。</span></div>
-              <button id="sw-trayHover" class="toggle" onclick="toggleBool('tray_hover_popup_enabled')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">托盘图标样式</span><span class="row-hint">切换任务栏通知区域电量图标的展示形态</span></div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">托盘图标样式</span></div>
               <div class="seg-group" id="seg-trayStyle">
                 <button class="seg-btn" data-v="horizontal" onclick="patchSettings({ tray_icon_style: 'horizontal' })">横向电池</button>
                 <button class="seg-btn" data-v="vertical" onclick="patchSettings({ tray_icon_style: 'vertical' })">竖向电池</button>
                 <button class="seg-btn" data-v="number" onclick="patchSettings({ tray_icon_style: 'number' })">纯数字</button>
               </div>
             </div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">托盘悬停显示电量</span></div>
+              <button id="sw-trayHover" class="toggle" onclick="toggleBool('tray_hover_popup_enabled')"><span class="toggle-knob"></span></button>
+            </div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">电量配色方案</span></div>
+              <div id="cs-colors" class="cselect"></div>
+            </div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">界面缩放</span></div>
+              <div id="cs-scale" class="cselect"></div>
+            </div>
           </div>
         </section>
 
-        <!-- 5. 桌面悬浮窗 -->
+        <!-- 5. 桌面悬浮窗（精简至 6 项，一屏展示） -->
         <section id="page-floating" class="page">
           <div class="page-header">
             <div class="page-title">桌面悬浮窗</div>
-            <div class="page-desc">启用轻量原生桌面迷你电量条（Win10/11 通用，双击悬浮窗可唤起主窗口）</div>
           </div>
 
-          <div class="card">
-            <div class="row">
-              <div class="row-text"><span class="row-label">启用桌面悬浮窗</span><span class="row-hint">在桌面常驻显示一台关键外设的实时电量</span></div>
+          <div class="settings-stack">
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">启用桌面悬浮窗</span></div>
               <button id="sw-fltEnable" class="toggle" onclick="toggleFloating('enabled')"><span class="toggle-knob"></span></button>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">窗口置顶</span><span class="row-hint">保持悬浮窗始终位于其他普通窗口上方</span></div>
-              <button id="sw-fltTop" class="toggle" onclick="toggleFloating('topmost')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">窗口透明度</span><span class="row-hint">实时调节悬浮窗不透明度</span></div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">透明度</span></div>
               <div class="range-wrap">
                 <input id="rng-fltOpacity" type="range" min="45" max="100" step="1" oninput="document.getElementById('fltOpVal').textContent=this.value+'%'" onchange="patchFloating({ opacity: Number(this.value) })" />
                 <span id="fltOpVal" style="min-width:36px;text-align:right;font-variant-numeric:tabular-nums">92%</span>
               </div>
             </div>
-            <div class="row">
+            <div class="setting-card">
               <div class="row-text"><span class="row-label">悬浮窗尺寸</span></div>
               <div class="seg-group" id="seg-fltSize">
                 <button class="seg-btn" data-v="small" onclick="patchFloating({ size: 'small' })">小</button>
@@ -2193,113 +2184,97 @@
                 <button class="seg-btn" data-v="large" onclick="patchFloating({ size: 'large' })">大</button>
               </div>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">显示位置</span><span class="row-hint">解除锁定后可直接拖拽悬浮窗到任意位置</span></div>
-              <div id="cs-fltPos" class="cselect" style="min-width:136px"></div>
-            </div>
-            <div class="row">
+            <div class="setting-card">
               <div class="row-text"><span class="row-label">显示设备</span></div>
               <div id="cs-fltDev" class="cselect" style="min-width:168px"></div>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">自定义显示名称</span><span class="row-hint">留空则默认仅显示品牌名称，鼠标悬停可看完整型号</span></div>
-              <input id="inp-fltLabel" class="text-input" style="width:168px" placeholder="默认显示品牌名" onchange="patchFloating({ custom_label: this.value.trim() })" />
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">锁定位置</span><span class="row-hint">解除锁定后可自由拖动</span></div>
+              <div class="row-right">
+                <button type="button" class="btn btn-sm" onclick="resetFloatingPosition()">重置位置</button>
+                <button id="sw-fltLock" class="toggle" onclick="toggleFloating('locked')"><span class="toggle-knob"></span></button>
+              </div>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">锁定悬浮窗位置</span><span class="row-hint">防止使用鼠标时误拖动悬浮窗</span></div>
-              <button id="sw-fltLock" class="toggle" onclick="toggleFloating('locked')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">贴边自动隐藏（靠屏幕左右边缘缩进）</span><span class="row-hint">靠屏幕左、右边缘自动缩为细胶囊条，鼠标移入热区时平滑滑出</span></div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">左右贴边自动隐藏</span><span class="row-hint">靠边缘缩进为细胶囊条</span></div>
               <button id="sw-fltAutoHide" class="toggle" onclick="toggleFloating('auto_hide_edge')"><span class="toggle-knob"></span></button>
             </div>
           </div>
         </section>
 
-        <!-- 6. 关于软件 -->
+        <!-- 6. 关于软件（单屏紧凑展示，零按钮截断） -->
         <section id="page-about" class="page">
           <div class="page-header">
             <div class="page-title">关于软件</div>
-            <div class="page-desc">版本信息、支持设备清单、开源许可与诊断工具</div>
           </div>
 
-          <div class="card">
+          <div class="about-hero-card">
             <div class="about-hero">
               <div class="about-logo">
                 <img src="../assets/app_logo.png" alt="BattDock" />
               </div>
               <div class="about-meta">
-                <div class="about-name" id="aboutAppName">BattDock</div>
-                <div class="about-ver">版本 <span id="aboutVer"></span></div>
-              </div>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">项目主页</span><span class="row-hint">查看更新日志、使用说明与问题反馈</span></div>
-              <div class="about-actions">
-                <button class="btn btn-sm btn-ico-text" onclick="openRepoUrl()">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.58 7.18 9.97.53.1.72-.23.72-.5 0-.25-.01-1.07-.01-1.94-2.92.63-3.54-1.24-3.54-1.24-.48-1.21-1.17-1.53-1.17-1.53-.95-.65.07-.64.07-.64 1.05.07 1.61 1.08 1.61 1.08.94 1.61 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.41-2.33-.26-4.78-1.17-4.78-5.19 0-1.15.41-2.09 1.08-2.82-.11-.27-.47-1.33.1-2.78 0 0 .88-.28 2.89 1.08a10.05 10.05 0 0 1 5.26 0c2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.51.1 2.78.67.73 1.08 1.67 1.08 2.82 0 4.03-2.45 4.92-4.79 5.18.38.33.71.97.71 1.95 0 1.41-.01 2.55-.01 2.9 0 .28.19.61.73.5A10.51 10.51 0 0 0 22.5 12c0-5.8-4.7-10.5-10.5-10.5z"/></svg>
-                  <span>项目主页</span>
-                </button>
-                <button class="btn btn-sm" onclick="window.pywebview?.api?.open_project_folder()">本地目录</button>
-              </div>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">启动时自动检查更新</span><span class="row-hint">后台静默检查新版本，不打扰日常使用</span></div>
-              <button id="sw-autoUpdate" class="toggle" onclick="toggleBool('auto_check_updates')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">软件更新</span><span id="updateStatusHint" class="row-hint">检查最新稳定版本</span></div>
-              <div class="about-actions">
-                <button id="btnCheckUpdate" class="btn btn-sm" onclick="doCheckUpdates()">检查更新</button>
-                <button id="btnCancelUpdate" class="btn btn-sm" style="display:none;" onclick="doCancelUpdate()">取消下载</button>
-              </div>
-            </div>
-            <div id="updateBanner" class="update-banner">
-              <div class="update-banner-head">
-                <div class="update-head-left">
-                  <span class="update-ico-badge" aria-hidden="true">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                  </span>
-                  <div class="update-title-wrap">
-                    <span id="updateVerTag" class="update-ver-tag">发现新版本</span>
-                    <span id="updateVerDiff" class="update-ver-diff">当前版本 → 最新版本</span>
-                  </div>
+                <div class="about-name-row">
+                  <span class="about-name" id="aboutAppName">BattDock</span>
+                  <span class="about-ver"><span id="aboutVer"></span></span>
                 </div>
-                <button class="update-link-btn" onclick="openReleaseUrl()">查看完整更新日志</button>
+                <span id="updateStatusHint" class="row-hint">检查最新稳定版本</span>
               </div>
-              <div>
-                <div class="update-summary-title">本次更新</div>
-                <ul id="updateSummaryList" class="update-summary-list"></ul>
-              </div>
-              <div id="updateNoticeBox" class="update-notice-box"></div>
-              <div id="updateProgWrap" class="update-prog-wrap">
-                <div class="update-prog-track"><div id="updateProgFill" class="update-prog-fill"></div></div>
-                <div id="updateProgText" class="update-prog-text">正在下载更新…</div>
-              </div>
-              <div class="update-footer">
-                <span id="updateRestartHint" class="update-restart-hint">更新完成后将自动重启软件，个人配置完整保留</span>
-                <div class="about-actions">
-                  <button id="btnLaterUpdate" class="btn btn-sm" onclick="doDismissUpdate()">稍后更新</button>
-                  <button id="btnFallbackDownload" class="btn btn-sm" style="display:none;" onclick="openReleaseUrl()">手动下载</button>
-                  <button id="btnInstallUpdate" class="btn btn-primary btn-sm" onclick="doInstallUpdate()">立即更新</button>
+            </div>
+            <div class="about-actions">
+              <button id="btnCheckUpdate" class="btn btn-sm" onclick="doCheckUpdates()">检查更新</button>
+              <button id="btnCancelUpdate" class="btn btn-sm" style="display:none;" onclick="doCancelUpdate()">取消下载</button>
+            </div>
+          </div>
+
+          <div id="updateBanner" class="update-banner">
+            <div class="update-banner-head">
+              <div class="update-head-left">
+                <span class="update-ico-badge" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </span>
+                <div class="update-title-wrap">
+                  <span id="updateVerTag" class="update-ver-tag">发现新版本</span>
+                  <span id="updateVerDiff" class="update-ver-diff">当前版本 → 最新版本</span>
                 </div>
               </div>
+              <button class="update-link-btn" onclick="openReleaseUrl()">查看完整更新日志</button>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">支持设备清单</span><span class="row-hint">按品牌与设备类型浏览已适配的无线外设</span></div>
+            <div>
+              <div class="update-summary-title">本次更新</div>
+              <ul id="updateSummaryList" class="update-summary-list"></ul>
+            </div>
+            <div id="updateNoticeBox" class="update-notice-box"></div>
+            <div id="updateProgWrap" class="update-prog-wrap">
+              <div class="update-prog-track"><div id="updateProgFill" class="update-prog-fill"></div></div>
+              <div id="updateProgText" class="update-prog-text">正在下载更新…</div>
+            </div>
+            <div class="update-footer">
+              <span id="updateRestartHint" class="update-restart-hint">更新完成后将自动重启，配置完整保留</span>
+              <div class="about-actions">
+                <button id="btnLaterUpdate" class="btn btn-sm" onclick="doDismissUpdate()">稍后更新</button>
+                <button id="btnFallbackDownload" class="btn btn-sm" style="display:none;" onclick="openReleaseUrl()">手动下载</button>
+                <button id="btnInstallUpdate" class="btn btn-primary btn-sm" onclick="doInstallUpdate()">立即更新</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-stack">
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label">支持设备清单</span></div>
               <button class="btn btn-sm" onclick="openSupportedSubpage()">查看清单</button>
             </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">开源组件与许可声明</span><span class="row-hint">第三方运行库与参考协议的合规说明</span></div>
-              <button class="btn btn-sm" onclick="openLicModal()">查看许可</button>
-            </div>
-            <div class="row">
-              <div class="row-text"><span class="row-label">诊断日志导出</span><span class="row-hint">生成脱敏 JSON 报告（不含隐私路径与序列号），便于排查兼容问题</span></div>
-              <div class="about-actions">
-                <button id="btnCopyDiag" class="btn btn-sm" onclick="doCopyDiag()">复制诊断</button>
-                <button class="btn btn-primary btn-sm" onclick="doExportDiag()">导出诊断</button>
-              </div>
-            </div>
+          </div>
+
+          <div class="about-bar-card">
+            <button class="btn btn-sm btn-ico-text about-bar-btn" onclick="openRepoUrl()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.58 7.18 9.97.53.1.72-.23.72-.5 0-.25-.01-1.07-.01-1.94-2.92.63-3.54-1.24-3.54-1.24-.48-1.21-1.17-1.53-1.17-1.53-.95-.65.07-.64.07-.64 1.05.07 1.61 1.08 1.61 1.08.94 1.61 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.41-2.33-.26-4.78-1.17-4.78-5.19 0-1.15.41-2.09 1.08-2.82-.11-.27-.47-1.33.1-2.78 0 0 .88-.28 2.89 1.08a10.05 10.05 0 0 1 5.26 0c2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.51.1 2.78.67.73 1.08 1.67 1.08 2.82 0 4.03-2.45 4.92-4.79 5.18.38.33.71.97.71 1.95 0 1.41-.01 2.55-.01 2.9 0 .28.19.61.73.5A10.51 10.51 0 0 0 22.5 12c0-5.8-4.7-10.5-10.5-10.5z"/></svg>
+              <span>项目主页</span>
+            </button>
+            <button class="btn btn-sm about-bar-btn" onclick="window.pywebview?.api?.open_project_folder()">本地目录</button>
+            <button class="btn btn-sm about-bar-btn" onclick="openLicModal()">开源许可</button>
+            <button id="btnCopyDiag" class="btn btn-sm about-bar-btn" onclick="doCopyDiag()">复制诊断</button>
+            <button class="btn btn-sm about-bar-btn" onclick="doExportDiag()">导出诊断</button>
           </div>
         </section>
 
@@ -3369,12 +3344,9 @@
   }
 
   function renderMainView(state) {
-    const cfg = state.config || {};
     const shell = document.getElementById("appShell");
-    shell.classList.remove("density-compact", "density-standard", "density-comfortable");
-    shell.classList.add(`density-${cfg.list_density || "comfortable"}`);
-    shell.classList.toggle("hide-bars", cfg.show_progress_bar === false);
-    shell.classList.toggle("hide-icons", cfg.show_device_icon === false);
+    shell.classList.remove("density-compact", "density-standard", "density-comfortable", "hide-bars", "hide-icons");
+    shell.classList.add("density-standard");
 
     const devs = state.devices || [];
     document.getElementById("deviceCountText").textContent = `已连接设备 · ${devs.length} 个`;
@@ -3487,6 +3459,7 @@
   window.enterSettingsView = enterSettingsView;
 
   function exitSettingsView(suppressAnim = false) {
+    hideUiTooltip();
     closeCustomSelect(true);
     closeIconPicker();
     closeLicModal();
@@ -4001,14 +3974,11 @@
 
     if (!deviceMgrInitialized) {
       deviceMgrInitialized = true;
-      if (allDevices.length === 1) {
-        expandedDeviceIds.add(allDevices[0].device_id);
-      }
     }
 
     const multi = allDevices.length > 1;
     const hintHtml = multi
-      ? `<div class="dev-mgr-hint">按住左侧手柄上下拖拽或使用右侧上下箭头可调整主窗口、托盘浮层与悬浮窗的设备顺序，点击卡片可展开或折叠详细设置</div>`
+      ? `<div class="dev-mgr-hint">拖拽左侧手柄调整顺序，点击图标更换样式</div>`
       : "";
 
     const dragHandleSvg = `<svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="3.5" r="1.25"/><circle cx="8.5" cy="3.5" r="1.25"/><circle cx="3.5" cy="8" r="1.25"/><circle cx="8.5" cy="8" r="1.25"/><circle cx="3.5" cy="12.5" r="1.25"/><circle cx="8.5" cy="12.5" r="1.25"/></svg>`;
@@ -4085,28 +4055,24 @@
             <div class="dev-mgr-collapse-inner">
               <div class="dev-mgr-body">
                 <div class="row">
-                  <div class="row-text"><span class="row-label">自定义设备名称</span><span class="row-hint">留空则显示标准型号名称</span></div>
-                  <input class="input" style="width:210px" placeholder="${esc(d.original_name || "输入自定义名称")}" value="${esc(pref.alias || "")}" onchange="updateDevPref(${didJs}, { alias: this.value })" onkeydown="if(event.key==='Enter'){this.blur();}" />
+                  <div class="row-text"><span class="row-label">自定义名称</span></div>
+                  <input class="input" style="width:210px" placeholder="${esc(d.original_name || "留空使用默认名称")}" value="${esc(pref.alias || "")}" onchange="updateDevPref(${didJs}, { alias: this.value })" onkeydown="if(event.key==='Enter'){this.blur();}" />
                 </div>
                 <div class="row">
-                  <div class="row-text"><span class="row-label">在主窗口中显示</span><span class="row-hint">关闭后该设备将从主窗口设备列表中隐藏</span></div>
+                  <div class="row-text"><span class="row-label">在主窗口显示</span></div>
                   <button class="toggle ${isVisible ? "on" : ""}" onclick="updateDevPref(${didJs}, { hidden: ${isVisible} })"><span class="toggle-knob"></span></button>
                 </div>
                 <div class="row">
-                  <div class="row-text"><span class="row-label">启用电量监控</span><span class="row-hint">关闭后暂停该设备的低电量提醒</span></div>
-                  <button class="toggle ${isMonitorOn ? "on" : ""}" onclick="updateDevPref(${didJs}, { monitor_enabled: ${!isMonitorOn} })"><span class="toggle-knob"></span></button>
-                </div>
-                <div class="row">
-                  <div class="row-text"><span class="row-label">提醒阈值</span><span class="row-hint">选择跟随全局阈值或为本设备单独设定三级阈值</span></div>
+                  <div class="row-text"><span class="row-label">独立提醒阈值</span></div>
                   <div class="seg-group">
-                    <button class="seg-btn ${!customOn ? "active" : ""}" onclick="updateDevPref(${didJs}, { custom_tiers_enabled: false })">跟随全局设置</button>
+                    <button class="seg-btn ${!customOn ? "active" : ""}" onclick="updateDevPref(${didJs}, { custom_tiers_enabled: false })">跟随全局</button>
                     <button class="seg-btn ${customOn ? "active" : ""}" onclick="updateDevPref(${didJs}, { custom_tiers_enabled: true, custom_tiers: [${tiers.join(",")}] })">自定义</button>
                   </div>
                 </div>
                 ${customTiersHtml}
                 ${d.manual_rule_id ? `
                 <div class="row">
-                  <div class="row-text"><span class="row-label">手动识别绑定</span><span class="row-hint">移除后该外设不再通过手动规则出现在列表中</span></div>
+                  <div class="row-text"><span class="row-label">手动识别绑定</span></div>
                   <button class="btn btn-sm btn-danger-ghost" onclick="removeManualBinding(${didJs})">移除绑定</button>
                 </div>` : ""}
               </div>
@@ -4137,9 +4103,7 @@
 
     // 常规
     setSw("sw-autostart", state.autostart);
-    setSw("sw-startMin", cfg.start_minimized_to_tray);
     setSw("sw-closeTray", cfg.close_to_tray);
-    setSw("sw-autoMon", cfg.auto_monitor);
     const pollSec = cfg.poll_interval_sec || 25;
     const basePolls = [
       { value: "10", label: "10 秒" },
@@ -4163,13 +4127,8 @@
       if (inp && document.activeElement !== inp) inp.value = r.threshold;
       setSw(`tier-sw-${i}`, r.enabled);
     }
-    document.getElementById("tierRowsWrap").style.opacity = cfg.alerts_master_enabled ? "1" : "0.45";
-
-    setSw("sw-customAlert", cfg.custom_alerts_enabled);
-    document.getElementById("customBar").classList.toggle("disabled", !cfg.custom_alerts_enabled);
-    document.getElementById("customTags").innerHTML = (cfg.custom_thresholds || []).map((v) =>
-      `<span class="tag-chip">${v}% <button title="移除" onclick="removeCustomThreshold(${v})">×</button></span>`
-    ).join("");
+    const tierWrap = document.getElementById("tierRowsWrap");
+    if (tierWrap) tierWrap.style.opacity = cfg.alerts_master_enabled ? "1" : "0.45";
 
     setSw("sw-popup", cfg.popup_alert_enabled);
     setSw("sw-winNotify", cfg.windows_notify_enabled);
@@ -4180,28 +4139,20 @@
 
     // 外观
     setSeg("seg-theme", cfg.theme || "system");
-    setSw("sw-anim", cfg.animations_enabled !== false);
     setCustomSelectValue("cs-scale", String(cfg.ui_scale || 100));
     setCustomSelectValue("cs-colors", cfg.color_scheme || "standard");
-    setSeg("seg-density", cfg.list_density || "comfortable");
-    setSw("sw-showBar", cfg.show_progress_bar !== false);
-    setSw("sw-showIcon", cfg.show_device_icon !== false);
     setSw("sw-trayHover", cfg.tray_hover_popup_enabled !== false);
     setSeg("seg-trayStyle", cfg.tray_icon_style || "horizontal");
 
     // 悬浮窗
     setSw("sw-fltEnable", flt.enabled);
-    setSw("sw-fltTop", flt.topmost !== false);
-    document.getElementById("rng-fltOpacity").value = String(flt.opacity || 92);
-    document.getElementById("fltOpVal").textContent = `${flt.opacity || 92}%`;
+    const fltRng = document.getElementById("rng-fltOpacity");
+    if (fltRng) fltRng.value = String(flt.opacity || 92);
+    const fltOpVal = document.getElementById("fltOpVal");
+    if (fltOpVal) fltOpVal.textContent = `${flt.opacity || 92}%`;
     setSeg("seg-fltSize", flt.size || "medium");
-    setCustomSelectValue("cs-fltPos", flt.position_preset || "bottom_right");
     setSw("sw-fltLock", flt.locked !== false);
     setSw("sw-fltAutoHide", Boolean(flt.auto_hide_edge));
-    const fltLabelInp = document.getElementById("inp-fltLabel");
-    if (fltLabelInp && document.activeElement !== fltLabelInp) {
-      fltLabelInp.value = flt.custom_label || "";
-    }
 
     const devOpts = [
       { value: "auto", label: "自动（全部已连接设备）" },
@@ -4220,7 +4171,6 @@
       }
     }
 
-
     renderDeviceManager(state.all_devices || []);
     if (activeIconPickerDid) {
       renderIconPickerPopover();
@@ -4228,7 +4178,6 @@
     renderManualRecognizePanel(state.manual_scan_state || {}, state.manual_devices || []);
     if (state.app_name) document.getElementById("aboutAppName").textContent = state.app_name;
     document.getElementById("aboutVer").textContent = state.app_version ? `v${state.app_version}` : "";
-    setSw("sw-autoUpdate", cfg.auto_check_updates !== false);
     renderUpdateSection(state.update_state || {});
   }
 
@@ -4346,14 +4295,12 @@
     { value: "high_contrast", label: "高对比度" },
     { value: "soft", label: "柔和护眼" },
   ], (v) => patchSettings({ color_scheme: v }));
-  initCustomSelect("cs-fltPos", [
-    { value: "bottom_right", label: "右下角（推荐）" },
-    { value: "bottom_left", label: "左下角" },
-    { value: "top_right", label: "右上角" },
-    { value: "top_left", label: "左上角" },
-    { value: "custom", label: "自定义拖动位置" },
-  ], (v) => patchFloating({ position_preset: v }));
-  initCustomSelect("cs-fltDev", [{ value: "auto", label: "自动（优先最低电量设备）" }], (v) => patchFloating({ device_id: v }));
+  initCustomSelect("cs-fltDev", [{ value: "auto", label: "自动（全部已连接设备）" }], (v) => patchFloating({ device_id: v }));
+
+  function resetFloatingPosition() {
+    patchFloating({ position_preset: "bottom_right", x: null, y: null, dock_edge: "" });
+    showToast("已重置悬浮窗位置");
+  }
 
   function patchSettings(patch) { window.pywebview?.api?.update_settings(patch).then(applyState); }
 
@@ -4841,7 +4788,50 @@
     document.documentElement.classList.remove("ui-await-pointer");
   }, { passive: true });
 
+  // ================= 轻量原生感浅/深自适应 Tooltip =================
+  let _tipTimer = null;
+  let _tipTarget = null;
+  function hideUiTooltip() {
+    clearTimeout(_tipTimer);
+    _tipTimer = null;
+    _tipTarget = null;
+    const tip = document.getElementById("uiTip");
+    if (tip) tip.classList.remove("show");
+  }
+  function _showUiTooltipFor(el) {
+    const tip = document.getElementById("uiTip");
+    const text = el?.getAttribute("data-tip");
+    if (!tip || !text || document.hidden || document.documentElement.classList.contains("ui-await-pointer")) return;
+    tip.textContent = text;
+    tip.classList.remove("show");
+    const rect = el.getBoundingClientRect();
+    const zoomVal = Math.max(0.5, parseFloat(document.documentElement.style.getPropertyValue("--ui-zoom")) || 1);
+    const vw = window.innerWidth / zoomVal;
+    const tw = tip.offsetWidth || 68;
+    const left = Math.max(6, Math.min((rect.left + rect.right) / 2 - tw / 2, vw - tw - 6));
+    const top = Math.min(window.innerHeight / zoomVal - 28, rect.bottom + 6);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+    tip.classList.add("show");
+  }
+  document.addEventListener("pointerover", (e) => {
+    const el = e.target?.closest ? e.target.closest("[data-tip]") : null;
+    if (!el || el === _tipTarget) return;
+    hideUiTooltip();
+    _tipTarget = el;
+    _tipTimer = setTimeout(() => {
+      if (_tipTarget === el) _showUiTooltipFor(el);
+    }, 360);
+  }, { passive: true });
+  document.addEventListener("pointerout", (e) => {
+    if (!_tipTarget) return;
+    const next = e.relatedTarget?.closest ? e.relatedTarget.closest("[data-tip]") : null;
+    if (next !== _tipTarget) hideUiTooltip();
+  }, { passive: true });
+  window.addEventListener("pointerdown", () => hideUiTooltip(), { passive: true });
+
   function resetInteractionState(isHiding) {
+    hideUiTooltip();
     if (_dragResetFn) _dragResetFn();
     const active = document.activeElement;
     if (active && active !== document.body && typeof active.blur === "function") {
