@@ -1067,7 +1067,7 @@ class DeviceManager:
                 "message": (
                     f"已识别并读取到实时电量 {percent}%"
                     if battery_found
-                    else "暂未检测到该设备的公开只读电量通道，可选择作为「电量显示 —」加入列表，或复制脱敏设备指纹反馈适配"
+                    else "暂不支持读取电量"
                 ),
             }
 

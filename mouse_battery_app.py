@@ -2583,6 +2583,13 @@ class MouseBatteryApp:
         with self._manual_scan_lock:
             return dict(self._manual_scan_state)
 
+    def clear_manual_probe_result(self) -> dict[str, Any]:
+        """清空手动识别面板最近一次探测结果与错误提示，避免切选或收起后残留。"""
+        with self._manual_scan_lock:
+            self._manual_scan_state["probe_result"] = None
+            self._manual_scan_state["error"] = ""
+            return dict(self._manual_scan_state)
+
     def probe_manual_device(
         self,
         candidate: dict[str, Any],
@@ -2597,6 +2604,7 @@ class MouseBatteryApp:
             if self._manual_scan_state["probing"]:
                 return dict(self._manual_scan_state)
             self._manual_scan_state["probing"] = True
+            self._manual_scan_state["probe_result"] = None
             self._manual_scan_state["error"] = ""
         self._push_state_to_ui()
 
@@ -2619,23 +2627,29 @@ class MouseBatteryApp:
                     res["committed"] = False
                 with self._manual_scan_lock:
                     self._manual_scan_state["probing"] = False
-                    self._manual_scan_state["probe_result"] = res
                     if committed:
+                        # 成功添加后立即清空探测结果，绝不残留旧提示框
+                        self._manual_scan_state["probe_result"] = None
                         cid = str(candidate.get("candidate_id") or "")
                         self._manual_scan_state["candidates"] = [
                             c for c in self._manual_scan_state.get("candidates", [])
                             if str(c.get("candidate_id") or "") != cid
                         ]
+                    else:
+                        self._manual_scan_state["probe_result"] = res
             except Exception as exc:
                 logging.getLogger(__name__).warning("手动只读探测外设失败: %s", exc)
                 with self._manual_scan_lock:
                     self._manual_scan_state["probing"] = False
+                    self._manual_scan_state["probe_result"] = None
                     self._manual_scan_state["error"] = f"只读探测失败：{exc}"
             finally:
                 if not self._quitting:
                     if committed:
                         self._poll_once(reason="manual_refresh", force_rescan=True, force_query=True)
                     self._push_state_to_ui()
+                    if committed and _is_window_alive(self.window, self.hwnd):
+                        _safe_eval_js(self.window, "window.onManualDeviceAdded && onManualDeviceAdded();")
 
         threading.Thread(target=_worker, daemon=True, name="BattDock-ManualProbe").start()
         with self._manual_scan_lock:
@@ -4259,6 +4273,9 @@ class _JsApi:
 
     def scan_manual_candidates(self) -> dict[str, Any]:
         return self._app.scan_manual_candidates()
+
+    def clear_manual_probe_result(self) -> dict[str, Any]:
+        return self._app.clear_manual_probe_result()
 
     def probe_manual_device(
         self,

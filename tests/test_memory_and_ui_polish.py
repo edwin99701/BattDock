@@ -221,8 +221,16 @@ class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
 
         self.assertIn("暂不支持读取电量", html)
         self.assertIn(">仍要添加</button>", html)
+        self.assertNotIn("暂未检测到该设备的公开只读电量通道", html)
+        self.assertNotIn("manual-result-box ok", html)
+        for fn_tok in (
+            "function clearManualProbeState",
+            "function onManualDeviceAdded",
+            "clear_manual_probe_result",
+        ):
+            self.assertIn(fn_tok, html)
 
-        # 后端 probe_manual_candidate 保留 speaker 类型
+        # 后端 probe_manual_candidate 保留 speaker 类型且使用极简提示
         mgr = DeviceManager(providers=[])
         cand = {
             "candidate_id": "manual:bluetooth:aabbccddeeff",
@@ -236,6 +244,37 @@ class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
         with patch("providers.manager.query_windows_bluetooth_pnp_batteries", return_value=[]):
             res = mgr.probe_manual_candidate(cand, kind=KIND_SPEAKER)
         self.assertEqual(res["rule"]["kind"], KIND_SPEAKER)
+        self.assertEqual(res["message"], "暂不支持读取电量")
+
+        # 验证仍要添加（commit_if_no_battery=True）成功后立即清空 probe_result 并触发 onManualDeviceAdded
+        with patch.object(mba, "load_config", return_value=AppConfig()):
+            app = mba.MouseBatteryApp(start_hidden=True)
+        app.window = MagicMock()
+        app.hwnd = 0x12345
+        app._manual_scan_state["candidates"] = [cand]
+        app._manual_scan_state["probe_result"] = {"message": "暂不支持读取电量", "battery_found": False, "committed": False}
+
+        # clear_manual_probe_result 清空探测结果与错误
+        app._manual_scan_state["error"] = "旧错误"
+        cleared = mba._JsApi(app, "main").clear_manual_probe_result()
+        self.assertIsNone(cleared["probe_result"])
+        self.assertEqual(cleared["error"], "")
+
+        done = threading.Event()
+        with tempfile.TemporaryDirectory() as tmp:
+            import app_config
+            cfg_path = Path(tmp) / "config.json"
+            with patch.object(app_config, "CONFIG_PATH", cfg_path), \
+                 patch.object(app.manager, "probe_manual_candidate", return_value=res), \
+                 patch.object(app, "_poll_once"), \
+                 patch.object(app, "_push_state_to_ui", side_effect=lambda *a, **kw: done.set() if app.cfg.manual_devices else None), \
+                 patch.object(mba, "_is_window_alive", return_value=True), \
+                 patch.object(mba, "_safe_eval_js") as mock_eval:
+                app.probe_manual_device(cand, kind=KIND_SPEAKER, commit_if_no_battery=True)
+                self.assertTrue(done.wait(3.0))
+        self.assertIsNone(app._manual_scan_state["probe_result"])
+        self.assertEqual(app._manual_scan_state["candidates"], [])
+        self.assertTrue(any("onManualDeviceAdded" in c.args[1] for c in mock_eval.call_args_list))
 
     def test_tier_threshold_dropdowns_presets_and_legacy_custom_value_compat(self):
         """验证三级阈值改用统一 cselect 下拉框，预设完整且自动保留老配置非预设数值。"""

@@ -3858,8 +3858,31 @@
   let manualSelectedId = "";
   let manualSelectedKind = "other";
 
+  function clearManualProbeState(syncBackend = true) {
+    if (appState?.manual_scan_state) {
+      appState.manual_scan_state.probe_result = null;
+      appState.manual_scan_state.error = "";
+    }
+    const resEl = document.getElementById("manualProbeResultWrap");
+    if (resEl) resEl.innerHTML = "";
+    if (syncBackend) {
+      window.pywebview?.api?.clear_manual_probe_result?.();
+    }
+  }
+
+  function onManualDeviceAdded() {
+    manualSelectedId = "";
+    const nameInp = document.getElementById("manualCustomName");
+    if (nameInp) nameInp.value = "";
+    clearManualProbeState(false);
+    renderManualRecognizePanel(appState?.manual_scan_state || {}, appState?.manual_devices || []);
+    showToast("已添加");
+  }
+  window.onManualDeviceAdded = onManualDeviceAdded;
+
   function openManualRecognizePanel() {
     manualPanelOpen = true;
+    clearManualProbeState(true);
     const card = document.getElementById("manualRecognizeCard");
     if (card) {
       card.classList.add("open");
@@ -3871,12 +3894,15 @@
 
   function closeManualRecognizePanel() {
     manualPanelOpen = false;
+    manualSelectedId = "";
+    clearManualProbeState(true);
     const card = document.getElementById("manualRecognizeCard");
     if (card) card.classList.remove("open");
   }
 
   function triggerManualCandidateScan() {
     manualSelectedId = "";
+    clearManualProbeState(false);
     const p = window.pywebview?.api?.scan_manual_candidates();
     if (p) {
       p.then((scanState) => {
@@ -3893,6 +3919,7 @@
 
   function selectManualCandidate(cid) {
     manualSelectedId = cid;
+    clearManualProbeState(true);
     const cand = _getManualSelectedCandidate();
     if (cand) {
       manualSelectedKind = cand.suggested_kind || "other";
@@ -3918,6 +3945,7 @@
       showToast("请先从列表中选择一个外设");
       return;
     }
+    clearManualProbeState(false);
     const nameInp = document.getElementById("manualCustomName");
     const customName = (nameInp ? nameInp.value : "").trim();
     const p = window.pywebview?.api?.probe_manual_device(
@@ -4039,19 +4067,12 @@
     }
 
     const pr = scanState?.probe_result;
-    if (pr && pr.message) {
-      const canForceAdd = !pr.committed && !pr.battery_found && Boolean(selectedCand);
-      if (canForceAdd) {
-        resEl.innerHTML = `
-          <div class="manual-result-box compact-row">
-            <span>暂不支持读取电量</span>
-            <button class="btn btn-sm" ${probing ? "disabled" : ""} onclick="runManualProbe(true)">仍要添加</button>
-          </div>`;
-      } else if (pr.committed || pr.battery_found) {
-        resEl.innerHTML = `<div class="manual-result-box ok">${esc(pr.message)}</div>`;
-      } else {
-        resEl.innerHTML = `<div class="manual-result-box">${esc(pr.message)}</div>`;
-      }
+    if (pr && !pr.committed && !pr.battery_found && Boolean(selectedCand)) {
+      resEl.innerHTML = `
+        <div class="manual-result-box compact-row">
+          <span>暂不支持读取电量</span>
+          <button class="btn btn-sm" ${probing ? "disabled" : ""} onclick="runManualProbe(true)">仍要添加</button>
+        </div>`;
     } else {
       resEl.innerHTML = "";
     }
