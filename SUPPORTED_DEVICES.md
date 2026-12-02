@@ -2,7 +2,7 @@
 
 本清单是 **BattDock** 面向开发者与用户的权威设备兼容性记录。所有设备均严格按以下**四级验证状态**分类记录，**绝不因代码中存在适配器或通过模拟报文测试，就将其标记为已通过实体设备验证**：
 
-> 说明：软件内「设置 → 关于软件 → 支持设备清单」面向普通用户保持简洁中性展示，不直接显示测试状态标签；真实测试状态统一维护于本文件、底层适配器元数据及脱敏诊断报告中。
+> 软件内「设置 → 关于软件 → 支持设备清单」使用构建时随附的索引数据。索引与下文的匹配表均由适配器定义生成，修改设备匹配后在仓库根目录运行 `python -m providers.supported_devices`。设置页按品牌、型号及连接方式合并多枚举标识，验证状态在本文记录。
 
 | 状态分级 | 定义与判定标准 |
 | :--- | :--- |
@@ -23,39 +23,633 @@
 
 ## 二、已实现协议但缺少实体设备验证（均已通过模拟报文单元测试）
 
-### 1. VGN / VXE / ATK / MCHOSE / LAMZU / CompX 方案
+### 当前完整匹配索引
 
-| 品牌 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
+VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，CompX BY 无冒号编码为型号回包，Apple `BLE 004C/…` 为广播标识。共享 PID 仍须通过相应适配器的集合、报告和产品串检查。通用 HID、Windows 蓝牙和 XInput 取决于设备实际公开的电量能力。所有项目的真机验证状态以表中标记为准。
+
+<!-- BEGIN DEVICE INVENTORY -->
+| 品牌 | 型号或匹配范围 | 分类 | 连接方式 | 标识 | 适配器 | 验证状态 | 附加条件 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **VGN / VXE / ATK** | F2 Master+、F1 Pro / MOBA、Dragonfly 4K、VXE R1 Pro Max / SE+、ATK F1 / X1 系列（VID `0x3554` / `0x373B`） | 无线鼠标 | 2.4GHz / USB 有线 | CompX `0xFF02:0x0002` 17 字节协议（`vgn_provider.py`） | 协议已实现 | 缺少实体设备验证 | 需对应型号固件遵循标准 CompX 报告格式 |
-| **VGN / VXE / ATK** | VGN V98 Pro / V2 / V3、S99、N75 Pro / V2、V87 V2、V108、VXE75 / V2、VXE V87、ATK V75X / Z87（VID `0x258A` / `0x391D` / `0x320F` / `0x373B`） | 无线键盘 | 2.4GHz / USB 有线 | CompX BY / Evision 键盘只读协议（`wireless_keyboards.py`） | 协议已实现 | 缺少实体设备验证 | 内置 180 秒在线节流以防频繁唤醒休眠键盘 |
-| **VGN** | VGN OMNISOUND（VID `0x372E`） | 无线耳机 | 2.4GHz | 专用 HID 无线耳机只读协议（`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | 待真机确认各固件版本字节偏移 |
-| **MCHOSE（迈从）** | A5 / G3 / A7 / L7 / K7 鼠标；G75 / G87 / G98 / K87 / K87 V3 / K99 / X75 / Z75 / GX87 / KX75 / UT98 键盘；X9 / V9 Pro / V9 Pro 2 耳机（VID `0x35A4` / `0x248A` / `0x3554` / `0x41E4` / `0x3837` / `0x291D`） | 鼠 / 键 / 耳机 | 2.4GHz / USB 有线 | 鼠标 `0x11` Feature Report XOR-0xFF；键盘 CompX BY / K87 V3；耳机多集合自适应与受控通用探测（严格排除 `0x01` 鼠键输入集合） | 协议已实现 | 缺少实体设备验证 | 不同批次 PID 差异大，如未命中请导出脱敏诊断报告 |
-| **LAMZU / Zaopin / Scyrox** | 采用标准 CompX `0xFF02:0x0002` 的无线鼠标（VID `0x3554` / `0x373B`） | 无线鼠标 | 2.4GHz / USB 有线 | CompX 17 字节协议（`vgn_provider.py`） | 协议已实现 | 缺少实体设备验证 | 仅覆盖标准 CompX 方案型号 |
+| 8BitDo | 8BitDo Ultimate 2 Wireless | 手柄 | 2.4GHz 无线连接 | `2DC8:310B`、`2DC8:6013` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| AJAZZ | AJAZZ AK820 Max Plus | 键盘 | USB 有线连接 | `1A2C:A036` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| AJAZZ | AJAZZ AK980 PRO | 键盘 | USB 有线连接 | `0C45:8039` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `AK980 PRO` |
+| AJAZZ | AJAZZ AK980 PRO | 键盘 | 2.4GHz 无线连接 | `0C45:FEFE` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `AJAZZ AK980 PRO 2.4G` |
+| AJAZZ | AJAZZ AK992 | 键盘 | 2.4GHz 无线连接 | `320F:50C3` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| AKG | AKG N9 Hybrid | 耳机 | 2.4GHz 无线连接 | `0ECB:20D9` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Alienware | Alienware AW920H | 耳机 | 对应 HID 接口 | `413C:A515` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Alienware | Alienware Pro Wireless Gaming Keyboard | 键盘 | 对应 HID 接口 | `413C:211D` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| Apple | AirPods (第 1 代) | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2002` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods (第 2 代) | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/200F` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods (第 3 代) | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2013` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods 4 | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2019` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods 4 (主动降噪) | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/201B` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods 5 | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2030`、`BLE 004C/2036` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods Max | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/200A` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods Max (USB-C) | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/201F` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods Max 2 | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/202D` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods Pro | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/200E` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods Pro (第 2 代) | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2014` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods Pro 2 (USB-C) | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2024` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | AirPods Pro 3 | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2027` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Apple | Apple Magic Keyboard | 键盘 | 蓝牙连接 | `004C:0267`、`004C:029C`、`004C:0320`、`05AC:0267`、`05AC:029C`、`05AC:0320` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 须暴露蓝牙 HID Input 90 |
+| Apple | Apple Magic Keyboard with Numeric Keypad | 键盘 | 蓝牙连接 | `004C:026C`、`05AC:026C` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 须暴露蓝牙 HID Input 90 |
+| Apple | Apple Magic Keyboard with Touch ID | 键盘 | 蓝牙连接 | `004C:029A`、`004C:0321`、`05AC:029A`、`05AC:0321` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 须暴露蓝牙 HID Input 90 |
+| Apple | Apple Magic Keyboard with Touch ID and Numeric Keypad | 键盘 | 蓝牙连接 | `004C:029F`、`004C:0322`、`05AC:029F`、`05AC:0322` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 须暴露蓝牙 HID Input 90 |
+| ASTRO | ASTRO A20 X | 耳机 | USB 有线连接 | `046D:0B2E` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| ASTRO | ASTRO A20 X | 耳机 | 2.4GHz 无线连接 | `046D:0B35` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| ASTRO | ASTRO A50 / A50 X | 耳机 | 对应 HID 接口 | `046D:0B0B`、`046D:0B1C` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| ASTRO | ASTRO A50 Gen 3 | 耳机 | 2.4GHz 无线连接 | `9886:0015` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| ASTRO | ASTRO A50 Gen 4 | 耳机 | 2.4GHz 无线连接 | `9886:002A`、`9886:002D` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| ASTRO | ASTRO A50 Gen 4 | 耳机 | 对应 HID 接口 | `9886:002C` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS ProArt Mouse MD301 | 鼠标 | 2.4GHz 无线连接 | `0B05:1CD3` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS ProArt Mouse MD301 | 鼠标 | USB 有线连接 | `0B05:1CD5` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS ROG Cetra Open | 耳塞 | 对应 HID 接口 | `0B05:1CAC` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS ROG Cetra SpeedNova | 耳塞 | 对应 HID 接口 | `0B05:1AD3` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS ROG Delta II | 耳机 | 对应 HID 接口 | `0B05:1AFA`、`0B05:1D41` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS ROG Omni 接收器 | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE` | `extra_brands.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| ASUS ROG | ASUS ROG Pelta | 耳机 | 对应 HID 接口 | `0B05:1B84` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS ROG Strix Go 2.4 | 耳机 | 对应 HID 接口 | `0B05:18D6` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS SmartO Mouse MD200 | 鼠标 | 2.4GHz 无线连接 | `0B05:1A24` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS TX Gaming Mini | 鼠标 | USB 有线连接 | `0B05:1AF3` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS TX Gaming Mini | 鼠标 | 2.4GHz 无线连接 | `0B05:1AF5` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS TX Gaming Mini Miku | 鼠标 | 2.4GHz 无线连接 | `0B05:1C5A` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ASUS TX Gaming Mouse | 鼠标 | 2.4GHz 无线连接 | `0B05:1A8D` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Azoth | 键盘 | USB 有线连接 | `0B05:1A83` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Azoth | 键盘 | 2.4GHz 无线连接 | `0B05:1A85` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Azoth | 键盘 | 2.4GHz 无线连接 | `0B05:1ACE → 1A85` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Azoth Extreme | 键盘 | 2.4GHz 无线连接 | `0B05:1ACE → 1B42` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Azoth Extreme | 键盘 | USB 有线连接 | `0B05:1B3F` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Azoth Extreme SE | 键盘 | 2.4GHz 无线连接 | `0B05:1ACE → 1CF1` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Azoth Extreme SE | 键盘 | USB 有线连接 | `0B05:1CEF` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Azoth X | 键盘 | USB 有线连接 | `0B05:1C24` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Azoth X | 键盘 | 2.4GHz 无线连接 | `0B05:1C25` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Chakram | 鼠标 | USB 有线连接 | `0B05:18E3` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Chakram | 鼠标 | 2.4GHz 无线连接 | `0B05:18E5` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Chakram X | 鼠标 | USB 有线连接 | `0B05:1A18` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Chakram X | 鼠标 | 2.4GHz 无线连接 | `0B05:1A1A` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Falchion | 键盘 | USB 有线连接 | `0B05:193C` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Falchion | 键盘 | 2.4GHz 无线连接 | `0B05:193E` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Falchion RX Low Profile | 键盘 | 2.4GHz 无线连接 | `0B05:1ACE → 1B06` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Falchion RX Low Profile | 键盘 | USB 有线连接 | `0B05:1B04` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Gladius II Wireless | 鼠标 | 2.4GHz 无线连接 | `0B05:18A0` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Gladius III AimPoint | 鼠标 | USB 有线连接 | `0B05:1A70` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Gladius III AimPoint | 鼠标 | 2.4GHz 无线连接 | `0B05:1A72` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Gladius III AimPoint | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1A72` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Gladius III EVA-02 | 鼠标 | USB 有线连接 | `0B05:1B0A` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Gladius III EVA-02 | 鼠标 | 2.4GHz 无线连接 | `0B05:1B0C` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Gladius III Wireless | 鼠标 | USB 有线连接 | `0B05:197D` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Gladius III Wireless | 鼠标 | 2.4GHz 无线连接 | `0B05:197F` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Harpe Ace Aim Lab | 鼠标 | USB 有线连接 | `0B05:1A92` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Harpe Ace Aim Lab | 鼠标 | 2.4GHz 无线连接 | `0B05:1A94` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Harpe Ace Aim Lab | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1A94` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Harpe Ace Extreme | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1B68`、`0B05:1ACE → 1B69` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Harpe Ace Extreme | 鼠标 | USB 有线连接 | `0B05:1B67` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Harpe Ace Mini | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1B65` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Harpe Ace Mini | 鼠标 | USB 有线连接 | `0B05:1B63` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Harpe II Ace | 鼠标 | 2.4GHz 无线连接 | `0B05:1AD0` | `extra_brands.py` | 协议已实现，待真机验证 | 经 SpeedNova 8K 接收器读取 |
+| ASUS ROG | ROG Harpe II Ace | 鼠标 | USB 有线连接 | `0B05:1C69` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris II Ace | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1B18`、`0B05:1ACE → 1B1A` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Keris II Ace | 鼠标 | USB 有线连接 | `0B05:1B16` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris II Origin | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1C0E` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Keris II Origin | 鼠标 | USB 有线连接 | `0B05:1C0C` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris II Origin KJP | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1D4E` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Keris II Origin KJP | 鼠标 | USB 有线连接 | `0B05:1D4C` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris Wireless | 鼠标 | USB 有线连接 | `0B05:195E` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris Wireless | 鼠标 | 2.4GHz 无线连接 | `0B05:1960` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris Wireless AimPoint | 鼠标 | USB 有线连接 | `0B05:1A66` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris Wireless AimPoint | 鼠标 | 2.4GHz 无线连接 | `0B05:1A68` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris Wireless AimPoint | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1A68`、`0B05:1ACE → 1A6A` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Keris Wireless EVA | 鼠标 | USB 有线连接 | `0B05:1A57` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Keris Wireless EVA | 鼠标 | 2.4GHz 无线连接 | `0B05:1A59` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Pugio II | 鼠标 | USB 有线连接 | `0B05:1906` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Pugio II | 鼠标 | 2.4GHz 无线连接 | `0B05:1908` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Spatha X | 鼠标 | USB 有线连接 | `0B05:1977` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Spatha X | 鼠标 | 2.4GHz 无线连接 | `0B05:1979` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Strix Carry | 鼠标 | 2.4GHz 无线连接 | `0B05:18B4` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Strix Impact II Wireless | 鼠标 | USB 有线连接 | `0B05:1947` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Strix Impact II Wireless | 鼠标 | 2.4GHz 无线连接 | `0B05:1949` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Strix Impact III Wireless | 鼠标 | 2.4GHz 无线连接 | `0B05:1ACE → 1AD7` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Strix Morph 96 Wireless | 键盘 | 2.4GHz 无线连接 | `0B05:1ACE → 1CEA` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Strix Scope II 96 RX Wireless | 键盘 | 2.4GHz 无线连接 | `0B05:1ACE → 1B7A` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | ROG Strix Scope II 96 RX Wireless | 键盘 | USB 有线连接 | `0B05:1B78` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Strix Scope II 96 Wireless | 键盘 | USB 有线连接 | `0B05:1AAE` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | ROG Strix Scope II 96 Wireless | 键盘 | 2.4GHz 无线连接 | `0B05:1ACE → 1AB0` | `extra_brands.py` | 协议已实现，待真机验证 | 由接收器回包识别 |
+| ASUS ROG | TUF Gaming M4 Wireless | 鼠标 | 2.4GHz 无线连接 | `0B05:19F4` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | TUF Gaming Mini Miku | 鼠标 | USB 有线连接 | `0B05:1C56` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ASUS ROG | TUF Gaming Mini Miku | 鼠标 | 2.4GHz 无线连接 | `0B05:1C57` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK A9 Ultimate | 鼠标 | USB 有线连接 | `373B:11B6` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK A9 Ultimate | 鼠标 | 2.4GHz 无线连接 | `373B:11D9` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK F1 Ultimate | 鼠标 | USB 有线连接 | `373B:102E` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK F1 Ultimate | 鼠标 | 2.4GHz 无线连接 | `373B:1031` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK N9 V2 Pro | 耳机 | 2.4GHz 无线连接 | `373B:12D4` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK N9 V2 Ultimate | 耳机 | 2.4GHz 无线连接 | `373B:1262` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK N9 V2 Ultra | 耳机 | 2.4GHz 无线连接 | `373B:12D6` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| ATK | ATK V75X | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `atk v75x 2.4g dongle` |
+| ATK | ATK V75X | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `atk v75x` |
+| ATK | ATK V75X | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `atk v75x 2.4g dongle` |
+| ATK | ATK V75X | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `atk v75x` |
+| ATK | ATK Z87 | 键盘 | 2.4GHz 无线连接 | `373B:1012` | `wireless_keyboards.py` | 协议已实现，待真机验证 | ATK Z87 须匹配产品串 |
+| Attack Shark | Attack Shark R5 Ultra | 鼠标 | USB 有线连接 | `373E:0046` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Attack Shark | Attack Shark R5 Ultra | 鼠标 | 2.4GHz 无线连接 | `373E:0047` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Attack Shark | Attack Shark R6 | 鼠标 | USB 有线连接 | `373E:0021` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Attack Shark | Attack Shark R6 | 鼠标 | 2.4GHz 无线连接 | `373E:0022` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Attack Shark | Attack Shark R8 | 鼠标 | USB 有线连接 | `373E:003A` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Attack Shark | Attack Shark R8 | 鼠标 | 2.4GHz 无线连接 | `373E:003B` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Attack Shark | Attack Shark X98 | 键盘 | USB 有线连接 | `1A2C:A034` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| Audeze | Audeze Maxwell | 耳机 | 2.4GHz 无线连接 | `3329:4B18`、`3329:4B19` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Audeze | Audeze Maxwell | 耳机 | USB 有线连接 | `3329:4B1A`、`3329:4B1E` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Audeze | Audeze Maxwell 2 | 耳机 | 2.4GHz 无线连接 | `3329:4B28`、`3329:4B29` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Audeze | Audeze Maxwell 2 ANC | 耳机 | 2.4GHz 无线连接 | `3329:4BA9` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| AULA | AULA F108 Pro | 键盘 | 2.4GHz 无线连接 | `05AC:024F` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `f108pro dongle`、接口 3 |
+| AULA | AULA F75 Max | 键盘 | 2.4GHz 无线连接 | `3554:FB40` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| AULA | AULA F87 Pro V2D | 键盘 | 2.4GHz 无线连接 | `0C45:FEFE` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 共享接收器，接口 3，须有有效电量回包 |
+| AULA | AULA V3 SE | 鼠标 | 2.4GHz 无线连接 | `3554:F5D5` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `2.4G Wireless Receiver` |
+| AULA / MCHOSE | 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `3554:FA09` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| Beats | Beats Fit Pro | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2012` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Flex | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2010` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Solo 3 | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/2006` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Solo 4 | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/2025` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Solo Buds | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2026` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Solo Pro | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/200C` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Studio 3 | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/2007`、`BLE 004C/2009` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Studio Buds | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2011` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Studio Buds+ | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2016` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Beats Studio Pro | 耳机 | BLE（需可选 WinRT 组件） | `BLE 004C/2017` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | BeatsX | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2005` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Powerbeats 3 | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/2003` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Powerbeats 4 | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/200D` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Powerbeats Fit | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/202F` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Powerbeats Pro | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/200B` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| Beats | Powerbeats Pro 2 | 耳塞 | BLE（需可选 WinRT 组件） | `BLE 004C/201D` | `bluetooth_provider.py` | 协议已实现，待真机验证 | Windows 标准蓝牙电量另见通用条目 |
+| CHERRY | CHERRY MX 2.0S Wireless | 键盘 | 2.4GHz 无线连接 | `046A:01AC` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| CHERRY | CHERRY MX 2.0S WL Pro | 键盘 | USB 有线连接 | `046A:01DE` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| CHERRY | CHERRY MX 2.0S WL Pro | 键盘 | 2.4GHz 无线连接 | `046A:01E0` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| CHERRY | CHERRY MX 3.0S Wireless | 键盘 | USB 有线连接 | `046A:00E3` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| CHERRY | CHERRY MX 3.0S Wireless | 键盘 | 2.4GHz 无线连接 | `046A:00EA` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| CHERRY | CHERRY PIXIU 75 | 键盘 | 2.4GHz 无线连接 | `046A:01E4` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Dark Core RGB Pro | 鼠标 | 对应 HID 接口 | `1B1C:1B80` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Dark Core RGB Pro | 鼠标 | 2.4GHz 无线连接 | `1B1C:1B81` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair Dark Core RGB Pro SE | 鼠标 | 对应 HID 接口 | `1B1C:1B7E` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Dark Core RGB Pro SE | 鼠标 | 2.4GHz 无线连接 | `1B1C:1B7F` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair Darkstar Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1BB2` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Harpoon RGB Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1B5E` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Harpoon RGB Wireless | 鼠标 | 2.4GHz 无线连接 | `1B1C:1B65` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair Harpoon V2 Wireless | 鼠标 | 对应 HID 接口 | `1B1C:2B2E` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair HS80 MAX Wireless | 耳机 | 对应 HID 接口 | `1B1C:0A97` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair HS80 RGB Wireless | 耳机 | USB 有线连接 | `1B1C:0A69` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair HS80 RGB Wireless | 耳机 | 2.4GHz 无线连接 | `1B1C:0A6B`、`1B1C:0A73` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Ironclaw RGB Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1B4C` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Ironclaw RGB Wireless | 鼠标 | 2.4GHz 无线连接 | `1B1C:1B66` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair Ironclaw Wireless SE | 鼠标 | 对应 HID 接口 | `1B1C:2B32` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair K100 Air Wireless | 键盘 | 对应 HID 接口 | `1B1C:1BAB` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair K57 RGB Wireless | 键盘 | 2.4GHz 无线连接 | `1B1C:1B62` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair K57 RGB Wireless | 键盘 | 对应 HID 接口 | `1B1C:1B6E` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair K65 Plus Wireless | 键盘 | 2.4GHz 无线连接 | `1B1C:2B07` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair K65 Plus Wireless | 键盘 | 对应 HID 接口 | `1B1C:2B10`、`1B1C:2B11`、`1B1C:2B23` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair K70 Core TKL Wireless | 键盘 | 对应 HID 接口 | `1B1C:2B02` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair K70 Pro Mini Wireless | 键盘 | 对应 HID 接口 | `1B1C:1BB6`、`1B1C:1BD3` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Katar Pro Wireless | 鼠标 | 2.4GHz 无线连接 | `1B1C:1B94` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair M55 Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1BFB` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair M65 RGB Ultra Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1BB5`、`1B1C:1BD6` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair M75 Air | 鼠标 | 对应 HID 接口 | `1B1C:1BF2` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair M75 Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1BF1`、`1B1C:2B08` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair MAKR 75 | 键盘 | 对应 HID 接口 | `1B1C:2B04` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Nightsabre Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1BB8` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Sabre RGB Pro Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1B98` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Scimitar Elite Wireless SE | 鼠标 | 对应 HID 接口 | `1B1C:2B22` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Scimitar RGB Elite Wireless | 鼠标 | 对应 HID 接口 | `1B1C:1BDB` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair SLIPSTREAM 接收器 | 鼠标 | 2.4GHz 无线连接 | `1B1C:1BA6`、`1B1C:1BDC`、`1B1C:2B00` | `corsair_hid.py` | 协议已实现，待真机验证 | 须返回已配对设备的电量 |
+| Corsair | Corsair Virtuoso RGB Wireless | 耳机 | USB 有线连接 | `1B1C:0A3D`、`1B1C:0A43`、`1B1C:0A62` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Virtuoso RGB Wireless | 耳机 | 2.4GHz 无线连接 | `1B1C:0A3E`、`1B1C:0A44`、`1B1C:0A64` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Virtuoso RGB Wireless SE | 耳机 | USB 有线连接 | `1B1C:0A3F` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Virtuoso RGB Wireless SE | 耳机 | 2.4GHz 无线连接 | `1B1C:0A40` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Virtuoso RGB Wireless XT | 耳机 | USB 有线连接 | `1B1C:0A41` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Virtuoso RGB Wireless XT | 耳机 | 2.4GHz 无线连接 | `1B1C:0A42` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Void / HS70 Wireless | 耳机 | 对应 HID 接口 | `1B1C:0A14`、`1B1C:0A16`、`1B1C:0A17`、`1B1C:0A1A`、`1B1C:0A1D`、`1B1C:0A2B`、`1B1C:0A38`、`1B1C:0A4F`、`1B1C:0A51`、`1B1C:0A52`、`1B1C:0A55`、`1B1C:0A56`、`1B1C:0A75`、`1B1C:1B1C`、`1B1C:1B23`、`1B1C:1B27`、`1B1C:1B29`、`1B1C:1B2A` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| Corsair | Corsair Void / Virtuoso / HS80 MAX Wireless | 耳机 | 对应 HID 接口 | `1B1C:2A02`、`1B1C:2A03`、`1B1C:2A05`、`1B1C:2A08`、`1B1C:2A0C`、`1B1C:2A0F`、`1B1C:2A12` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| DAREU | DAREU A950 Wing | 鼠标 | 2.4GHz 无线连接 | `260D:1154` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| DAREU | DAREU A950 Wing | 鼠标 | USB 有线连接 | `260D:1196` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Edifier | Edifier Halo Space | 耳机 | 对应 HID 接口 | `2D99:E049` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| EPOS | EPOS H3PRO Hybrid | 耳机 | 对应 HID 接口 | `1395:0101`、`1395:0303` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| EWEADN | EWEADN X23 Pro | 鼠标 | 2.4GHz 无线连接 | `04F3:026F` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `X23 Pro Receiver` |
+| EWEADN | EWEADN X87 | 键盘 | 2.4GHz 无线连接 | `0C45:FEFE` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 共享接收器，接口 3，须有有效电量回包 |
+| FIFINE | FIFINE HT6 | 耳机 | 2.4GHz 无线连接 | `3142:00C3` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Flydigi | Flydigi Apex 5 | 手柄 | 2.4GHz 无线连接 | `37D7:2501` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| Flydigi | Flydigi Apex 6 | 手柄 | 2.4GHz 无线连接 | `37D7:2502` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| Fractal Design | Fractal Design Scape | 耳机 | 对应 HID 接口 | `36BC:0001`、`36BC:2001` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| GameSir | GameSir Nova 2 / Nova 2 Lite | 手柄 | 2.4GHz 无线连接 | `3537:1098` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| GameSir | GameSir Nova 2 Lite | 手柄 | USB 有线连接 | `3537:100F` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| GameSir | GameSir Super Nova / Tarantula Pro | 手柄 | 2.4GHz 无线连接 | `3537:103E` | `controller_hid.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D 2 PRO | 鼠标 | USB 有线连接 | `258A:201A` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D 2 PRO | 鼠标 | 2.4GHz 无线连接 | `258A:2034` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D 2 PRO 4K/8KHz Edition | 鼠标 | USB 有线连接 | `258A:201C` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D 2 PRO 4K/8KHz Edition | 鼠标 | 2.4GHz 无线连接 | `258A:2036` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D Wireless | 鼠标 | USB 有线连接 | `258A:2012` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D Wireless | 鼠标 | 2.4GHz 无线连接 | `258A:2023` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D- Wireless | 鼠标 | USB 有线连接 | `258A:2014` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model D- Wireless | 鼠标 | 2.4GHz 无线连接 | `258A:2025` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O 2 PRO | 鼠标 | USB 有线连接 | `258A:2019` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O 2 PRO | 鼠标 | 2.4GHz 无线连接 | `258A:2033` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O 2 PRO 4K/8KHz Edition | 鼠标 | USB 有线连接 | `258A:201B` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O 2 PRO 4K/8KHz Edition | 鼠标 | 2.4GHz 无线连接 | `258A:2035` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O PRO Wireless | 鼠标 | USB 有线连接 | `258A:2015` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O PRO Wireless | 鼠标 | 2.4GHz 无线连接 | `258A:2027` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O Wireless | 鼠标 | USB 有线连接 | `258A:2011` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O Wireless | 鼠标 | 2.4GHz 无线连接 | `258A:2022` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O- Wireless | 鼠标 | USB 有线连接 | `258A:2013` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Model O- Wireless | 鼠标 | 2.4GHz 无线连接 | `258A:2024` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Series 2 PRO | 鼠标 | USB 有线连接 | `258A:201D` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Series 2 PRO | 鼠标 | 2.4GHz 无线连接 | `258A:2039` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Series One PRO Wireless | 鼠标 | USB 有线连接 | `258A:2018` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Glorious | Glorious Series One PRO Wireless | 鼠标 | 2.4GHz 无线连接 | `258A:2031` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Alpha 2 Wireless | 耳机 | 对应 HID 接口 | `03F0:08BE` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Alpha Wireless | 耳机 | 对应 HID 接口 | `03F0:098D`、`03F0:1743`、`03F0:1765` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Core Wireless DTS | 耳机 | 对应 HID 接口 | `0951:173F` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Flight | 耳机 | 对应 HID 接口 | `03F0:0E90`、`0951:16C4`、`0951:1723`、`0951:1749` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Flight S | 耳机 | 对应 HID 接口 | `0951:16EA`、`0951:16EB` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud II Core Wireless | 耳机 | 对应 HID 接口 | `03F0:069F`、`03F0:0795`、`03F0:0995` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud II Wireless | 耳机 | 对应 HID 接口 | `03F0:018B`、`03F0:0696`、`0951:1718` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud III S Wireless | 耳机 | 对应 HID 接口 | `03F0:02CC`、`03F0:06BE` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud III Wireless | 耳机 | 对应 HID 接口 | `03F0:05B7`、`03F0:0C9D`、`03F0:0FCC` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Stinger 2 Wireless | 耳机 | 对应 HID 接口 | `03F0:0D93` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Stinger Core Wireless | 耳机 | 对应 HID 接口 | `03F0:0A93`、`0951:170B`、`0951:1713` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Cloud Stinger Core Wireless DTS | 耳机 | 对应 HID 接口 | `03F0:0A8E` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Pulsefire Dart | 鼠标 | 对应 HID 接口 | `0951:16E1` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Pulsefire Haste 2 Core | 鼠标 | 对应 HID 接口 | `03F0:0AB5` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Pulsefire Haste 2 Mini | 鼠标 | 对应 HID 接口 | `03F0:0DA0` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Pulsefire Haste 2 Wireless | 鼠标 | 对应 HID 接口 | `03F0:0D97`、`03F0:0F98` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Pulsefire Haste Wireless | 鼠标 | 对应 HID 接口 | `03F0:028E` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| HyperX | HyperX Pulsefire Haste Wireless | 鼠标 | USB 有线连接 | `03F0:048E` | `hyperx_hid.py` | 协议已实现，待真机验证 | — |
+| Incott | Incott G23 V2 Pro | 鼠标 | 2.4GHz 无线连接 | `093A:522C` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `incott 8K wireless mouse` |
+| Inphic | Inphic IN9 SLE | 鼠标 | 2.4GHz 无线连接 | `7768:642C` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告 |
+| Inphic | Inphic IN9 SLE | 鼠标 | USB 有线连接 | `7768:6D2C` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告 |
+| Jabra | Jabra Evolve2 65 Flex | 耳机 | 对应 HID 接口 | `0B0E:2517`、`0B0E:2518`、`0B0E:2519` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Jabra | Jabra Evolve3 75 | 耳机 | 对应 HID 接口 | `0B0E:2546`、`0B0E:2547`、`0B0E:2548` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Jabra | Jabra Headset (Link 380) | 耳机 | 对应 HID 接口 | `0B0E:24C7`、`0B0E:24C8`、`0B0E:24C9`、`0B0E:24CA` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Jabra | Jabra Headset (Link 390) | 耳机 | 对应 HID 接口 | `0B0E:2E50`、`0B0E:2E51`、`0B0E:2E56`、`0B0E:2E57` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 350 Wireless | 耳机 | 对应 HID 接口 | `0ECB:206B` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 360 Wireless | 耳机 | 对应 HID 接口 | `0ECB:2115` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 520 Wireless | 耳机 | 2.4GHz 无线连接 | `0ECB:218D` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 520 Wireless | 耳机 | USB 有线连接 | `0ECB:218E` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 520X Wireless | 耳机 | 2.4GHz 无线连接 | `0ECB:21A7` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 520X Wireless | 耳机 | USB 有线连接 | `0ECB:21A9` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 610 Wireless | 耳机 | 对应 HID 接口 | `0ECB:205C` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 650 Wireless | 耳机 | 2.4GHz 无线连接 | `0ECB:2125` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 650 Wireless | 耳机 | USB 有线连接 | `0ECB:2126` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 650X Wireless | 耳机 | 2.4GHz 无线连接 | `0ECB:213B` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 650X Wireless | 耳机 | USB 有线连接 | `0ECB:213D` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 810 Wireless | 耳机 | 对应 HID 接口 | `0ECB:2069` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 850 Wireless | 耳机 | 2.4GHz 无线连接 | `0ECB:219A` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 850 Wireless | 耳机 | USB 有线连接 | `0ECB:219B` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 910 Wireless | 耳机 | 对应 HID 接口 | `0ECB:2088` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 950 Wireless | 耳机 | 2.4GHz 无线连接 | `0ECB:2127` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 950 Wireless | 耳机 | USB 有线连接 | `0ECB:2128` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 950X Wireless | 耳机 | 2.4GHz 无线连接 | `0ECB:213E` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| JBL | JBL Quantum 950X Wireless | 耳机 | USB 有线连接 | `0ECB:2140` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Atlantis / Thorn | 鼠标 | 2.4GHz 无线连接 | `3554:F50D`、`3554:F510` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Atlantis / Thorn | 鼠标 | USB 有线连接 | `3554:F50F` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Atlantis Mini | 鼠标 | USB 有线连接 | `37B0:0028` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Atlantis Mini | 鼠标 | 2.4GHz 无线连接 | `37B0:002A`、`37B0:002B` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Atlantis OG Champion | 鼠标 | USB 有线连接 | `37B0:0025` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Atlantis OG Champion | 鼠标 | 2.4GHz 无线连接 | `37B0:0027` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Aurora 系列接收器 | 鼠标 | 2.4GHz 无线连接 | `37B0:0001`、`37B0:0003`、`37B0:002E`、`37B0:0036`、`37B0:0048` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Inca | 鼠标 | USB 有线连接 | `37B0:0009` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Inca | 鼠标 | 2.4GHz 无线连接 | `37B0:000F`、`37B0:0010` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Inca V2 | 鼠标 | USB 有线连接 | `37B0:005A` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Maya | 鼠标 | USB 有线连接 | `37B0:0011`、`37B0:003C`、`37B0:0050` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Maya | 鼠标 | 2.4GHz 无线连接 | `37B0:0013`、`37B0:0015` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Maya M | 鼠标 | USB 有线连接 | `37B0:002C`、`37B0:0052` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Mini | 鼠标 | USB 有线连接 | `37B0:0046` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Mini | 鼠标 | 2.4GHz 无线连接 | `37B0:0054` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Orcus | 鼠标 | USB 有线连接 | `37B0:0042` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Orcus V2 | 鼠标 | USB 有线连接 | `37B0:0056` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Paro | 鼠标 | USB 有线连接 | `37B0:0007` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Paro | 鼠标 | 2.4GHz 无线连接 | `37B0:000D`、`37B0:000E` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Tachi Lite | 鼠标 | USB 有线连接 | `37B0:001C` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Tachi Lite | 鼠标 | 2.4GHz 无线连接 | `37B0:001E` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Thorn | 鼠标 | USB 有线连接 | `37B0:0017` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Thorn | 鼠标 | 2.4GHz 无线连接 | `37B0:0019`、`37B0:001B` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Thorn V2 | 鼠标 | USB 有线连接 | `37B0:0021`、`37B0:0030`、`37B0:0040` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| LAMZU | LAMZU Thorn V2 | 鼠标 | 2.4GHz 无线连接 | `37B0:0023`、`37B0:0032` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Lenovo | Lenovo Wireless VoIP Headset | 耳机 | 对应 HID 接口 | `17EF:A07D` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G Pro 2 Lightspeed | 鼠标 | USB 有线连接 | `046D:C0A4` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
+| Logitech | Logitech G Pro Wireless | 鼠标 | USB 有线连接 | `046D:C088` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
+| Logitech | Logitech G Pro Wireless Headset | 耳机 | 对应 HID 接口 | `046D:0AA7` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G Pro X 2 Lightspeed | 耳机 | 2.4GHz 无线连接 | `046D:0AF7` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G Pro X 2 Lightspeed | 耳机 | 对应 HID 接口 | `046D:0AFB`、`046D:0AFC` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G Pro X 3 Lightspeed | 耳机 | 2.4GHz 无线连接 | `046D:0B45` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G Pro X Superlight | 鼠标 | USB 有线连接 | `046D:C094` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
+| Logitech | Logitech G Pro X Superlight 2 | 鼠标 | USB 有线连接 | `046D:C09B` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
+| Logitech | Logitech G Pro X Wireless | 耳机 | 对应 HID 接口 | `046D:0AAA`、`046D:0ABA` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G522 Lightspeed | 耳机 | 2.4GHz 无线连接 | `046D:0B18` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G533 | 耳机 | 对应 HID 接口 | `046D:0A66` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G535 | 耳机 | 对应 HID 接口 | `046D:0AC4` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G633 | 耳机 | 对应 HID 接口 | `046D:0A5C` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G635 | 耳机 | 对应 HID 接口 | `046D:0A89` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G733 | 耳机 | 对应 HID 接口 | `046D:0AB5`、`046D:0AFE`、`046D:0B1F` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G930 | 耳机 | 2.4GHz 无线连接 | `046D:0A1F` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G933 | 耳机 | 对应 HID 接口 | `046D:0A5B` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech G935 | 耳机 | 对应 HID 接口 | `046D:0A87` | `logitech_hidpp.py` | 协议已实现，待真机验证 | — |
+| Logitech | Logitech HID++ 2.0 键盘 | 键盘 | 2.4GHz / USB（设备须提供电量） | `HID++ 2.0` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露电量特性，接收器由槽位回包识别 |
+| Logitech | Logitech HID++ 2.0 鼠标 | 鼠标 | 2.4GHz / USB（设备须提供电量） | `HID++ 2.0` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露电量特性，接收器由槽位回包识别 |
+| Logitech | MX Keys / MX Mechanical | 键盘 | 2.4GHz / USB（设备须提供电量） | `HID++ 2.0` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
+| Logitech | MX Master / MX Anywhere / G502 / G304 / G305 / G903 | 鼠标 | 2.4GHz / USB（设备须提供电量） | `HID++ 2.0` | `logitech_hidpp.py` | 协议已实现，待真机验证 | 须暴露 HID++ 2.0 电量特性 |
+| MCHOSE | MCHOSE A5 Pro / A5 Pro Max | 鼠标 | 2.4GHz 无线连接 | `2023:F013`、`2023:F015` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE A5 Pro / A5 Pro Max | 鼠标 | USB 有线连接 | `2023:F017`、`2023:F019` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE A7 V2 (1K Dongle) | 鼠标 | 对应 HID 接口 | `3837:100A` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE A7 V2 (8K Dongle) | 鼠标 | 对应 HID 接口 | `3837:100B` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE A7 V2 Pro | 鼠标 | 对应 HID 接口 | `3837:4018` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE A7 V2 Pro+ | 鼠标 | 对应 HID 接口 | `3837:4023` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE A7 V2 Ultra | 鼠标 | 对应 HID 接口 | `3837:4019` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE A7 V2 Ultra+ | 鼠标 | 对应 HID 接口 | `3837:4021` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE G75 Pro | 键盘 | 2.4GHz 无线连接 | `030000000115` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE G75 V2 | 键盘 | 2.4GHz 无线连接 | `030000000335` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE G87 | 键盘 | 2.4GHz 无线连接 | `03000000021C` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE G87 V2 | 键盘 | 2.4GHz 无线连接 | `0A0000000034` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE G98 | 键盘 | 2.4GHz 无线连接 | `030000000132` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE G98 Pro | 键盘 | 2.4GHz 无线连接 | `0A0000000003` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE G98 V2 | 键盘 | 2.4GHz 无线连接 | `0A0000000018` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE GX87 | 键盘 | 2.4GHz 无线连接 | `030000000174` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE GX87 V2 | 键盘 | 2.4GHz 无线连接 | `0300000001ED` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE K87 | 键盘 | 2.4GHz 无线连接 | `030000000135` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE K87 V3 | 键盘 | 2.4GHz 无线连接 | `3837:1015` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE K99 | 键盘 | 2.4GHz 无线连接 | `030000000077` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE K99 V2 | 键盘 | 2.4GHz 无线连接 | `0300000001DF` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE KX75 | 键盘 | 2.4GHz 无线连接 | `0300000001C7` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE L7 / A7 V2 (Dongle) | 鼠标 | 对应 HID 接口 | `5253:1020` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE UT98 | 键盘 | 2.4GHz 无线连接 | `0A000000002B` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE V9 Pro | 耳机 | 2.4GHz 无线连接 | `291D:385D` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE V9 Pro 2 | 耳机 | 对应 HID 接口 | `3837:6011` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE V9 Turbo+ | 耳机 | 2.4GHz 无线连接 | `3837:600A` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE X75 | 键盘 | 2.4GHz 无线连接 | `0300000000D6` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE X75 V2 | 键盘 | 2.4GHz 无线连接 | `0300000001C6` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE X9 | 耳机 | 2.4GHz 无线连接 | `3837:6045` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| MCHOSE | MCHOSE Z75 | 键盘 | 2.4GHz 无线连接 | `0A0000000001` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE Z75S | 键盘 | 2.4GHz 无线连接 | `0A0000000009` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| MCHOSE | MCHOSE 无线键盘 | 键盘 | 2.4GHz 无线连接 | `41E4:2001` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| MCHOSE / AULA | 无线键盘 | 键盘 | 2.4GHz 无线连接 | `05AC:024F` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| MOONDROP | MOONDROP GM01 Pro | 耳机 | 对应 HID 接口 | `35D8:0133` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Ninjutso | Ninjutso Sora V2 | 鼠标 | USB 有线连接 | `1915:AE11` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Ninjutso | Ninjutso Sora V2 | 鼠标 | 2.4GHz 无线连接 | `1915:AE1C` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Poly | Poly Voyager (BT600) | 耳机 | 对应 HID 接口 | `047F:02EE`、`047F:02F7` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Poly | Poly Voyager Focus 2 / BT700 | 耳机 | 对应 HID 接口 | `047F:02E6` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Pulsar | Pulsar X2 V2 | 鼠标 | USB 有线连接 | `3554:F507` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Pulsar | Pulsar X2 V2 | 鼠标 | 2.4GHz 无线连接 | `3554:F508`、`3554:F509` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Rapoo | Rapoo VT3 MAX | 鼠标 | 2.4GHz 无线连接 | `24AE:1417` | `rapoo_hid.py` | 协议已实现，待真机验证 | 须接收有效被动电量报告 |
+| Rapoo | Rapoo VT3 MAX | 鼠标 | USB 有线连接 | `24AE:4617` | `rapoo_hid.py` | 协议已实现，待真机验证 | 须接收有效被动电量报告 |
+| Rapoo | Rapoo VT3S | 鼠标 | 2.4GHz 无线连接 | `24AE:1411` | `rapoo_hid.py` | 协议已实现，待真机验证 | 须接收有效被动电量报告 |
+| Rapoo | Rapoo VT9 | 鼠标 | 2.4GHz 无线连接 | `24AE:1414` | `rapoo_hid.py` | 协议已实现，待真机验证 | 须接收有效被动电量报告 |
+| Rapoo | Rapoo VT9 | 鼠标 | USB 有线连接 | `24AE:4614` | `rapoo_hid.py` | 协议已实现，待真机验证 | 须接收有效被动电量报告 |
+| Rapoo | Rapoo VT9 Pro | 鼠标 | 2.4GHz 无线连接 | `24AE:1205` | `rapoo_hid.py` | 协议已实现，待真机验证 | 须接收有效被动电量报告 |
+| Rapoo | Rapoo VT9 Pro | 鼠标 | USB 有线连接 | `24AE:4405` | `rapoo_hid.py` | 协议已实现，待真机验证 | 须接收有效被动电量报告 |
+| Razer | Razer Barracuda X (2021) | 耳机 | 2.4GHz 无线连接 | `1532:0536` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Barracuda X (2022) YS-Tech | 耳机 | 2.4GHz 无线连接 | `1532:0550` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告 |
+| Razer | Razer Barracuda X Chroma | 耳机 | 2.4GHz 无线连接 | `1532:0574` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk Ultimate | 鼠标 | USB 有线连接 | `1532:0086` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk Ultimate | 鼠标 | 2.4GHz 无线连接 | `1532:0088` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V3 Pro | 鼠标 | USB 有线连接 | `1532:00AA` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V3 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00AB` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V3 Pro 35K | 鼠标 | USB 有线连接 | `1532:00CC` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V3 Pro 35K | 鼠标 | 2.4GHz 无线连接 | `1532:00CD` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V3 Pro 35K Phantom Green Edition | 鼠标 | USB 有线连接 | `1532:00D6` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V3 Pro 35K Phantom Green Edition | 鼠标 | 2.4GHz 无线连接 | `1532:00D7` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V3 X HyperSpeed | 鼠标 | 2.4GHz 无线连接 | `1532:00B9` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V4 Pro | 鼠标 | USB 有线连接 | `1532:00E2` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk V4 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00E3` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Basilisk X HyperSpeed | 鼠标 | 2.4GHz 无线连接 | `1532:0083` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackShark V2 HyperSpeed | 耳机 | 2.4GHz 无线连接 | `1532:0565` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackShark V2 HyperSpeed | 耳机 | USB 有线连接 | `1532:056E` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackShark V2 Pro (2020) | 耳机 | 2.4GHz 无线连接 | `1532:0528` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackShark V2 Pro (PlayStation) | 耳机 | 2.4GHz 无线连接 | `1532:1014` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告 |
+| Razer | Razer BlackShark V3 | 耳机 | 2.4GHz 无线连接 | `1532:057A` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackShark V3 X HyperSpeed | 耳机 | USB 有线连接 | `1532:057C` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackShark V3 X HyperSpeed | 耳机 | 2.4GHz 无线连接 | `1532:057D` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V3 Mini HyperSpeed | 键盘 | USB 有线连接 | `1532:0258` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V3 Mini HyperSpeed | 键盘 | 2.4GHz 无线连接 | `1532:0271` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V3 Pro | 键盘 | USB 有线连接 | `1532:025A` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V3 Pro | 键盘 | 2.4GHz 无线连接 | `1532:025C` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 Low-Profile HyperSpeed | 键盘 | 2.4GHz 无线连接 | `1532:02C9` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 Low-Profile HyperSpeed | 键盘 | USB 有线连接 | `1532:02CC` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 Low-Profile TKL HyperSpeed | 键盘 | 2.4GHz 无线连接 | `1532:02D2` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 Low-Profile TKL HyperSpeed | 键盘 | USB 有线连接 | `1532:02D4` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 Mini HyperSpeed | 键盘 | USB 有线连接 | `1532:02B9` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 Mini HyperSpeed | 键盘 | 2.4GHz 无线连接 | `1532:02BA` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 TKL HyperSpeed | 键盘 | 2.4GHz 无线连接 | `1532:02D5` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer BlackWidow V4 TKL HyperSpeed | 键盘 | USB 有线连接 | `1532:02D7` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Cobra HyperSpeed | 鼠标 | USB 有线连接 | `1532:00DA` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Cobra HyperSpeed | 鼠标 | 2.4GHz 无线连接 | `1532:00DB` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Cobra Pro | 鼠标 | USB 有线连接 | `1532:00AF` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Cobra Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00B0` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V2 Pro | 鼠标 | USB 有线连接 | `1532:007C` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V2 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:007D` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V2 X HyperSpeed | 鼠标 | 2.4GHz 无线连接 | `1532:009C` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V3 HyperSpeed | 鼠标 | USB 有线连接 | `1532:00C4` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V3 HyperSpeed | 鼠标 | 2.4GHz 无线连接 | `1532:00C5` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V3 Pro | 鼠标 | USB 有线连接 | `1532:00B6`、`1532:00C2` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V3 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00B7`、`1532:00C3` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V4 Pro | 鼠标 | USB 有线连接 | `1532:00BE` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathAdder V4 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00BF` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathStalker V2 Pro | 键盘 | 2.4GHz 无线连接 | `1532:0290` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathStalker V2 Pro | 键盘 | USB 有线连接 | `1532:0292` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathStalker V2 Pro TKL | 键盘 | 2.4GHz 无线连接 | `1532:0296` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer DeathStalker V2 Pro TKL | 键盘 | USB 有线连接 | `1532:0298` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer HyperPolling 4K/8K Mouse | 鼠标 | 2.4GHz 无线连接 | `1532:00B3` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Joro | 键盘 | 2.4GHz 无线连接 | `1532:02CD` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Kraken Kitty V3 Pro | 耳机 | USB 有线连接 | `1532:0587` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Kraken Kitty V3 Pro | 耳机 | 2.4GHz 无线连接 | `1532:0588` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Kraken V4 | 耳机 | 2.4GHz 无线连接 | `1532:056C` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Kraken V4 Pro | 耳机 | USB 有线连接 | `1532:0567` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Kraken V4 Pro | 耳机 | 2.4GHz 无线连接 | `1532:0568` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Lancehead Wireless | 鼠标 | 2.4GHz 无线连接 | `1532:006F` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Lancehead Wireless | 鼠标 | USB 有线连接 | `1532:0070` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Mamba Wireless | 鼠标 | 2.4GHz 无线连接 | `1532:0072` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Mamba Wireless | 鼠标 | USB 有线连接 | `1532:0073` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Naga Pro | 鼠标 | USB 有线连接 | `1532:008F` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Naga Pro | 鼠标 | 2.4GHz 无线连接 | `1532:0090` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Naga V2 HyperSpeed | 鼠标 | 2.4GHz 无线连接 | `1532:00B4` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Naga V2 Pro | 鼠标 | USB 有线连接 | `1532:00A7` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Naga V2 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00A8` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Nari | 耳机 | 2.4GHz 无线连接 | `1532:051C` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Orochi V2 | 鼠标 | 2.4GHz 无线连接 | `1532:0094`、`1532:0095` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Click | 鼠标 | 2.4GHz 无线连接 | `1532:0077` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Click | 鼠标 | USB 有线连接 | `1532:0080` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Click V2 | 鼠标 | USB 有线连接 | `1532:00D0` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Click V2 | 鼠标 | 2.4GHz 无线连接 | `1532:00D1` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Click V2 Vertical Edition | 鼠标 | USB 有线连接 | `1532:00C7` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Click V2 Vertical Edition | 鼠标 | 2.4GHz 无线连接 | `1532:00C8` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Type Ergo | 键盘 | 2.4GHz 无线连接 | `1532:02C2` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Type Ergo | 键盘 | USB 有线连接 | `1532:02C4` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Type Ultra | 键盘 | USB 有线连接 | `1532:0277` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Pro Type Ultra | 键盘 | 2.4GHz 无线连接 | `1532:027B` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper Mini SE | 鼠标 | USB 有线连接 | `1532:009E` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper Mini SE | 鼠标 | 2.4GHz 无线连接 | `1532:009F` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper Ultimate | 鼠标 | USB 有线连接 | `1532:007A` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper Ultimate | 鼠标 | 2.4GHz 无线连接 | `1532:007B` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V2 Pro | 鼠标 | USB 有线连接 | `1532:00A5` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V2 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00A6` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V3 HyperSpeed | 鼠标 | 2.4GHz 无线连接 | `1532:00B8` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V3 Pro | 鼠标 | USB 有线连接 | `1532:00C0` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V3 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00C1` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V3 Pro SE | 鼠标 | USB 有线连接 | `1532:00DE` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V3 Pro SE | 鼠标 | 2.4GHz 无线连接 | `1532:00DF` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V4 Pro | 鼠标 | USB 有线连接 | `1532:00E5` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Razer | Razer Viper V4 Pro | 鼠标 | 2.4GHz 无线连接 | `1532:00E6` | `razer_hid.py` | 协议已实现，待真机验证 | — |
+| Redragon | Redragon Horus Pro | 键盘 | 2.4GHz 无线连接 | `03000000006A` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| Redragon | Redragon Horus Pro V2 | 键盘 | 2.4GHz 无线连接 | `0300000003DA` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 由支持型号查询的 CompX BY 接收器回包识别 |
+| ROCCAT | ROCCAT Kone Pro Air | 鼠标 | 2.4GHz 无线连接 | `1E7D:2C8E` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| ROCCAT | ROCCAT Syn Max Air | 耳机 | 2.4GHz 无线连接 | `1E7D:3A3F` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Rongyuan | Rongyuan 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `0DB0:197E`、`0DB0:8E9A`、`145F:0376`、`145F:038D`、`14A5:C045`、`25AA:2008`、`25AA:4008`、`25AA:4018`、`3151:4011`、`3151:4014`、`3151:4017`、`3151:4021`、`3151:4027`、`3151:402D`、`3151:4038`、`3151:5006`、`3151:5007`、`3151:5008`、`3151:5020`、`3151:5026`、`3151:502B`、`3151:5031`、`3151:5037`、`3151:5038`、`3151:503D`、`3151:503F`、`3151:5040`、`3151:5042`、`3151:5045`、`3151:504B`、`3151:504E`、`3151:5050`、`3151:5052`、`3151:5055`、`3151:505A`、`342D:E3E0`、`342D:E3E1`、`342D:E3E2`、`342D:E3E6`、`342D:E3E7`、`342D:E3E8`、`342D:E3F5`、`342D:E3F6`、`342D:E3F7`、`342D:E3FB`、`342D:E3FC`、`342D:E3FD`、`347A:A302`、`347A:A305`、`374A:A205`、`374A:A217`、`374A:A220`、`374A:A223`、`374A:A226`、`374A:A229`、`374A:A234`、`374A:A237`、`374A:A251`、`374A:A263`、`374A:A268`、`374A:A311`、`374A:A314`、`374A:A319`、`374A:A322`、`374A:A329`、`374A:A355`、`379A:1804`、`379A:1807`、`38A9:0002`、`38EE:0000`、`38EE:0002`、`38EE:0004`、`38EE:0039`、`391D:1A04`、`391D:1A08`、`391D:1A0E`、`391D:1A13`、`391D:1A25`、`391D:1A2B`、`391D:1A34`、`391D:2017`、`391D:2A05`、`39AB:7000`、`39AB:7003`、`39AB:7006`、`39AB:7007`、`39AB:7008`、`39AB:7009` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 型号取自产品串，须匹配协议集合与有效报告 |
+| Scyrox | Scyrox V8 | 鼠标 | USB 有线连接 | `3554:F5F6` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| Scyrox | Scyrox V8 | 鼠标 | 2.4GHz 无线连接 | `3554:F5F7` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| Scyrox | Scyrox V8S | 鼠标 | USB 有线连接 | `3554:F515` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Scyrox | Scyrox V8S | 鼠标 | 2.4GHz 无线连接 | `3554:F517` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Semico | Semico 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `1A2C:8FFF` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| Skullcandy | Skullcandy Crusher PLYR 720 | 耳机 | 2.4GHz 无线连接 | `34F0:5310` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Skullcandy | Skullcandy PLYR | 耳机 | 2.4GHz 无线连接 | `34F0:3210` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| SONiX | SONiX 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `05AC:024F`、`0C45:FEFE` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 型号取自产品串，须匹配协议集合与有效报告，仅接口 3 |
+| SONiX | SONiX 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `0C45:FDFD`、`0C45:FEFC` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 型号取自产品串，须匹配协议集合与有效报告 |
+| Sony | Sony DualSense | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:0CE6` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualSense Edge | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:0DF2` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualShock 4 (USB 接收器) | 手柄 | 2.4GHz 无线连接 | `054C:0BA0` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualShock 4 v1 | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:05C4` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony DualShock 4 v2 | 手柄 | USB 有线连接 / 蓝牙连接 | `054C:09CC` | `controller_hid.py` | 协议已实现，待真机验证 | 须接收完整电量报告 |
+| Sony | Sony INZONE Buds | 耳塞 | 2.4GHz 无线连接 | `054C:0EC2` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| Sony | Sony INZONE H5 | 耳机 | 2.4GHz 无线连接 | `054C:0EBF` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| Sony | Sony INZONE H9 II | 耳机 | 2.4GHz 无线连接 | `054C:0FA8` | `extra_brands.py` | 协议已实现，待真机验证 | — |
+| Sony | Sony PULSE 3D | 耳机 | 对应 HID 接口 | `054C:0D5E` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Sony | Sony PULSE Explore | 耳塞 | 2.4GHz 无线连接 | `054C:0ECC` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告 |
+| Sony | Sony PULSE Explore | 耳塞 | USB 有线连接 | `054C:0ED0` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `PULSE Explore` |
+| SteelSeries | SteelSeries Aerox 3 Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1838`、`1038:1878` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Aerox 3 Wireless | 鼠标 | USB 有线连接 | `1038:183A`、`1038:187A` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Aerox 3 Wireless Gen 2 | 鼠标 | 2.4GHz 无线连接 | `1038:1890` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Aerox 3 Wireless Gen 2 | 鼠标 | USB 有线连接 | `1038:1892` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Aerox 5 Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1852` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Aerox 5 Wireless | 鼠标 | USB 有线连接 | `1038:1854` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Aerox 9 Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1858` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Aerox 9 Wireless | 鼠标 | USB 有线连接 | `1038:185A` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis 1 Wireless | 耳机 | 对应 HID 接口 | `1038:12B3`、`1038:12B6`、`1038:12D5`、`1038:12D7` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis 7 | 耳机 | 对应 HID 接口 | `1038:1260`、`1038:1280` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis 7 (2019) | 耳机 | 对应 HID 接口 | `1038:12AD` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis 7+ | 耳机 | 对应 HID 接口 | `1038:220E`、`1038:2212`、`1038:2216`、`1038:2236` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis 9 | 耳机 | 对应 HID 接口 | `1038:12C2`、`1038:12C4` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis GameBuds | 耳塞 | 对应 HID 接口 | `1038:230A` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis GameBuds X | 耳塞 | 对应 HID 接口 | `1038:2317` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Nova 5 | 耳机 | 对应 HID 接口 | `1038:2232`、`1038:2253` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Nova 5 / Nova 3P | 耳机 | 对应 HID 接口 | `1038:2269`、`1038:226D` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Nova 7 | 耳机 | 对应 HID 接口 | `1038:2202`、`1038:2206`、`1038:220A`、`1038:223A`、`1038:2258`、`1038:227A`、`1038:227E`、`1038:2298`、`1038:229E`、`1038:22A1`、`1038:22A4`、`1038:22A5`、`1038:22A7`、`1038:22A9`、`1038:22AB`、`1038:22AD` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Nova Elite | 耳机 | 对应 HID 接口 | `1038:2244`、`1038:2246`、`1038:2249`、`1038:2270` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Nova Pro Omni | 耳机 | 对应 HID 接口 | `1038:2290` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Nova Pro Wireless | 耳机 | 对应 HID 接口 | `1038:12E0`、`1038:12E5`、`1038:225D` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Pro | 耳机 | 对应 HID 接口 | `1038:1252` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Arctis Pro Wireless | 耳机 | 对应 HID 接口 | `1038:1290` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Prime Mini Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1848` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Prime Mini Wireless | 鼠标 | USB 有线连接 | `1038:184A` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Prime Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1840` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Prime Wireless | 鼠标 | USB 有线连接 | `1038:1842` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Rival 3 Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1830` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Rival 3 Wireless Gen 2 | 鼠标 | 2.4GHz 无线连接 | `1038:1872` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Rival 650 Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1726` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| SteelSeries | SteelSeries Rival 650 Wireless | 鼠标 | USB 有线连接 | `1038:172B` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
+| URX | URX Core75 | 键盘 | 2.4GHz 无线连接 | `36B0:3002` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| Veekos | Veekos Shine 60 | 键盘 | 2.4GHz 无线连接 | `3151:5026` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `Veekos 2.4G Wireless Keyboard` |
+| VGN | VGN Dragonfly 4K | 鼠标 | 2.4GHz 无线连接 | `3554:F505` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly F2 | 鼠标 | USB 有线连接 | `3554:FB57` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly F2 Master+ | 鼠标 | 2.4GHz 无线连接 | `3554:FB56` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN Dragonfly F2 Pro Max | 鼠标 | USB 有线连接 | `3554:FB3D` | `vgn_provider.py` | 已通过实体设备验证 | — |
+| VGN | VGN Dragonfly F2 Pro Max | 鼠标 | 2.4GHz 无线连接 | `3554:FB3E` | `vgn_provider.py` | 已通过实体设备验证 | — |
+| VGN | VGN F1 MOBA | 鼠标 | USB 有线连接 | `3554:F506` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN F1 Pro | 鼠标 | USB 有线连接 | `3554:F502` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN F1 Pro | 鼠标 | 2.4GHz 无线连接 | `3554:F503` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN N75 Pro | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn n75 pro 2.4g dongle` |
+| VGN | VGN N75 Pro | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn n75 pro` |
+| VGN | VGN N75 Pro | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn n75 pro 2.4g dongle` |
+| VGN | VGN N75 Pro | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn n75 pro` |
+| VGN | VGN N75 V2 | 键盘 | 2.4GHz 无线连接 | `391D:2A01` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN OMNISOUND | 耳机 | 对应 HID 接口 | `372E:10BB` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN S99 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn s99 2.4g dongle` |
+| VGN | VGN S99 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn s99` |
+| VGN | VGN S99 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn s99 2.4g dongle` |
+| VGN | VGN S99 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn s99` |
+| VGN | VGN V108 | 键盘 | 2.4GHz 无线连接 | `391D:2A02` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN V87 V2 | 键盘 | 2.4GHz 无线连接 | `258A:027B` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN V98 Pro | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98 pro 2.4g dongle` |
+| VGN | VGN V98 Pro | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro` |
+| VGN | VGN V98 Pro | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98 pro 2.4g dongle` |
+| VGN | VGN V98 Pro | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro` |
+| VGN | VGN V98 Pro V2 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro v2 2.4g dongle` |
+| VGN | VGN V98 Pro V2 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro v2` |
+| VGN | VGN V98 Pro V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro v2 2.4g dongle` |
+| VGN | VGN V98 Pro V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn v98pro v2` |
+| VGN | VGN V98 Pro V3 | 键盘 | 2.4GHz 无线连接 | `258A:024F`、`258A:027F` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| VGN | VGN VXE75 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 2.4g dongle` |
+| VGN | VGN VXE75 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75` |
+| VGN | VGN VXE75 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 2.4g dongle` |
+| VGN | VGN VXE75 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75` |
+| VGN | VGN VXE75 V2 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 v2 2.4g dongle` |
+| VGN | VGN VXE75 V2 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 v2` |
+| VGN | VGN VXE75 V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 v2 2.4g dongle` |
+| VGN | VGN VXE75 V2 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vgn vxe75 v2` |
+| VXE | VXE MAD R | 鼠标 | USB 有线连接 | `373B:103F` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE MAD R | 鼠标 | 2.4GHz 无线连接 | `373B:104D` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE MAD R Major+ | 鼠标 | 2.4GHz 无线连接 | `373B:1040` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE MAD R Major+ | 鼠标 | USB 有线连接 | `373B:104C` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE R1 PRO / PRO MAX | 鼠标 | USB 有线连接 | `373B:1272` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE R1 Pro Max | 鼠标 | 2.4GHz 无线连接 | `3554:F58A` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE R1 Pro Max | 鼠标 | USB 有线连接 | `3554:F58C` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE R1 SE+ | 鼠标 | 2.4GHz 无线连接 | `3554:F58E` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE R1 SE+ | 鼠标 | USB 有线连接 | `3554:F58F` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE R1 SE+ (1K) | 鼠标 | 2.4GHz 无线连接 | `373B:1085` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| VXE | VXE V87 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 2.4g dongle` |
+| VXE | VXE V87 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 rgb` |
+| VXE | VXE V87 | 键盘 | USB 有线连接 | `320F:5055` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87` |
+| VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 2.4g dongle` |
+| VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 rgb` |
+| VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87` |
+| WLMOUSE | WLMOUSE 1K 接收器 | 鼠标 | 2.4GHz 无线连接 | `36A7:A882` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast G | 鼠标 | 2.4GHz 无线连接 | `36A7:A860` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast G | 鼠标 | USB 有线连接 | `36A7:A861` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast Miao | 鼠标 | 2.4GHz 无线连接 | `36A7:A866` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast Miao | 鼠标 | USB 有线连接 | `36A7:A867` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X | 鼠标 | 2.4GHz 无线连接 | `36A7:A883` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X | 鼠标 | USB 有线连接 | `36A7:A884` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Max | 鼠标 | 2.4GHz 无线连接 | `36A7:A880` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Max | 鼠标 | USB 有线连接 | `36A7:A881` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Mini | 鼠标 | 2.4GHz 无线连接 | `36A7:A885` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Mini | 鼠标 | USB 有线连接 | `36A7:A886` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Mini Pro | 鼠标 | 2.4GHz 无线连接 | `36A7:A868` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Mini Pro | 鼠标 | USB 有线连接 | `36A7:A869` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Pro | 鼠标 | 2.4GHz 无线连接 | `36A7:A870` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X Pro | 鼠标 | USB 有线连接 | `36A7:A871` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X V2 | 鼠标 | 2.4GHz 无线连接 | `36A7:A856` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Beast X V2 | 鼠标 | USB 有线连接 | `36A7:A857` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Huan / Huan M | 鼠标 | USB 有线连接 | `36A7:A859`、`36A7:A864` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Huan / Huan M | 鼠标 | 2.4GHz 无线连接 | `36A7:A863` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Strider | 鼠标 | 2.4GHz 无线连接 | `36A7:A872` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Strider | 鼠标 | USB 有线连接 | `36A7:A873` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Sword X | 鼠标 | 2.4GHz 无线连接 | `36A7:A878` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Sword X | 鼠标 | USB 有线连接 | `36A7:A879` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Ying | 鼠标 | 2.4GHz 无线连接 | `36A7:A874` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WLMOUSE | WLMOUSE Ying | 鼠标 | USB 有线连接 | `36A7:A875` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| WOB | WOB Rainy75 V2 | 键盘 | 2.4GHz 无线连接 | `36B0:3071` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告 |
+| XIBERIA | XIBERIA K03S Wireless 7.1 | 耳机 | 2.4GHz 无线连接 | `36F9:C001` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `XIBERIA K03S Wireless 7.1` |
+| Zaopin | Zaopin Z2 Mini | 鼠标 | 2.4GHz 无线连接 | `3554:F524` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| Zaopin | Zaopin Z2 Mini | 鼠标 | USB 有线连接 | `3554:F526` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
+| 通用协议 | Keychron、NuPhy、Akko、Royal Kludge 等蓝牙键盘 | 键盘 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 仅在 Windows 提供有效电量属性时可读 |
+| 通用协议 | Sony WH/WF、iKF、Edifier 漫步者、Bose、Marshall 等蓝牙音频 | 耳机 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 仅在 Windows 提供有效电量属性时可读 |
+| 通用协议 | Xbox / XInput 无线手柄 | 手柄 | 无线（XInput 须提供电量） | `XInput` | `xinput_provider.py` | 协议已实现，待真机验证 | 须由 XInput 暴露无线电池状态 |
+| 通用协议 | 标准 HID 耳机 | 耳机 | USB / 2.4GHz（设备须提供电量） | `HID 0006:0020` | `standard_hid.py` | 协议已实现，待真机验证 | 须有 Battery Strength 特征报告 |
+| 通用协议 | 标准 HID 键盘 | 键盘 | USB / 2.4GHz（设备须提供电量） | `HID 0006:0020` | `standard_hid.py` | 协议已实现，待真机验证 | 须有 Battery Strength 特征报告 |
+| 通用协议 | 标准 HID 鼠标 | 鼠标 | USB / 2.4GHz（设备须提供电量） | `HID 0006:0020` | `standard_hid.py` | 协议已实现，待真机验证 | 须有 Battery Strength 特征报告 |
+| 通用协议 | 标准蓝牙耳机 | 耳机 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
+| 通用协议 | 标准蓝牙键盘 | 键盘 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
+| 通用协议 | 标准蓝牙鼠标 | 鼠标 | 蓝牙（Windows 须提供电量） | `Windows BatteryLevel` | `bluetooth_provider.py` | 协议已实现，待真机验证 | 须由 Windows 上报电量属性 |
+<!-- END DEVICE INVENTORY -->
 
-### 2. AULA / AJAZZ / Attack Shark / CHERRY / EPOMAKER / EWEADN / Redragon / Alienware / 荣元 / URX 无线键盘
+### 历史巡检记录与来源
 
-| 品牌 / 方案 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **AULA / Redragon 等** | AULA F75 / F75 Max、Redragon Horus Pro / V2（VID `0x3554` / `0x05AC` / `0x41E4`） | 无线键盘 | 2.4GHz | CompX BY `0x13` 20 字节只读协议（`wireless_keyboards.py`） | 协议已实现 | 缺少实体设备验证 | 内置 180 秒低打扰节流 |
-| **Attack Shark / EWEADN / AJAZZ / AULA / EPOMAKER** | Attack Shark X85、EWEADN X87、AJAZZ AK820 Pro / MAX、AULA F87 Pro V2 / F99 MAX、EPOMAKER EA75（VID `0x0C45` / `0x05AC`） | 无线键盘 | 2.4GHz | SONiX 33 字节协议（共享 `05AC:024F` 时严格限定 Interface 3，隔离 QMK/VIA Interface 1） | 协议已实现 | 缺少实体设备验证 | 依赖接收器暴露 Interface 3 |
-| **CHERRY / AJAZZ** | CHERRY MX 3.0S / MX 2.0S / MX 2.0S WL Pro / PIXIU 75、AJAZZ AK992（VID `0x046A` / `0x320F`） | 无线键盘 | 2.4GHz / USB 有线 | Evision `0x04 / 0x1A` 协议 | 协议已实现 | 缺少实体设备验证 | 仅支持 2.4G/有线 HID 模式 |
-| **Semico / Alienware / 荣元 / URX** | Attack Shark X98、AJAZZ AK820 Max Plus、Alienware Pro Wireless Keyboard；荣元 2.4G 平台（Attack Shark / Akko / Royuan / MSI / Trust 等 80+ PID）；URX Core75（`36B0:3002`） | 无线键盘 | 2.4GHz / USB 有线 | Semico / Alienware / 荣元 `Feature 0xF7` / URX VIA `0xFF60:0x0061`（严格匹配产品名） | 协议已实现 | 缺少实体设备验证 | 荣元多 PID 固件可能存在差异 |
+下列编号沿用原巡检记录，便于追溯。当前支持范围以上面的匹配索引为准。
 
-### 3. Logitech / ASTRO（参考：[logitechg.com](https://www.logitechg.com/)）
-
-| 品牌 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Logitech** | G Pro 2 Lightspeed、G Pro X Superlight 2 / 1、G502 / G304 / G305 / G903、MX Master / MX Anywhere / MX Keys / MX Mechanical（VID `0x046D`） | 鼠标 / 键盘 | 2.4GHz（槽位 1–6）/ USB 有线 | HID++ 2.0（`0x1004` UnifiedBattery、`0x1000`、`0x1001`、`0x1F20` + `0x0005` 名称查询） | 协议已实现 | 缺少实体设备验证 | G Pro 2 Lightspeed 与 G Pro X Superlight 2 独立精确映射 |
-| **Logitech / ASTRO** | G533 / G535 / G633 / G635 / G733 / G933 / G935 / G Pro Wireless / G Pro X Wireless / G Pro X 2 & 3 Lightspeed / G522；ASTRO A50 Gen 4/5 / A50 X / A20 X（VID `0x046D` / `0x9886`） | 无线耳机 | 2.4GHz / USB 有线 | Logitech G Headset HID & Centurion 协议（`logitech_hidpp.py`、`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | 蓝牙模式走 Windows 蓝牙适配器 |
-
-### 4. Razer（参考：[razer.com](https://www.razer.com/)）
-
-| 品牌 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Razer** | Viper V3 Pro / V2 Pro / Ultimate、DeathAdder V3 Pro / V2 Pro / V3 HyperSpeed、Basilisk V3 Pro / Ultimate、Orochi V2、Naga Pro、Cobra Pro（VID `0x1532`） | 无线鼠标 | 2.4GHz / USB 有线 | Razer 91 字节 Feature Report（`0x07/0x80`, `0x07/0x84`, XOR CRC，`razer_hid.py`） | 协议已实现 | 缺少实体设备验证 | 严格校验 `feature_length == 91`，`raw=1` 保底 `1%` |
-| **Razer** | BlackWidow V3 Pro / V3 Mini / V4 Mini / V4 TKL / V4 Low-Profile / TKL HyperSpeed、DeathStalker V2 Pro / TKL、Pro Type Ultra / Ergo、Joro（VID `0x1532`） | 无线键盘 | 2.4GHz / USB 有线 | Razer 91 字节 Feature Report（`razer_hid.py`） | 协议已实现 | 缺少实体设备验证 | 部分老固件电量步进受硬件限制 |
-| **Razer** | BlackShark V2 Pro (2020/2023) / V2 HyperSpeed / V3 / V3 X HyperSpeed、Kraken V4 / V4 Pro / Kitty V3 Pro、Barracuda Pro（VID `0x1532`） | 无线耳机 | 2.4GHz / USB 有线 | Razer Audio HID 协议（`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | BlackShark V3 内置 5 分钟防断连节流 |
+### 4. Razer 鼠标巡检来源
 
 2026-12-01 巡检新增下列 Razer 鼠标 PID。模式以 USB 接收器和有线直连分别登记，沿用 `razer_hid.py` 的 91 字节电量查询。
 
@@ -75,22 +669,7 @@
 
 上游 openrazer/openrazer 的 [鼠标 PID 与时序定义](https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razermouse_driver.h)、[设备分支与只读查询](https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razermouse_driver.c)、[电量与充电命令定义](https://github.com/openrazer/openrazer/blob/dac0e0ed67b8d66cc0f9edd9e2e3dd37230b1f84/driver/razerchromacommon.c)。
 
-### 5. SteelSeries / Corsair / HyperX / ASUS ROG / Sony
-
-| 品牌 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **SteelSeries** | Aerox 3 / 5 / 9 / 3 Gen 2、Prime / Mini、Rival 3 / 650 鼠标；Arctis 1 / 7 / 7+ / 9 / Pro、Arctis Nova 3P / 5 / 7（15 PID）/ Pro / Pro Omni / Elite、GameBuds（VID `0x1038`） | 鼠标 / 耳机 / 耳塞 | 2.4GHz / USB 有线 | SteelSeries HID 协议（`steelseries_hid.py`） | 协议已实现 | 缺少实体设备验证 | 蓝牙模式依赖 Windows 蓝牙接口 |
-| **Corsair** | Dark Core / Harpoon / Katar / M75 / Sabre / Scimitar 鼠标；K57 / K65 Plus / K70 Pro Mini / K70 Core TKL / K100 Air / MAKR 75 键盘；Void / Pro / Elite / v2、HS70 / Pro、Virtuoso / SE / XT / MAX、HS80 / MAX 耳机（VID `0x1B1C`） | 鼠 / 键 / 耳机 | 2.4GHz / USB 有线 | SLIPSTREAM Bragi (`0xFF42:0x0001`，千分比标准四舍五入) & Void/HS70 协议（`corsair_hid.py`） | 协议已实现 | 缺少实体设备验证 | 需接收器处于 SLIPSTREAM/HID 模式 |
-| **HyperX** | Cloud Alpha / Alpha 2 / II (HP & Kingston) / III / III S / II Core / Flight / Flight S / Stinger 2 / Stinger Core (DTS) 耳机；Pulsefire Haste / Haste 2 / 2 Core / 2 Mini / Dart 鼠标（VID `0x03F0` / `0x0951`） | 耳机 / 鼠标 | 2.4GHz / USB 有线 | HyperX HID 协议（Stinger Core 采用电压分段线性插值，`hyperx_hid.py`） | 协议已实现 | 缺少实体设备验证 | 电压插值存在轻微小幅波动属正常现象 |
-| **ASUS ROG / TUF** | ROG Chakram / Gladius / Keris / Harpe Ace / Spatha X / Pugio II / Strix Impact II / Carry、TUF M4、ROG Azoth / Falchion / Strix Scope II 96、Omni (`0x1ACE`) / SpeedNova 8K (`0x1AD0`)；ROG Pelta / Delta II / Cetra SpeedNova（左/右/盒）/ Cetra Open / Strix Go 2.4（VID `0x0B05`） | 鼠 / 键 / 耳机 / 耳塞 | 2.4GHz / USB 有线 | ASUS ROG HID 协议（Strix Go 2.4 电压分段线性插值，`extra_brands.py`） | 协议已实现 | 缺少实体设备验证 | Armoury Crate 同时占用时可能影响响应 |
-| **Sony** | INZONE H5 (`0x0EBF`)、INZONE H9 II (`0x0FA8`)、INZONE Buds (`0x0EC2`，左/右/盒)、PULSE 3D (`0x0D5E`)（VID `0x054C`） | 耳机 / 耳塞 | 2.4GHz | INZONE HID（`extra_brands.py`）；PULSE 3D 常驻只读异步监听 `0xB0` 报告（`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | PULSE 3D 依赖被动报文上报，已实现休眠/插拔/退出完整释放句柄 |
-
-### 6. JBL / EPOS / Audeze / AKG / Skullcandy / Alienware / Poly / Jabra / Fractal / 水月雨 / FIFINE / Lenovo 无线耳机
-
-| 品牌 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **JBL / EPOS / Audeze / AKG / Skullcandy / FIFINE / Lenovo** | JBL Quantum 350/360/520/520X/610/650/650X/810/850/910/950/950X、EPOS H3PRO Hybrid、Audeze Maxwell（含有线 `0x4B1A`）/ Maxwell 2、AKG N9 Hybrid、Skullcandy PLYR / Crusher PLYR 720、FIFINE HT6、Lenovo Wireless VoIP | 无线耳机 | 2.4GHz / USB 有线 | 专用只读 HID & Airoha RACE 控制管道 `HidD_GetInputReport(0x07)`（`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | 需固件未加密对应 HID 集合 |
-| **Alienware / Poly / Jabra / Fractal / 水月雨** | Alienware AW920H (`413C:A515`)、Poly Voyager BT600 (`047F:02EE/02F7`)、Jabra Link 380 / 390 / Evolve2 65 Flex / Evolve3 75 (`0B0E`)、Fractal Design Scape (`36BC`)、MOONDROP 水月雨 GM01 Pro (`35D8:0133`) | 无线耳机 | 2.4GHz / USB 有线 | 专用只读 HID（Poly BT600 含 Hello ACK 握手与标准四舍五入，`wireless_headsets.py`） | 协议已实现 | 缺少实体设备验证 | 依赖对应接收器 HID 接口 |
+### 6. Audeze 耳机巡检来源
 
 2026-12-01 巡检新增下列 Audeze PID，沿用 `wireless_headsets.py` 的 Airoha RACE 电量查询。上游电量响应提供百分比，充电状态待有独立公开依据后再评估。
 
@@ -106,14 +685,14 @@
 | 品牌 / 类别 | 官方标准名称 / 代表型号 | 设备类型 | 支持的连接方式 | 电量读取协议 | 当前适配状态 | 实体设备验证状态 | 已知限制 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Apple Magic Keyboard** | Apple Magic Keyboard（含数字小键盘 / Touch ID 多代款） | 无线键盘 | 蓝牙连接 | 只读 `HidD_GetInputReport(0x90)`（`wireless_keyboards.py`） | 协议已实现 | 缺少实体设备验证 | 零写操作，不占用键盘输入通道 |
-| **标准蓝牙外设（MAC 跨节点聚合）** | iKF（King / Solo / V11 蓝牙模式）、漫步者 Edifier / HECATE、水月雨、Bose、Sennheiser、Marshall、Soundcore、Shokz、Sony WH-1000XM5 等耳机；Keychron / NuPhy / Royal Kludge / Akko / DAREU / MelGeek / Lofree / HHKB / NIZ 等蓝牙键盘 | 耳机 / 键盘 / 鼠标 | 蓝牙连接（HFP / BLE GATT `0x180F`） | Windows SetupAPI `DEVPKEY_Device_BatteryLevel` 按 12 位 MAC 跨节点聚合（兼容 4 字节 `UINT32`，`bluetooth_provider.py`） | 协议已实现 | 缺少实体设备验证 | 依赖本机蓝牙适配器与 Windows 上报电量属性；本机无蓝牙硬件 |
+| **标准蓝牙外设（MAC 跨节点聚合）** | Sony WH/WF、iKF、漫步者、Keychron 等都适用相同条件 | 耳机 / 键盘 / 鼠标 | 蓝牙连接（HFP / BLE GATT `0x180F`） | Windows SetupAPI `DEVPKEY_Device_BatteryLevel` 按 MAC 聚合（`bluetooth_provider.py`） | 协议已实现 | 缺少实体设备验证 | 设备须由 Windows 上报电量。仅识别到连接时显示未知。 |
 | **标准 USB HID 通用电池兜底** | 任意在 HID 描述符中公开标准 `Battery Strength (0x06:0x20)` 特征报告的无线外设 | 鼠 / 键 / 耳机 | 2.4GHz / USB 有线 | 零写操作只读 `HidD_GetFeature`（`standard_hid.py`），自动跳过专用适配器已认领 `(vid, pid)` 与蓝牙 HID | 协议已实现 | 缺少实体设备验证 | 仅对遵循标准 USB HID 电池规范的固件有效，内置 120s 节流 |
 
 ---
 
 ### 8. 第二轮新增的无线手柄与外设
 
-下表设备均为「协议已实现，待真机验证」。Sony 与雷柏适配仅接收输入报告。其余设备使用表中来源公开的只读请求或沿用仓库已有的只读协议。
+下表设备均为「协议已实现，待真机验证」。Sony 手柄与雷柏适配仅接收输入报告。共享 SONiX 集合已按公开资料复核接口。
 
 | 型号 | VID:PID 和连接方式 | 适配器及已知限制 | 固定上游出处 |
 | :--- | :--- | :--- | :--- |
@@ -127,6 +706,7 @@
 | 雷柏 Rapoo VT9 Pro（一代） | `24AE:1205`（2.4G）／`24AE:4405`（USB） | `rapoo_hid.py`。被动读 `BB` 报告中的电量和充电标志。 | [OpenMouse · rapoo-vt9-pro-testing.md][r2-rapoo-old] |
 | 雷柏 Rapoo VT9 / VT3 MAX | VT9 `24AE:1414/4614`，VT3 MAX `24AE:1417/4617`，各为 2.4G／USB | `rapoo_hid.py`。被动读 Nordic `07` 状态报告。未收到有效报告时保留设备并显示未知。 | [BatteryTray · passive_mice.rs][r2-rapoo] |
 | 狼蛛 AULA F108 Pro | `05AC:024F`，2.4G | `wireless_keyboards.py`。精确产品串 `F108Pro Dongle`、接口 3 和 `FF60:0061` 集合，无充电字段。 | [BrimDeck · SonixQuery.cs][r2-aula] |
+| EWEADN X87／狼蛛 AULA F87 Pro V2D | `0C45:FEFE`，2.4G 共享接收器 | `wireless_keyboards.py`。只轮询接口 3 的 `FF60:0061` 和 33 字节报告，需收到有效回包。名称取自接收器产品串。 | [BrimDeck · SonixQuery.cs][r2-aula] |
 | 迈从 MCHOSE V9 Turbo+ | `3837:600A`，2.4G | `wireless_headsets.py`。只在接口 0 的 `FF90:0001` 使用现有 C-Media 查询。上游实机样本只确认了放电，充电语义沿用同协议。 | [MyFinder · upstream-protocols.md][r2-mchose] |
 | 漫步者 Edifier Halo Space | `2D99:E049`，2.4G | `wireless_headsets.py`。只读取电量。上游报告无充电字段。 | [BrimDeck · Edifier.cs][r2-edifier] |
 | Poly Voyager Focus 2／BT700 | `047F:02E6`，USB 蓝牙适配器 | `wireless_headsets.py`。在接口 3 / `FFA2:0003` 使用 504 字节报告，先确认两段握手，再读取电量和充电。 | [HeadsetControl · plantronics_bt700.hpp][r2-poly]、[poly_protocol.hpp][r2-poly-protocol] |
@@ -177,7 +757,7 @@
 | Glorious Model O／D／I Wireless、WLMOUSE Beast X、Ninjutso Sora 系列，2.4G／USB | Glorious/WLMOUSE 的存储页方案发送 Output，Sora V2 公开记录使用 SET_FEATURE。需查找同 PID 不经请求的报告，Model I 的覆盖不能从 Model O 推断。见 [BatteryTray · compx_page.rs][r3-compx-page]、[ninjutso-battery-tray · hid-protocol.md][r3-sora]。 |
 | ROCCAT／Turtle Beach Kone Pro Air、Burst Pro Air，Endgame Gear XM2we，Zowie EC-CW，2.4G／USB | Kone Pro Air 与 EC-CW 现有方案发 Output，XM2we 用 Feature 写请求。Burst Pro Air 仍缺本轮可用的被动电量帧。需分别抓电量与充电变化。见 [BatteryTray · mice_brands.rs][r3-mice]、[zowie-battery · zowie_daemon.py][r3-zowie]、[xm2we-linux · PROTOCOL.md][r3-xm2we]。 |
 | Razer Barracuda X (2022) Macronix 接收器、JBL Quantum TWS、ROCCAT Elo 7.1 Air、ASUS ROG Delta II，以及尚未登记的 SteelSeries／Corsair／HyperX／Logitech／EPOS／Turtle Beach 无线耳机 | 同系列可共享接收器或复用查询，仍须按型号确认默认模式下无需写入的报告及电量位置。JBL TWS 当前证据定位到集合，缺少电量样本。ROG Delta II 已知方案会发送 Output。见 [MyFinder · jbl.py][r3-jbl]、[upstream-protocols.md][r3-my]、[HeadsetControl · lib/devices][r3-headset]、[BrimDeck · Brands][r3-brim]。 |
-| Incott G23 V2 Pro `093A:622C`、WOB Rainy75 V2 `36B0:3075`、Rapoo VT3S `24AE:4611`、Veekos Shine 60 有线；EWEADN X87 2.4G | 前四项需在有线集合实抓电量，不把无线数据套到有线 PID。X87 的公开读页操作会先发送 Output。见 [OpenMouse · incott-testing.md][r3-incott]、[MyFinder · upstream-protocols.md][r3-my]。 |
+| Incott G23 V2 Pro `093A:622C`、WOB Rainy75 V2 `36B0:3075`、Rapoo VT3S `24AE:4611`、Veekos Shine 60 有线 | 这些型号需在有线集合实抓电量。见 [OpenMouse · incott-testing.md][r3-incott]、[MyFinder · upstream-protocols.md][r3-my]。 |
 
 2026-12-01 另复核了 [libratbag · data/devices][r3-ratbag]、Linux 的 `drivers/hid/`（如 [hid-steelseries.c][r3-linux-steel]、[hid-corsair.c][r3-linux-corsair]、[hid-apple.c][r3-linux-apple]）和 [BatteryTray · providers][r3-tray]。枚举或配置表中出现的型号需要单独的电量字段与传输证据。
 
@@ -395,9 +975,12 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 
 | 品牌 / 设备类型 | 已知协议方向 | 当前状态 | 未实现 / 待补齐原因 |
 | :--- | :--- | :--- | :--- |
-| **雷柏（Rapoo）其他 2.4G 鼠标和固件** | `vgn_provider.py` 的旧识别条目与本轮已核对的 `rapoo_hid.py` 报告分开处理 | 待真机抓包 | 同名 VT 型号可能使用不同 PID 和报告版本，需记录目标 VID/PID、集合与被动状态帧 |
+| **雷柏 Rapoo VT9 Pro／Air、VT1 Pro Max／Air Max、VT3 Pro Max 的旧枚举** | `24AE:412C/412D/4132/4133/4126` | 待真机抓包 | 历史路径只检测连接，缺少这些 PID 的专用电量报告。已支持的 `1205/4405`、`1414/4614`、`1417/4617` 和 `1411` 见当前索引。 |
+| **Razer BlackShark V2 Pro (2023)、Barracuda Pro** | `1532:0555`、`1532:053A` | 待真机抓包 | 已知原生电量查询需发送 `E1` 切换接收器远程模式，需要在默认模式抓取被动通知或独立状态查询。参见 [BatteryTray · razer_audio.rs][hs-razer]。 |
+| **LAMZU Maya／Thorn 4K、Atlantis Mini 4K、Atlantis OG V2 的历史接收器** | `373E:001E/001C/0015` | 待真机抓包 | 历史 CompX 匹配表中的 VID 不在底层接受范围内。现有公开 [CompX 只读实现][deep-oem] 未确认这三个 VID:PID 的 17 字节格式。已支持型号与接收器见索引。 |
+| **ATK X1、MCHOSE G3／K7 鼠标、AULA F75、Attack Shark X85、AJAZZ AK820 Pro／MAX、AULA F99 MAX、EPOMAKER EA75 的未确认枚举** | 部分型号仅见历史品牌或系列说明 | 待真机抓包 | 历史记录按系列或接收器归类。需要准确型号与可用 VID:PID、集合或回包型号码的对应证据。通用 CompX BY、SONiX 和荣元范围仍见索引。 |
 | **Nintendo Switch Pro Controller / Joy-Con** | 完整蓝牙输入报告包含分档电量和充电标志 | 待真机抓包 | 默认蓝牙简报无电量，USB 完整报告涉及初始化。需先证明 Windows 存在默认被动路径。[Linux · hid-nintendo.c](https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-nintendo.c#L1348) |
-| **Apple AirPods / Beats 实时 BLE 广播被动监听** | Apple Continuity BLE `0x004C / 0x07` 广播报文（左/右/盒独立电量解析器已在 `bluetooth_provider.py` 实现并通过单测） | 报文解析已实现；实时 WinRT BLE 被动扫描未内置打包 | 需在具备蓝牙适配器的 Windows 机器上评估并集成可选 WinRT BLE 依赖（`winrt-Windows.Devices.Bluetooth.Advertisement`、`winrt-Windows.Storage.Streams`）并做真机验证 |
+| **Apple AirPods / Beats 实时 BLE 广播的部署条件** | Apple Continuity BLE `0x004C / 0x07` 广播报文（左/右/盒独立电量解析器已在 `bluetooth_provider.py` 实现并通过单测） | 报文解析已实现；实时 WinRT BLE 被动扫描未内置打包 | 需在具备蓝牙适配器的 Windows 机器上评估并集成可选 WinRT BLE 依赖（`winrt-Windows.Devices.Bluetooth.Advertisement`、`winrt-Windows.Storage.Streams`）并做真机验证 |
 
 ---
 

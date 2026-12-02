@@ -1,10 +1,10 @@
-"""VGN / VXE / ATK / CompX / MCHOSE / LAMZU / Rapoo 无线鼠标适配器。
+"""VGN / VXE / ATK / CompX / MCHOSE / Rapoo 无线鼠标适配器。
 
 核心保护说明：
 - VGN Dragonfly F2 Pro Max (0x3554:0xFB3E / 0xFB3D) 直接复用现有已实机验证的
   `vgn_battery.VgnBatteryReader`（17 字节会话协议 0x02 -> 0x03 -> 0x04 -> 0x02），
   绝不改动或破坏已验证的底层通信。
-- 额外兼容同属 CompX/Nordic52 族的 VXE / ATK / LAMZU / Zaopin / Scyrox / Dareu，
+- 额外兼容同属 CompX 族的 VXE / ATK / Zaopin / Scyrox，
   以及 MCHOSE (XOR 0xFF Feature Report 0x11) 与雷柏 Rapoo 无线鼠标。
 """
 
@@ -45,9 +45,6 @@ EXTRA_COMPX_MODELS: dict[tuple[int, int], tuple[str, str, bool]] = {
     (0x3554, 0xF526): ("Zaopin Z2 Mini", "Zaopin", True),
     (0x3554, 0xF5F7): ("Scyrox V8", "Scyrox", False),
     (0x3554, 0xF5F6): ("Scyrox V8", "Scyrox", True),
-    (0x373E, 0x001E): ("LAMZU Maya / Thorn (4K)", "LAMZU", False),
-    (0x373E, 0x001C): ("LAMZU Atlantis Mini 4K", "LAMZU", False),
-    (0x373E, 0x0015): ("LAMZU Atlantis OG V2", "LAMZU", False),
 }
 
 # MCHOSE 迈从无线鼠标 (参考 MIT: JKWTCN/BatteryMonitor MchoseHidProvider.cpp)
@@ -66,15 +63,6 @@ MCHOSE_LOGICAL_NAMES: dict[int, str] = {
     0x4023: "MCHOSE A7 V2 Pro+",
     0x4019: "MCHOSE A7 V2 Ultra",
     0x4021: "MCHOSE A7 V2 Ultra+",
-}
-
-# 雷柏 Rapoo 2.4G 无线鼠标（VID 0x24AE，公开 32 字节命令协议）
-RAPOO_MODELS: dict[int, str] = {
-    0x412C: "Rapoo VT9 Pro / VT9 Air",
-    0x412D: "Rapoo VT9 Pro (Wired)",
-    0x4132: "Rapoo VT1 Pro Max / Air Max",
-    0x4133: "Rapoo VT1 Pro Max (Wired)",
-    0x4126: "Rapoo VT3 Pro Max",
 }
 
 
@@ -143,9 +131,10 @@ class VgnCompxProvider(BatteryProvider):
             matched_vid = int(r.vid or 0x3554)
             matched_pid = int(r.pid or 0xFB3E)
 
+            name = r.device_name.replace("DragonFly", "Dragonfly")
             brand = "VGN"
             if (matched_vid, matched_pid) in EXTRA_COMPX_MODELS:
-                _, brand, _ = EXTRA_COMPX_MODELS[(matched_vid, matched_pid)]
+                name, brand, _ = EXTRA_COMPX_MODELS[(matched_vid, matched_pid)]
             elif "VXE" in r.device_name.upper():
                 brand = "VXE"
             elif "ATK" in r.device_name.upper():
@@ -168,7 +157,7 @@ class VgnCompxProvider(BatteryProvider):
             results.append(
                 DeviceBattery(
                     device_id=device_id,
-                    name=r.device_name.replace("DragonFly", "Dragonfly"),
+                    name=name,
                     brand=brand,
                     kind=KIND_MOUSE,
                     connection_mode=r.connection_mode,
@@ -331,45 +320,9 @@ class VgnCompxProvider(BatteryProvider):
                 )
         return results
 
-    def _poll_rapoo(self, hid_snapshot: list[dict]) -> list[DeviceBattery]:
-        """检测已知雷柏 2.4G 鼠标；若无法确认私有回报长度则仅安全报告连接状态，绝不盲写。"""
-        results: list[DeviceBattery] = []
-        seen: set[int] = set()
-        for d in hid_snapshot:
-            if d.get("vendor_id") != 0x24AE:
-                continue
-            pid = d.get("product_id", 0)
-            if pid not in RAPOO_MODELS or pid in seen:
-                continue
-            if d.get("usage_page", 0) < 0xFF00:
-                continue
-            in_len, out_len, _ = get_hid_report_lengths(d.get("path", b""))
-            if out_len not in (32, 33, 64, 65) or in_len == 0:
-                continue
-            seen.add(pid)
-            results.append(
-                DeviceBattery(
-                    device_id=f"rapoo:24ae:{pid:04x}",
-                    name=RAPOO_MODELS[pid],
-                    brand="Rapoo",
-                    kind=KIND_MOUSE,
-                    connection_mode="有线" if "Wired" in RAPOO_MODELS[pid] else "2.4G",
-                    vid=0x24AE,
-                    pid=pid,
-                    connected=True,
-                    online=False,
-                    percent=None,
-                    support_status=STATUS_PROTOCOL,
-                    status_detail="待实机抓包确认电量帧",
-                    provider_name=self.name,
-                )
-            )
-        return results
-
     def poll(self, hid_snapshot: list[dict], force: bool = False) -> list[DeviceBattery]:
         out: list[DeviceBattery] = []
         out.extend(self._poll_primary_vgn(hid_snapshot, force=force))
         out.extend(self._poll_mchose(hid_snapshot))
-        out.extend(self._poll_rapoo(hid_snapshot))
         out.extend(self._rapoo_reader.poll(hid_snapshot, self.name))
         return out

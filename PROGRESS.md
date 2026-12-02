@@ -18,6 +18,8 @@
 
 ## 二、最近完成的工作与 Bug 修复
 
+- **支持设备双向审计（未发布）**。设置页和文档由适配器清单生成，自动化测试对照上一轮 133 个 VID:PID 和历史巡检记录。修复在共享 VID:PID 下 AULA F108 Pro 重复认领、SONiX 错选集合、雷柏旧枚举遮蔽标准电量，以及 CompX 鼠标回退到泛用名称。需要切换模式的 Razer 接收器及证据不足的旧条目移入待抓包。 [当前匹配索引](SUPPORTED_DEVICES.md#当前完整匹配索引)
+
 - **无线耳机与主流外设深度扩充（未发布）**。登记 133 个 HID VID:PID（19 个耳机／耳塞、112 个鼠标、2 个键盘），按已确认的集合和报告发送纯状态查询。Razer 无线键盘已覆盖 OpenRazer 电量分支的 15 个 PID。本轮新增项待 Windows 真机验证。 [设备与待抓包清单](SUPPORTED_DEVICES.md#11-耳机与主流外设主动只读查询扩充)
 - **无线耳机与分体耳塞专项（未发布）**。基于 `v2.8.0`，新增 Barracuda X（2022）YS-Tech、AirPods 5 和 Powerbeats Fit，修正 Continuity 左右耳与充电字段及 Windows 已连接耳机保留。新增项待 Windows 真机验证。 [专项支持清单与 B 类候选](SUPPORTED_DEVICES.md#10-无线耳机与分体耳塞专项扩充)
 - **BattDock v2.8.0 正式发布（2026-12-01）**：

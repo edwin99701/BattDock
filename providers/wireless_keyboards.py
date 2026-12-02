@@ -109,7 +109,8 @@ def parse_compx_kb_model(raw: list[int] | bytes) -> Optional[tuple[str, str]]:
 
 SONIX_DONGLES: dict[tuple[int, int], tuple[int, int, bool]] = {
     # (vid, pid): (usage_page, usage, shared_requires_iface3)
-    (0x0C45, 0xFEFE): (0xFF60, 0x0061, False),
+    # BrimDeck SonixQuery.cs: FEFE 的电量集合仅在接口 3。
+    (0x0C45, 0xFEFE): (0xFF60, 0x0061, True),
     (0x0C45, 0xFDFD): (0xFF60, 0x0061, False),
     (0x0C45, 0xFEFC): (0xFF80, 0x0001, False),
     (0x05AC, 0x024F): (0xFF60, 0x0061, True),  # 仅限 Interface 3，绝不误触 QMK/VIA Interface 1
@@ -729,10 +730,13 @@ class WirelessKeyboardsProvider(BatteryProvider):
                     last_success_ts=now_ts,
                     from_cache=False,
                     stale=False,
+                    hid_path=hit_entry["path"],
                 )
                 out.append(self._remember(item, now_mono))
             else:
-                out.append(self._fallback_asleep(dev_id, prev, name=name, brand=brand, vid=vid, pid=pid))
+                fallback = self._fallback_asleep(dev_id, prev, name=name, brand=brand, vid=vid, pid=pid)
+                fallback.hid_path = hit_entry["path"]
+                out.append(fallback)
         return out
 
     def _poll_evision_keyboards(self, hid_snapshot: list[dict], now_mono: float, force: bool) -> list[DeviceBattery]:

@@ -176,7 +176,8 @@ BattDock/
   11. `BluetoothBatteryProvider`（Windows SetupAPI 按 MAC 聚合耳机节点，被动解析 AirPods 与 Beats Continuity 广播。BLE 和 Windows 记录仅按相同地址合并，电量暂缺时保留已连接耳机）
 - **去重与防冲突**：
   - 单次 `hid.enumerate(0, 0)` 快照共享给全部 HID 适配器，异常隔离；
-  - `DeviceManager` 维护 `_dedicated_claimed_vps` 专用认领集合（含在线与休眠占位设备的精确 `(vid, pid)`），`StandardHidBatteryProvider` 精准跳过已认领设备防止重复卡片；
+  - `DeviceManager` 优先用适配器返回的 `hid_path` 关联已认领的物理 HID 分组。路径缺失时只有 VID:PID 对应单一物理组才回退认领。标准 HID 与 XInput 跳过已认领组；
+  - 设置页和 [支持设备清单](SUPPORTED_DEVICES.md#当前完整匹配索引) 中的匹配索引使用 `python -m providers.supported_devices` 生成。设置页保留离线可用的数据块，通用协议与可选 WinRT BLE 的条件在索引中记录；
   - 同 `device_id` 按 `在线 > 有电量 > 充电中 > 已验证` 评分去重；
   - `sanitize_device_reading()` 统一通过 `providers/device_naming.py` 规范化显示名并强制保护「离线/未知电量绝不伪造 `0%`」。
 - **已验证核心协议基线（`vgn_battery.py`，不可破坏）**：

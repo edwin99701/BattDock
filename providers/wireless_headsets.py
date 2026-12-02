@@ -56,8 +56,6 @@ RAZER_HEADSETS: dict[int, tuple[str, str, str, bool]] = {
     0x057D: ("razer-blackshark-v3-x", "Razer BlackShark V3 X HyperSpeed", "feat07", False),
     0x057C: ("razer-blackshark-v3-x", "Razer BlackShark V3 X HyperSpeed", "feat07", True),
     0x0528: ("razer-blackshark-v2-pro-2020", "Razer BlackShark V2 Pro (2020)", "featff", False),
-    0x0555: ("razer-blackshark-v2-pro-2023", "Razer BlackShark V2 Pro (2023)", "bridge_02", False),
-    0x053A: ("razer-barracuda-pro", "Razer Barracuda Pro", "bridge_01", False),
 }
 
 
@@ -661,9 +659,6 @@ class WirelessHeadsetsProvider(BatteryProvider):
             elif proto == "featff":
                 if up != 0xFF00 or u != 0x0001 or feat_len != 64:
                     continue
-            elif proto.startswith("bridge_"):
-                if up != 0xFF00 or in_len != 64 or out_len != 64:
-                    continue
             grouped.setdefault(pid, []).append(d)
 
         if 0x057A not in grouped:
@@ -748,38 +743,6 @@ class WirelessHeadsetsProvider(BatteryProvider):
                                 if parsed is not None:
                                     online, pct, chg, full = parsed
                                     break
-                    elif proto.startswith("bridge_"):
-                        rid = 0x02 if proto == "bridge_02" else 0x01
-                        hid_drain(dev, 64, 4, 5)
-                        try:
-                            dev.write(build_razer_bridge_frame(rid, 0x0E, [0x02, 0xE1, 0x01]))
-                            time.sleep(0.04)
-                            dev.write(build_razer_bridge_frame(rid, 0x08, [0x03, 0x21, 0x00, 0x00]))
-                            val = _read_hid_frames(
-                                dev,
-                                64,
-                                lambda raw, r_id=rid: parse_razer_bridge_value(raw, r_id, 0x21),
-                                max_frames=10,
-                                timeout_ms=360,
-                            )
-                            if val is not None and val <= 100:
-                                online, pct = True, val
-                            if online:
-                                dev.write(build_razer_bridge_frame(rid, 0x08, [0x03, 0x2A, 0x00, 0x00]))
-                                cval = _read_hid_frames(
-                                    dev,
-                                    64,
-                                    lambda raw, r_id=rid: parse_razer_bridge_value(raw, r_id, 0x2A),
-                                    max_frames=8,
-                                    timeout_ms=260,
-                                )
-                                if cval is not None:
-                                    chg = cval != 0
-                        finally:
-                            try:
-                                dev.write(build_razer_bridge_frame(rid, 0x0E, [0x02, 0xE1, 0x00]))
-                            except OSError:
-                                pass
                 except OSError:
                     pass
                 finally:
@@ -1981,6 +1944,7 @@ class WirelessHeadsetsProvider(BatteryProvider):
                 stale=percent is None,
                 status_detail="耳机离线或休眠" if percent is None else "",
                 provider_name=self.name,
+                hid_path=path,
             ))
         return results
 

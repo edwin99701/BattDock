@@ -282,6 +282,7 @@ class TestAdditionalPeripherals(unittest.TestCase):
             self.assertEqual(provider.poll([dict(entry, interface_number=1)]), [])
             device.assert_not_called()
             [live] = provider.poll([entry])
+            self.assertEqual(live.hid_path, path)
             [sleeping] = provider.poll([entry])
             self.assertEqual((live.name, live.percent), ("Edifier Halo Space", 35))
             self.assertEqual((sleeping.device_id, sleeping.asleep, sleeping.percent), (live.device_id, True, None))
