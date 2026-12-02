@@ -2,7 +2,7 @@
 
 协议参考说明（独立只读 Python 实现，严禁写入设置/灯光/固件）：
 - 协议字段规范参考自 MIT 许可开源项目 `qu1ncky/BatteryTray` 与 `JKWTCN/BatteryMonitor`，
-  详情记录于 `THIRD_PARTY_LICENSES.md`。
+  详情记录于 `docs/THIRD_PARTY_LICENSES.md`。
 - 键盘电量变化较慢且部分 2.4G 接收器（如 CompX FA09 / Evision 320F:5088 / MCHOSE K87 V3）在高频轮询时会重置休眠计时，
   因此本适配器内置键盘低打扰节流策略（在线常规轮询默认每 180 秒查询一次，手动刷新立即穿透）。
 """

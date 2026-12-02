@@ -284,7 +284,7 @@ def build_packages(args, run, handle, env):
     for module in ("webview", "clr_loader", "pythonnet"):
         pack += ["--collect-all", module]
     for source, dest in (("ui", "ui"), ("assets", "assets"), ("SUPPORTED_DEVICES.md", "."),
-                         ("THIRD_PARTY_LICENSES.md", "."), ("CHANGELOG.md", ".")):
+                         ("docs/THIRD_PARTY_LICENSES.md", "docs"), ("CHANGELOG.md", ".")):
         pack += ["--add-data", f"{ROOT / source};{dest}"]
     launch([*pack, str(ROOT / "mouse_battery_app.py")], run, handle, env, "pyinstaller.log")
     bundle = scratch / "dist" / "BattDock"

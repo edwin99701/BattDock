@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — BattDock 权威技术架构文档
 
-> 本文档基于 **BattDock v3.0.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](./AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
+> 本文档基于 **BattDock v3.0.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](../AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
 
 ---
 
@@ -90,7 +90,14 @@ BattDock/
 │   └── ChineseSimplified.isl    # 简体中文安装向导语言包（UTF-8 BOM，Microsoft YaHei UI）
 ├── tests/
 │   └── test_*.py                # 全量回归门禁（核心协议、三轮外设、设备发现、手动识别、拖拽排序、悬浮窗拖动/贴边、窗口隔离与更新提速）
-├── docs/screenshots/            # README 展示截图（v2.4.0 实拍与演示截图）
+├── docs/
+│   ├── PROJECT_CONTEXT.md       # 当前架构
+│   ├── PROGRESS.md              # 开发进度与验证记录
+│   ├── RELEASE_CHECKLIST.md     # 发布检查
+│   ├── TEST_ARTIFACTS.md        # 测试、QA 和产物保留
+│   ├── THIRD_PARTY_LICENSES.md  # 第三方许可
+│   ├── PROJECT.md               # v1.x 历史归档
+│   └── screenshots/            # README 实拍与演示截图
 ├── .github/ISSUE_TEMPLATE/      # Bug 反馈与设备适配申请模板
 ├── build_release.ps1            # 一键单测 → 独立全新目录 PyInstaller → Inno Setup → ZIP 打包 → SHA256SUMS.txt（零递归删除）
 ├── build_test.ps1               # 日常单测、独立测试包和 QA 入口
@@ -98,10 +105,8 @@ BattDock/
 ├── version_info.txt             # PyInstaller 嵌入的 Windows EXE 文件版本属性
 ├── requirements.txt             # 运行期 Python 依赖清单
 ├── 启动BattDock.vbs              # 源码模式无控制台启动脚本（规范名称）
-├── 启动鼠标电量监控.vbs           # v1.x 历史无控制台启动脚本（与启动BattDock.vbs 等效，暂保留兼容）
-├── AGENTS.md / PROJECT_CONTEXT.md / PROGRESS.md / SUPPORTED_DEVICES.md / RELEASE_CHECKLIST.md / CHANGELOG.md
-├── README.md / README_EN.md / LICENSE / THIRD_PARTY_LICENSES.md
-├── PROJECT.md                   # v1.x 历史项目文档归档（只读保留）
+├── AGENTS.md / SUPPORTED_DEVICES.md / CHANGELOG.md
+├── README.md / README_EN.md / LICENSE
 ├── archive/                     # 已 gitignore 的历史备份与旧构建归档
 └── release/                     # 已 gitignore 的本地构建输出与历史版本资产目录
 ```
@@ -177,7 +182,7 @@ BattDock/
 - **去重与防冲突**：
   - 单次 `hid.enumerate(0, 0)` 快照共享给全部 HID 适配器，异常隔离；
   - `DeviceManager` 优先用适配器返回的 `hid_path` 关联已认领的物理 HID 分组。路径缺失时只有 VID:PID 对应单一物理组才回退认领。标准 HID 与 XInput 跳过已认领组；
-  - 设置页和 [支持设备清单](SUPPORTED_DEVICES.md#当前完整匹配索引) 中的匹配索引使用 `python -m providers.supported_devices` 生成；前端数据外置在 `ui/supported_devices.json` 并按需懒加载，通用协议与可选 WinRT BLE 的条件在索引中记录；
+  - 设置页和 [支持设备清单](../SUPPORTED_DEVICES.md#当前完整匹配索引) 中的匹配索引使用 `python -m providers.supported_devices` 生成；前端数据外置在 `ui/supported_devices.json` 并按需懒加载，通用协议与可选 WinRT BLE 的条件在索引中记录；
   - 同 `device_id` 按 `在线 > 有电量 > 充电中 > 已验证` 评分去重；
   - `sanitize_device_reading()` 统一通过 `providers/device_naming.py` 规范化显示名并强制保护「离线/未知电量绝不伪造 `0%`」。
 - **已验证核心协议基线（`vgn_battery.py`，不可破坏）**：
@@ -234,7 +239,7 @@ BattDock/
 - **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v3.0.0`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
 - **旧仓库迁移与重定向兼容说明**：仓库已正式更名为 `BattDock`，经 Python 3.12 实网测试验证，旧版客户端（`v2.2.0–v2.7.4`）使用的旧 GitHub API、`releases/latest/download/update-summary.json`、`SHA256SUMS.txt` 及安装包/便携版直连与全部 4 个国内加速节点均通过 GitHub 301 重定向正常可用；未来版本统一使用新仓库地址（切勿在同账号下重建同名旧仓库 `wireless-peripheral-battery-monitor`，以免覆盖重定向）。
 - **标准构建与发布流程**：
-  1. 版本递增：同步更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss` 默认版本、`CHANGELOG.md`、`PROGRESS.md`、`PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
+  1. 版本递增：从仓库根目录同步更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss` 默认版本、`CHANGELOG.md`、`docs/PROGRESS.md`、`docs/PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
   2. 一键构建：运行 `powershell -ExecutionPolicy Bypass -File .\build_release.ps1`，自动跑通全部单元测试，并在全新独立构建目录生成 `release\assets_vX.Y.Z\` 下的 `BattDock-vX.Y.Z-Setup.exe`、`BattDock-vX.Y.Z-Windows-x64-Portable.zip`、`VGNMouseBattery-vX.Y.Z-win64-UpgradeBridge.zip` 与 `SHA256SUMS.txt`（零递归删除，完整保留已有正式资产）。
   3. 准备 `update-summary.json`（3–5 条简明中文摘要）与纯文本 Release 正文（无 `•`/Markdown 噪音/HTML 注释）。
   4. 按 `RELEASE_CHECKLIST.md` 完成隐私扫描与回归核验，提交并打附注标签 `git tag -a vX.Y.Z -m "BattDock vX.Y.Z"`，推送 `master` 与 tag。

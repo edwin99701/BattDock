@@ -2778,8 +2778,9 @@ class MouseBatteryApp:
         }
         if doc_name not in allowed:
             return {"ok": False, "title": "未知文档", "content": "不支持读取该文件。"}
+        relative_path = Path("docs") / doc_name if doc_name == "THIRD_PARTY_LICENSES.md" else Path(doc_name)
         for base in (APP_DIR, RESOURCE_DIR):
-            p = base / doc_name
+            p = base / relative_path
             if p.exists():
                 try:
                     return {"ok": True, "title": allowed[doc_name], "content": p.read_text(encoding="utf-8")}

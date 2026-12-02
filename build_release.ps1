@@ -44,7 +44,7 @@ Write-Host "[2/6] 使用 PyInstaller 构建 BattDock.exe（含品牌图标与 Wi
     --add-data ((Join-Path $Root "ui") + ";ui") `
     --add-data ((Join-Path $Root "assets") + ";assets") `
     --add-data ((Join-Path $Root "SUPPORTED_DEVICES.md") + ";.") `
-    --add-data ((Join-Path $Root "THIRD_PARTY_LICENSES.md") + ";.") `
+    --add-data ((Join-Path $Root "docs\THIRD_PARTY_LICENSES.md") + ";docs") `
     --add-data ((Join-Path $Root "CHANGELOG.md") + ";.") `
     --hidden-import brand `
     --hidden-import device_icons `

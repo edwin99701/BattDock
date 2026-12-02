@@ -1,6 +1,6 @@
 # PROJECT.md — VGN 鼠标电量显示工具（v1.x 历史归档）
 
-> **说明**：本项目已正式升级并定名为 **BattDock**（标准本地目录 `BattDock`，原目录 `vgn-mouse-battery`）。最新架构、长期规范与开发进度请统一查阅 [`AGENTS.md`](./AGENTS.md)、[`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md) 与 [`PROGRESS.md`](./PROGRESS.md)。本文件仅作为 v1.x 历史存档保留，不再更新。
+> **说明**：本项目已正式升级并定名为 **BattDock**（标准本地目录 `BattDock`，原目录 `vgn-mouse-battery`）。最新架构、长期规范与开发进度请统一查阅 [`AGENTS.md`](../AGENTS.md)、[`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md) 与 [`PROGRESS.md`](./PROGRESS.md)。本文件保留 v1.x 的历史设计。命令以仓库根目录为工作目录，当前使用方法见 [README](../README.md)。
 
 ## 基本信息
 
@@ -49,7 +49,7 @@
    pip install -r requirements.txt
    python mouse_battery_app.py
    ```
-3. **无控制台启动**：双击 `启动鼠标电量监控.vbs`（使用相对脚本目录自动定位 `mouse_battery_app.py`）。
+3. **无控制台启动**：双击 [`启动BattDock.vbs`](../启动BattDock.vbs)（使用相对脚本目录自动定位 `mouse_battery_app.py`）。
 
 ---
 

@@ -6,7 +6,7 @@
 
 ## 一、开源协议参考仓库核查记录
 
-无线键盘与办公外设专项仅提取 MyFinder（AGPL-3.0）及 Solaar（GPL-2.0）的公开设备标识、查询报文与响应字段，使用 BattDock 独立实现。ckb-next、BrimDeck、BatteryTray 与 Linux 用于交叉核对候选。 [固定来源与验证状态](SUPPORTED_DEVICES.md#12-无线键盘与办公电竞外设专项)
+无线键盘与办公外设专项仅提取 MyFinder（AGPL-3.0）及 Solaar（GPL-2.0）的公开设备标识、查询报文与响应字段，使用 BattDock 独立实现。ckb-next、BrimDeck、BatteryTray 与 Linux 用于交叉核对候选。 [固定来源与验证状态](../SUPPORTED_DEVICES.md#12-无线键盘与办公电竞外设专项)
 
 | 参考仓库 | 许可证 | 使用方式与合规说明 |
 | :--- | :--- | :--- |
@@ -18,11 +18,11 @@
 | [`Capi005/batteryonpc`](https://github.com/Capi005/batteryonpc) | **无 LICENSE 文件** | **未复制或移植任何代码**。 |
 | `krisgfx9/Wireless-Device-Battery-Monitor` | 仓库不可访问（HTTP 404） | 核查时仓库不存在，未引用。 |
 
-2026-12-01 巡检从 HeadsetControl 记录 Audeze 的 VID/PID、HID 集合与电量报告参数，沿用 BattDock 的 Airoha RACE 实现。对应源码路径和固定修订见 [支持设备清单](SUPPORTED_DEVICES.md)。
+2026-12-01 巡检从 HeadsetControl 记录 Audeze 的 VID/PID、HID 集合与电量报告参数，沿用 BattDock 的 Airoha RACE 实现。对应源码路径和固定修订见 [支持设备清单](../SUPPORTED_DEVICES.md)。
 
-第二轮从 Linux、HeadsetControl、BatteryTray、OpenMouse、BrimDeck、MyFinder、GamesirBatteryTray、Nova 2 Lite Battery Detection、8bitdo-ultimate2-linux 和 openflydigi 核查硬件标识、报告结构及只读命令。BattDock 按协议事实独立实现。每款设备的源码路径和固定修订见 [第二轮支持设备清单](SUPPORTED_DEVICES.md#8-第二轮新增的无线手柄与外设)。
+第二轮从 Linux、HeadsetControl、BatteryTray、OpenMouse、BrimDeck、MyFinder、GamesirBatteryTray、Nova 2 Lite Battery Detection、8bitdo-ultimate2-linux 和 openflydigi 核查硬件标识、报告结构及只读命令。BattDock 按协议事实独立实现。每款设备的源码路径和固定修订见 [第二轮支持设备清单](../SUPPORTED_DEVICES.md#8-第二轮新增的无线手柄与外设)。
 
-第三轮仅从公开资料提取设备标识、HID 集合、描述符长度、报告 ID 与电量字段。BattDock 独立实现 Input 和 GET_FEATURE 读取。上游源码、注释及捕获文件均未分发。固定文件路径见 [第三轮支持设备清单](SUPPORTED_DEVICES.md#9-第三轮新增的零写入电量协议)。
+第三轮仅从公开资料提取设备标识、HID 集合、描述符长度、报告 ID 与电量字段。BattDock 独立实现 Input 和 GET_FEATURE 读取。上游源码、注释及捕获文件均未分发。固定文件路径见 [第三轮支持设备清单](../SUPPORTED_DEVICES.md#9-第三轮新增的零写入电量协议)。
 
 | 第三轮主要参考 | 固定修订 | 仓库许可证 |
 | :--- | :--- | :--- |
@@ -32,7 +32,7 @@
 | 17iii/eweadn-battery-tray | `7bf6923804767c1328dbe41b4ea7a09166c0583c` | MIT |
 | MoFeng2223/BrimDeck | `d3215210e2f337c93784e862bea9830754030819` | Apache-2.0 |
 
-2026-12-02 耳机专项以 BatteryTray 的 RACE 通知、AirPodsDesktop 的 Continuity 抓包和 MyFinder 的接收器 HID 属性为硬件事实，独立编写 Python 读取。GalaxyBudsClient 和 pslink-libusb 用于核实候选设备的接入边界。上游源码、注释和抓包文件均未随 BattDock 分发。 [专项固定文件与修订](SUPPORTED_DEVICES.md#10-无线耳机与分体耳塞专项扩充)
+2026-12-02 耳机专项以 BatteryTray 的 RACE 通知、AirPodsDesktop 的 Continuity 抓包和 MyFinder 的接收器 HID 属性为硬件事实，独立编写 Python 读取。GalaxyBudsClient 和 pslink-libusb 用于核实候选设备的接入边界。上游源码、注释和抓包文件均未随 BattDock 分发。 [专项固定文件与修订](../SUPPORTED_DEVICES.md#10-无线耳机与分体耳塞专项扩充)
 
 | 耳机专项参考 | 固定修订 | 仓库许可证 |
 | :--- | :--- | :--- |
@@ -42,7 +42,7 @@
 | timschneeb/GalaxyBudsClient | `da9da2783f865b97c560e78c5153bc0228c72674` | GPL-3.0 |
 | Jprnp/pslink-libusb | `c5dc8061a62a23a077cdc62d3ae83c6dab9bc875` | MIT |
 
-2026-12-02 主动只读轮提取公开报告中的硬件标识、报表方向与长度、状态查询字节和电量字段。BattDock 根据协议事实独立实现，未分发上游代码、注释或抓包。 [型号级固定文件与修订](SUPPORTED_DEVICES.md#11-耳机与主流外设主动只读查询扩充)
+2026-12-02 主动只读轮提取公开报告中的硬件标识、报表方向与长度、状态查询字节和电量字段。BattDock 根据协议事实独立实现，未分发上游代码、注释或抓包。 [型号级固定文件与修订](../SUPPORTED_DEVICES.md#11-耳机与主流外设主动只读查询扩充)
 
 | 本轮新增参考 | 固定修订 | 仓库许可证 |
 | :--- | :--- | :--- |

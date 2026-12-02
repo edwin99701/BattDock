@@ -2,7 +2,7 @@
 
 协议参考说明（独立只读 Python 实现，绝不修改设备 EQ/灯光/固件）：
 - 协议字段与报文规范参考自 MIT 许可开源项目 `qu1ncky/BatteryTray`，
-  所有涉及的开源参考及许可证均记录于 `THIRD_PARTY_LICENSES.md`。
+  所有涉及的开源参考及许可证均记录于 `docs/THIRD_PARTY_LICENSES.md`。
 - 对于高频轮询易掉线的型号（如 Razer BlackShark V3）内置 300 秒防断连节流保护。
 """
 

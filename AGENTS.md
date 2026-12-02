@@ -8,15 +8,16 @@
 
 1. **先读文档，再查实况，后动手**：每次新建 BattDock 对话或经历上下文压缩后，必须按以下顺序同步上下文：
    - 自动读取 `AGENTS.md`（长期约束与核心功能保护）
-   - 读取 `PROJECT_CONTEXT.md`（权威技术架构、模块依赖与实现边界）
-   - 读取 `PROGRESS.md`（当前正式版本、分支状态、验证状态与下一阶段建议）
+   - 读取 [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md)（权威技术架构、模块依赖与实现边界）
+   - 读取 [`docs/PROGRESS.md`](docs/PROGRESS.md)（当前正式版本、分支状态、验证状态与下一阶段建议）
    - 涉及外设协议或兼容列表时，读取 `SUPPORTED_DEVICES.md`
-   - 涉及版本发布、打包或回归检查时，读取 `CHANGELOG.md` 与 `RELEASE_CHECKLIST.md`
+   - 涉及版本发布、打包或回归检查时，读取 [更新日志](CHANGELOG.md) 与 [发布检查清单](docs/RELEASE_CHECKLIST.md)
+   - 许可证与早期设计分别见 [第三方许可](docs/THIRD_PARTY_LICENSES.md) 和 [v1.x 历史归档](docs/PROJECT.md)
 2. **以当前源码和 Git 状态为准**：严禁依赖旧对话中未写入文档的临时信息，严禁盲目继承已经完成或过时的开发计划。
-3. **禁止重复造轮子**：严禁重复实现已在 `PROGRESS.md` 标注完成的模块，或无故重写现有稳定 UI、动效与硬件协议。
-4. **阶段收尾同步文档**：每次功能迭代、Bug 修复或版本发布后，必须同步更新 `PROGRESS.md`、`CHANGELOG.md`（涉及架构、规范、设备或发布检查变更时同步更新 `PROJECT_CONTEXT.md`、`AGENTS.md`、`SUPPORTED_DEVICES.md`、`RELEASE_CHECKLIST.md`），并在本地提交干净的 Git commit 作为回滚点。
+3. **禁止重复造轮子**：严禁重复实现已在 `docs/PROGRESS.md` 标注完成的模块，或无故重写现有稳定 UI、动效与硬件协议。
+4. **阶段收尾同步文档**：每次功能迭代、Bug 修复或版本发布后，必须同步更新 `docs/PROGRESS.md`、`CHANGELOG.md`（涉及架构、规范、设备或发布检查变更时同步更新 `docs/PROJECT_CONTEXT.md`、`AGENTS.md`、`SUPPORTED_DEVICES.md`、`docs/RELEASE_CHECKLIST.md`），并在本地提交干净的 Git commit 作为回滚点。
 5. **文档精简零冲突原则**：保持文档高信息密度与跨文件一致，及时清理被新方案替代的过期表述。
-6. **日常测试入口**：Codex 和 Antigravity 均使用仓库根目录的 `build_test.ps1` 运行测试构建、独立回归和 QA。单测使用 `-Package None`，自定义 QA 使用 `-QaScript`。自动回收边界见第十节和 [测试产物说明](TEST_ARTIFACTS.md)。
+6. **日常测试入口**：Codex 和 Antigravity 均使用仓库根目录的 `build_test.ps1` 运行测试构建、独立回归和 QA。单测使用 `-Package None`，自定义 QA 使用 `-QaScript`。自动回收边界见第十节和 [测试产物说明](docs/TEST_ARTIFACTS.md)。
 
 ---
 
@@ -78,11 +79,11 @@
 1. **语言规范**：交流、文档、注释、UI 文案与汇报统一使用**简体中文**；代码标识符、命令、API 与官方设备英文型号保留英文。
 2. **品牌单一真值来源**：正式产品名统一为 **`BattDock`**，主程序统一为 **`BattDock.exe`**，所有品牌常量集中于 `brand.py`，禁止在其他模块分散硬编码。
 3. **内部模块命名原则**：不为了追求表面一致而批量重命名职责清晰的内部 Python 模块（如 `mouse_battery_app.py`、`vgn_battery.py`、`app_config.py`、`tray_icon.py`、`floating_widget.py`、`updater.py`）；仅清理或规范对外暴露的产品名、程序名、安装包、快捷方式与文档。
-4. **双窗口与交互约定**：
-   - 浅色 / 深色 / 跟随系统双主题；主窗口 `760×480`（工作区居中）、独立设置窗口 `840×742`（以主窗口居中、关闭隐藏复用、每次打开默认进入「常规设置」）。
-   - 设置窗口标题栏仅保留返回箭头 `←` 与「设置」文字（无齿轮图标）；左侧 6 分类导航栏及其图标、选中动效保持原样；宽屏/最大化（`>= 1040px`）右侧内容区自动扩展并居中平衡（最大 `860px`）。
+4. **单窗口与交互约定**：
+   - 浅色 / 深色 / 跟随系统双主题；主视图和设置视图共用默认 `800×520` 的窗口，设置通过顶部入口切换。
+   - 保留设置页左侧 6 分类及 Fluent 导航指示条，继续支持宽屏内容区自适应。
    - 设备管理页采用可折叠行式卡片，多设备显示左侧六点拖拽手柄（单设备隐藏）；严禁向普通用户界面暴露底层协议名（仅保留于诊断报告）。
-   - 支持设备清单为设置窗口内独立子页面，面向用户隐藏测试状态标签；真实测试状态保留于 `SUPPORTED_DEVICES.md` 与诊断报告。
+   - 支持设备清单为设置视图内独立子页面，面向用户隐藏测试状态标签；真实测试状态保留于 `SUPPORTED_DEVICES.md` 与诊断报告。
    - 全局采用轻量 Ease-Out / Ease-In-Out 动效。循环动效限于主页面自动监控运行时的绿点和充电中的闪电，遵循「界面动画」开关、Windows 系统减少动画偏好和页面可见状态。禁止弹簧回弹。
 5. **图标统一规范**：
    - 设备类型图标（鼠标/耳机/键盘）统一由 `device_icons.py` + `assets/icons/*.svg` 提供 24×24 纯黑白单色实心剪影，全局一致应用于主窗口、悬浮窗、低电量弹窗、设备管理与支持设备清单。
@@ -99,7 +100,7 @@
 1. **最低兼容基线**：Windows 10 22H2 x64 及以上与 Windows 11 x64；严禁引入仅 Win11 可用的 Mica / Acrylic 硬依赖。
 2. **跨版本圆角与无边框保护（切勿破坏）**：
    - **Windows 11（Build `>= 22000`）**：`shadow=True` + 原生 `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` + `DWMWA_BORDER_COLOR = NONE`。
-   - **Windows 10（Build `< 22000`）**：主/设置窗口必须传 `shadow=is_windows_11()`（即 Win10 下 `False`），`apply_window_rounded_corners()` 显式设 `DWMWA_NCRENDERING_POLICY = DWMNCRP_DISABLED` 并清零 `DwmExtendFrameIntoClientArea(0,0,0,0)`，再以显式 64 位 `HRGN` 签名的 `CreateRoundRectRgn(0, 0, w+1, h+1, diam, diam)` + `SetWindowRgn` 按显示器真实 DPI 裁剪；最大化时清除区域，最小化 `IsIconic` 时跳过重算；前端 `:root[data-os="win10"]` 配合 `--ui-zoom` 反向补偿圆角并对齐 `body` 边框色。
+   - **Windows 10（Build `< 22000`）**：主窗口必须传 `shadow=is_windows_11()`（即 Win10 下 `False`），`apply_window_rounded_corners()` 显式设 `DWMWA_NCRENDERING_POLICY = DWMNCRP_DISABLED` 并清零 `DwmExtendFrameIntoClientArea(0,0,0,0)`，再以显式 64 位 `HRGN` 签名的 `CreateRoundRectRgn(0, 0, w+1, h+1, diam, diam)` + `SetWindowRgn` 按显示器真实 DPI 裁剪；最大化时清除区域，最小化 `IsIconic` 时跳过重算；前端 `:root[data-os="win10"]` 配合 `--ui-zoom` 反向补偿圆角并对齐 `body` 边框色。
 3. **开机静默自启**：通过 `--background` 静默驻留系统托盘，启动时不弹出任何窗口。
 
 ---
@@ -117,8 +118,8 @@
 3. **两套更新说明规范**：
    - **`update-summary.json`**：3–5 条面向普通用户的简明中文条目（每条尽量 `<= 25` 字，零 Markdown/源码名/提交号/HTML 标签），重大提醒写入 `important_notice`。
    - **GitHub Release 正文**：清爽纯文本排版，严禁使用 `•`、`###`/`####`、`-`/`*`、`**`、反引号及顶部的 `<!-- BATTDOCK_SUMMARY_START -->` HTML 注释，统一使用简洁中文小节标题、自然数字编号与干净段落。
-4. **发布门禁**：每次正式发布前必须逐项核对 `RELEASE_CHECKLIST.md`，完成全量单元测试、隐私/敏感信息扫描（零本机路径、零密钥/Token、不提交参考 PNG 原图），采用 `Draft Release → 核验全部资产 → 正式发布为 Latest → 线上验证更新接口与直链 HTTP 200` 流程。
-5. **安全边界与开源合规**：严禁修改项目目录外个人文件或系统核心设置；严禁从 GPL-3.0 或无 LICENSE 仓库复制代码，所有合规参考记录于 `THIRD_PARTY_LICENSES.md`。
+4. **发布门禁**：每次正式发布前必须逐项核对 `docs/RELEASE_CHECKLIST.md`，完成全量单元测试、隐私/敏感信息扫描（零本机路径、零密钥/Token、不提交参考 PNG 原图），采用 `Draft Release → 核验全部资产 → 正式发布为 Latest → 线上验证更新接口与直链 HTTP 200` 流程。
+5. **安全边界与开源合规**：严禁修改项目目录外个人文件或系统核心设置；严禁从 GPL-3.0 或无 LICENSE 仓库复制代码，所有合规参考记录于 `docs/THIRD_PARTY_LICENSES.md`。
 
 ---
 
@@ -139,7 +140,7 @@
 
 ### 3. 第三阶段：经用户明确批准后的正式发布流程与标准命令规范
 **仅在用户明确同意正式发布，且全部发布前置条件满足（自动化测试通过、构建成功、程序可正常启动、核心功能回归通过、配置与旧版升级兼容、资产完整无阻断问题）时**，才可执行：
-- **版本号判定与同步**：核实当前分支为 `master`、工作区状态及线上最新正式 Release Tag，按语义化版本更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss`、`CHANGELOG.md`、`PROGRESS.md`、`PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
+- **版本号判定与同步**：核实当前分支为 `master`、工作区状态及线上最新正式 Release Tag，按语义化版本更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss`、`CHANGELOG.md`、`docs/PROGRESS.md`、`docs/PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
 - **正式测试与构建**：运行 `powershell -NoProfile -ExecutionPolicy Bypass -File ./build_release.ps1`（自动跑通全量单元测试、PyInstaller 打包、Inno Setup 编译、ZIP 打包与 `SHA256SUMS.txt` 生成），生成 `release/assets_vX.Y.Z/update-summary.json` 与纯文本 `RELEASE_NOTES_vX.Y.Z.md`，完成编译版启动与 ZIP/SHA-256 验收。
 - **受控提交与打标（严禁多行拼接、`Write-Host` 包装、`$(...)` 替换、`git -c` 及 `git add -A`/`.`，严禁纳入未跟踪参考 PNG）**：
   - 显式暂存已跟踪改动及经确认的新源码文件
@@ -179,7 +180,7 @@
 - 当前及历史正式版本的安装包、便携版与 Release 资产（`release/assets_v*`）；
 - 正式版本源码、Git 提交记录、分支与 Tag；
 - 历史备份与必要回滚目录（如 `archive/` 整目录不擅自删除）；
-- `AGENTS.md`、`PROJECT_CONTEXT.md`、`PROGRESS.md`、`SUPPORTED_DEVICES.md`、`RELEASE_CHECKLIST.md`、`CHANGELOG.md` 等全部项目文档；
+- `AGENTS.md`、`docs/PROJECT_CONTEXT.md`、`docs/PROGRESS.md`、`SUPPORTED_DEVICES.md`、`docs/RELEASE_CHECKLIST.md`、`CHANGELOG.md` 等全部项目文档；
 - 正式图标、品牌素材、设备图标及本地参考图片（`极简白色电脑图标组.png`、`黑底白色外设图标目录.png`）；
 - 用户配置（`config.json`、`%LOCALAPPDATA%\BattDock\`）、设备数据及个人文件；
 - 尚未完成的开发/测试所需文件、未提交的源码修改；
@@ -194,6 +195,6 @@
 ## 十、Codex 与 Antigravity 共用测试产物规则
 
 1. 两个工具均以本仓库根目录的本文件为准。测试构建、独立回归及 QA 统一使用 `build_test.ps1`。纯单测使用 `-Package None`，QA 使用 `-QaScript`。任何新增测试流程都通过该入口登记。
-2. 主仓库和关联工作树共同使用 `release/test_builds/managed/`。解压、运行、临时配置和构建缓存写入本次 scratch，截图、日志和最小复现写入 evidence。详情见 [测试产物说明](TEST_ARTIFACTS.md)。
+2. 主仓库和关联工作树共同使用 `release/test_builds/managed/`。解压、运行、临时配置和构建缓存写入本次 scratch，截图、日志和最小复现写入 evidence。详情见 [测试产物说明](docs/TEST_ARTIFACTS.md)。
 3. 仅授权清理器在该根目录内删除登记过、路径复核通过且未占用的 scratch 和达到配额的明确成功测试包。成功及时回收 scratch，保留最近两次成功打包。失败保留最近三次完整现场，较早失败仅回收 scratch。报告、校验记录、证据和失败包保留。
 4. `cleanup_test_artifacts.ps1` 默认预览，`-Execute` 按相同规则执行。正式发布构建、旧目录、用户配置和 Git 分支、标签、工作树沿用原有保护规则。
