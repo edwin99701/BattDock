@@ -2522,6 +2522,11 @@ class MouseBatteryApp:
                 raw_t = [max(1, min(95, int(v))) for v in clean_updates["custom_tiers"] if isinstance(v, (int, float))]
                 # 保证严格递减顺序（t1 > t2 > t3），避免无效重复档位
                 clean_updates["custom_tiers"] = sorted(set(raw_t), reverse=True)
+            if "custom_tiers_states" in clean_updates and isinstance(clean_updates["custom_tiers_states"], list):
+                raw_s = [bool(x) for x in clean_updates["custom_tiers_states"][:3]]
+                while len(raw_s) < 3:
+                    raw_s.append(True)
+                clean_updates["custom_tiers_states"] = raw_s
             self._apply_pref_updates_with_peers(str(device_id), clean_updates)
             if "custom_icon" in clean_updates:
                 self._cleanup_unused_custom_icons()

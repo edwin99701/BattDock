@@ -82,6 +82,7 @@ class DevicePreference:
     order: int = 1000  # 显示排序权重（越小越靠前）
     custom_tiers_enabled: bool = False  # 是否覆盖全局提醒阈值
     custom_tiers: list[int] = field(default_factory=lambda: [30, 20, 10])
+    custom_tiers_states: list[bool] = field(default_factory=lambda: [True, True, True])
     custom_icon: str = ""  # "" 默认自动 | "builtin:<key>" | "file:<filename>"
 
 
@@ -168,6 +169,16 @@ def get_floating_config(cfg: AppConfig) -> FloatingWidgetConfig:
     return FloatingWidgetConfig(**{k: v for k, v in raw.items() if k in valid})
 
 
+def normalize_tier_states(raw: Any) -> list[bool]:
+    """规范化三级提醒独立开关状态为长度 3 的布尔列表（向后兼容旧配置默认全开启）。"""
+    if not isinstance(raw, (list, tuple)):
+        return [True, True, True]
+    out = [bool(x) for x in list(raw)[:3]]
+    while len(out) < 3:
+        out.append(True)
+    return out
+
+
 def get_device_pref(
     cfg: AppConfig,
     device_id: str,
@@ -181,6 +192,7 @@ def get_device_pref(
     valid = DevicePreference.__dataclass_fields__.keys()
     pref = DevicePreference(**{k: v for k, v in raw.items() if k in valid})
     pref.custom_icon = normalize_custom_icon_value(pref.custom_icon)
+    pref.custom_tiers_states = normalize_tier_states(pref.custom_tiers_states)
 
     # 双模合卡偏好继承：主 ID 尚未配置或某项为默认值时，自动回退读取配对通道已保存的头像/别名/排序/阈值
     for alt_id in alt_ids or ():
@@ -191,6 +203,7 @@ def get_device_pref(
             continue
         alt_pref = DevicePreference(**{k: v for k, v in alt_raw.items() if k in valid})
         alt_pref.custom_icon = normalize_custom_icon_value(alt_pref.custom_icon)
+        alt_pref.custom_tiers_states = normalize_tier_states(alt_pref.custom_tiers_states)
         if not raw:
             pref = alt_pref
             raw = alt_raw
@@ -204,6 +217,7 @@ def get_device_pref(
         if (not pref.custom_tiers_enabled) and alt_pref.custom_tiers_enabled:
             pref.custom_tiers_enabled = True
             pref.custom_tiers = list(alt_pref.custom_tiers)
+            pref.custom_tiers_states = list(alt_pref.custom_tiers_states)
         if (not pref.hidden) and alt_pref.hidden:
             pref.hidden = True
         if pref.monitor_enabled and (not alt_pref.monitor_enabled):
@@ -215,6 +229,7 @@ def get_device_pref(
             if cid and cid in cfg.device_alert_tiers:
                 pref.custom_tiers_enabled = True
                 pref.custom_tiers = normalize_tiers(cfg.device_alert_tiers[cid])
+                pref.custom_tiers_states = [True, True, True]
                 break
     return pref
 
@@ -227,6 +242,8 @@ def set_device_pref(cfg: AppConfig, device_id: str, updates: dict[str, Any]) -> 
         if hasattr(cur, k):
             if k == "custom_tiers":
                 setattr(cur, k, normalize_tiers(v))
+            elif k == "custom_tiers_states":
+                setattr(cur, k, normalize_tier_states(v))
             elif k == "order":
                 setattr(cur, k, int(v))
             elif k in ("hidden", "monitor_enabled", "custom_tiers_enabled"):
@@ -263,7 +280,7 @@ def get_device_tiers(
     device_id: str,
     alt_ids: tuple[str, ...] = (),
 ) -> list[int]:
-    """获取指定设备实际生效的低电量提醒档位（设备独立设置优先于全局设置，支持双模合卡继承）。"""
+    """获取指定设备实际生效的低电量提醒档位（设备独立设置与每级开关优先于全局设置，支持双模合卡继承）。"""
     if not cfg.alerts_master_enabled:
         return []
     if device_id:
@@ -271,7 +288,9 @@ def get_device_tiers(
         if not pref.monitor_enabled:
             return []
         if pref.custom_tiers_enabled:
-            return normalize_tiers(pref.custom_tiers)
+            tiers = normalize_tiers(pref.custom_tiers)
+            states = normalize_tier_states(pref.custom_tiers_states)
+            return [t for i, t in enumerate(tiers) if (states[i] if i < len(states) else True)]
     return get_global_active_tiers(cfg)
 
 

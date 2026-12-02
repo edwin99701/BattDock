@@ -510,6 +510,37 @@ class TestV310Stage1AlertIsolationAndReleaseMode(unittest.TestCase):
             self.assertFalse(mock_dispatch.call_args.kwargs["is_test"])
             self.assertEqual(mock_dispatch.call_args.kwargs["device_id"], "real:1")
 
+    def test_device_custom_tiers_sync_with_global_tier_ui_and_switches(self):
+        # 1) 单设备独立三级开关与阈值过滤：关闭某一级后不再触发该级提醒，旧配置无 states 字段向后兼容全开
+        cfg = AppConfig()
+        set_device_pref(cfg, "dev:kb", {
+            "custom_tiers_enabled": True,
+            "custom_tiers": [40, 20, 10],
+            "custom_tiers_states": [False, True, True],
+        })
+        self.assertEqual(get_device_tiers(cfg, "dev:kb"), [20, 10])
+
+        # 双模合卡同步继承每级独立开关状态
+        inherited = get_device_pref(cfg, "dev:kb-wireless", alt_ids=("dev:kb",))
+        self.assertEqual(inherited.custom_tiers_states, [False, True, True])
+        self.assertEqual(get_device_tiers(cfg, "dev:kb-wireless", alt_ids=("dev:kb",)), [20, 10])
+
+        # 向后兼容：旧 config.json 未包含 custom_tiers_states 时默认三级全部开启
+        cfg.device_prefs["dev:legacy"] = {"custom_tiers_enabled": True, "custom_tiers": [35, 25, 10]}
+        self.assertEqual(get_device_pref(cfg, "dev:legacy").custom_tiers_states, [True, True, True])
+        self.assertEqual(get_device_tiers(cfg, "dev:legacy"), [35, 25, 10])
+
+        # 2) 前端合同：设备管理独立提醒阈值与「电量提醒」页文案、下拉控件和开关完全一致
+        html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("function toggleTierRule(idx)", html)
+        self.assertIn("function enableDevCustomTiers(did)", html)
+        self.assertIn("function updateDevTier(did, idx, newVal)", html)
+        self.assertIn("function toggleDevTierRule(did, idx)", html)
+        self.assertNotIn("一级提醒（电量预警）", html)
+        self.assertNotIn("二级提醒（电量偏低）", html)
+        self.assertNotIn("三级提醒（电量紧急）", html)
+        self.assertIn("cs-dev-tier-", html)
+
 
 if __name__ == "__main__":
     unittest.main()
