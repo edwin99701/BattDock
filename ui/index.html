@@ -2046,7 +2046,7 @@
         <section id="page-alerts" class="page">
           <div class="page-header">
             <div class="page-title">电量提醒</div>
-            <button class="btn btn-sm" onclick="window.pywebview?.api?.test_low_battery();showToast('已触发测试低电量提醒')">测试提醒</button>
+            <button id="btnTestAlert" class="btn btn-sm" onclick="window.pywebview?.api?.test_low_battery();showToast('已触发测试低电量提醒')">测试提醒</button>
           </div>
 
           <div class="settings-stack">
@@ -2493,10 +2493,13 @@
     _renderDevIconBox(el, dev);
 
     const conn = escHtml(dev.connection_label || "");
-    const isStale = Boolean(dev.stale || !dev.online);
+    const retainedSleep = Boolean(
+      dev.connected && dev.asleep && (dev.retained_sleep || (dev.live_percent !== null && dev.live_percent !== undefined))
+    );
+    const isStale = Boolean((dev.stale || !dev.online) && !retainedSleep);
     const livePct = isStale ? null : (dev.live_percent !== undefined ? dev.live_percent : dev.percent);
     const hasPct = livePct !== null && livePct !== undefined;
-    const fullyCharged = dev.full || (dev.charging && hasPct && livePct >= 100);
+    const fullyCharged = !retainedSleep && (dev.full || (dev.charging && hasPct && livePct >= 100));
     const isCharging = dev.connected && !dev.asleep && !isStale && dev.charging && !fullyCharged;
     const chargeStatus = `<span class="chg-inline${isCharging ? " is-charging" : ""}">${ICONS.bolt}<span>${fullyCharged ? "已充满" : "充电中"}</span></span>`;
 
@@ -2506,6 +2509,8 @@
         subHtml = conn ? `<span>${conn}</span><span>·</span>${chargeStatus}` : chargeStatus;
       } else if (!dev.connected) {
         subHtml = conn ? `<span>${conn}</span><span>·</span><span>未连接</span>` : `<span>未连接</span>`;
+      } else if (retainedSleep) {
+        subHtml = conn ? `<span>${conn}</span><span>·</span><span>休眠中</span>` : `<span>休眠中</span>`;
       } else if (isStale) {
         const staleLabel = dev.asleep ? "休眠中" : "读取失败";
         subHtml = conn ? `<span>${conn}</span><span>·</span><span>${staleLabel}</span>` : `<span>${staleLabel}</span>`;
@@ -2519,9 +2524,9 @@
       }
       const sb = dev.sub_batteries;
       const parts = [
-        ["left", isStale ? null : sb.left_percent, isStale ? false : sb.left_charging],
-        ["right", isStale ? null : sb.right_percent, isStale ? false : sb.right_charging],
-        ["case", isStale ? null : sb.case_percent, isStale ? false : sb.case_charging],
+        ["left", isStale ? null : sb.left_percent, (isStale || retainedSleep) ? false : sb.left_charging],
+        ["right", isStale ? null : sb.right_percent, (isStale || retainedSleep) ? false : sb.right_charging],
+        ["case", isStale ? null : sb.case_percent, (isStale || retainedSleep) ? false : sb.case_charging],
       ];
       parts.forEach(([key, pct, chg]) => {
         const item = el.querySelector(`.sub-item[data-part="${key}"]`);
@@ -2550,7 +2555,7 @@
     else if (fullyCharged || isCharging) statePart = chargeStatus;
     else if (!dev.online && !hasPct) statePart = `<span>未连接</span>`;
 
-    if (isStale && dev.percent !== null && dev.percent !== undefined) {
+    if (isStale && !retainedSleep && dev.percent !== null && dev.percent !== undefined) {
       const refTime = dev.last_success_str ? ` (${escHtml(dev.last_success_str)})` : "";
       statePart = statePart
         ? `${statePart}<span>·</span><span class="tabular-nums">上次 ${dev.percent}%${refTime}</span>`
@@ -3474,7 +3479,11 @@
     }
     setCustomSelectOptions("cs-poll", basePolls, String(pollSec));
 
-    // 电量提醒
+    // 电量提醒（正式打包版自动隐藏测试提醒按钮，仅保留提示音试听）
+    const btnTestAlert = document.getElementById("btnTestAlert");
+    if (btnTestAlert) {
+      btnTestAlert.style.display = state.show_test_alert_btn === false ? "none" : "";
+    }
     setSw("sw-alertMaster", cfg.alerts_master_enabled);
     const rules = cfg.tier_rules || [];
     for (let i = 0; i < 3; i++) {

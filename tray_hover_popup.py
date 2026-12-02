@@ -44,22 +44,23 @@ from floating_widget import (
     set_layered_window_alpha,
     set_window_topmost_noactivate,
 )
-from providers.base import KIND_OTHER
+from providers.base import KIND_OTHER, has_retained_sleep_battery
 
-# 统一 Windows 原生状态面板视觉规范常量（逻辑 DIP）
-POPUP_MIN_WIDTH_DIP = 232
-POPUP_SINGLE_MAX_WIDTH_DIP = 336
-POPUP_MAX_WIDTH_DIP = 336
-POPUP_ROW_HEIGHT_DIP = 32
-POPUP_STATUS_HEIGHT_DIP = 13
-POPUP_PAD_X_DIP = 14
+# 统一 Windows 原生紧凑状态面板视觉规范常量（逻辑 DIP）
+POPUP_MIN_WIDTH_DIP = 195
+POPUP_SINGLE_MAX_WIDTH_DIP = 264
+POPUP_MAX_WIDTH_DIP = 276
+POPUP_ROW_HEIGHT_DIP = 28
+POPUP_STATUS_HEIGHT_DIP = 0
+POPUP_PAD_X_DIP = 10
 POPUP_PAD_Y_DIP = 6
-POPUP_RADIUS_DIP = 10
-POPUP_ICON_DIP = 20
-POPUP_ICON_GAP_DIP = 10
+POPUP_MULTI_PAD_Y_DIP = 8
+POPUP_RADIUS_DIP = 8
+POPUP_ICON_DIP = 16
+POPUP_ICON_GAP_DIP = 8
 POPUP_VALUE_GAP_DIP = 12
-POPUP_VALUE_MIN_DIP = 44
-POPUP_FONT_PX = {"name": 13, "status": 11, "pct": 16}
+POPUP_VALUE_MIN_DIP = 36
+POPUP_FONT_PX = {"name": 13, "status": 12, "pct": 13}
 POPUP_MAX_VISIBLE_ROWS = 6
 POPUP_ANCHOR_GAP_DIP = 8
 POPUP_WORKAREA_MARGIN_DIP = 8
@@ -101,20 +102,12 @@ class TrayHoverRow:
 
     @property
     def status_text(self) -> str:
-        return {
-            "charging": "充电中",
-            "full": "已充满",
-            "offline": "离线",
-            "sleep": "休眠中",
-            "held": "上次电量",
-            "held_sleep": "休眠中 · 上次电量",
-            "stale": "数据过期",
-            "unknown": "电量未知",
-        }.get(self.alert_level, "")
+        """单行紧凑布局绝不另起第二行状态副文本（所有休眠/充电/离线状态均同行展示于 value_text）。"""
+        return ""
 
 
 def get_tray_live_percent(device: Any) -> Optional[int]:
-    """托盘图标与浮层使用同一有效电量规则。"""
+    """托盘图标与浮层使用同一实时有效电量规则（排除休眠与过期缓存）。"""
     if not device or not device.connected or not device.online or device.asleep or getattr(device, "stale", False):
         return None
     if device.percent is None:
@@ -122,12 +115,35 @@ def get_tray_live_percent(device: Any) -> Optional[int]:
     return max(0, min(100, int(device.percent)))
 
 
+def get_tray_display_percent(
+    device: Any,
+    held_percents: Optional[dict[str, int]] = None,
+) -> Optional[int]:
+    """托盘图标与浮层展示电量：优先实时电量，其次休眠前保留电量，仅真断连或从未读到返回 None。"""
+    live = get_tray_live_percent(device)
+    if live is not None:
+        return live
+    if has_retained_sleep_battery(device):
+        return max(0, min(100, int(device.percent)))
+    if device is not None and getattr(device, "connected", False) and held_percents:
+        did = str(getattr(device, "device_id", "") or "")
+        held = held_percents.get(did)
+        if held is not None:
+            return max(0, min(100, int(held)))
+    return None
+
+
 _EMPTY_ROW = TrayHoverRow("", KIND_OTHER, "暂无已连接设备", None, False, False, False, False,
                           False, False, "unknown", "—", False)
 
 
+def _popup_pad_y_dip(vis_count: int) -> int:
+    return POPUP_PAD_Y_DIP if vis_count <= 1 else POPUP_MULTI_PAD_Y_DIP
+
+
 def _row_height_dip(row: TrayHoverRow) -> int:
-    return POPUP_ROW_HEIGHT_DIP + (POPUP_STATUS_HEIGHT_DIP if row.device_id and row.status_text else 0)
+    del row
+    return POPUP_ROW_HEIGHT_DIP
 
 
 def build_tray_hover_rows(
@@ -138,7 +154,7 @@ def build_tray_hover_rows(
     held_mouse_percents: Optional[dict[str, int]] = None,
     custom_icons: Optional[dict[str, str]] = None,
 ) -> list[TrayHoverRow]:
-    """将统一设备管理层的 DeviceBattery 列表转换为紧凑悬停浮层行列表（绝不伪造实时电量）。"""
+    """将统一设备管理层的 DeviceBattery 列表转换为单行紧凑悬停浮层行列表。"""
     from providers.device_naming import resolve_tray_hover_device_names
 
     hidden = hidden_ids or set()
@@ -148,7 +164,7 @@ def build_tray_hover_rows(
     if not visible_devs:
         return []
 
-    names = resolve_tray_hover_device_names(visible_devs, aliases=aliases, include_brand=True, use_full_name=True)
+    names = resolve_tray_hover_device_names(visible_devs, aliases=aliases, include_brand=True, use_full_name=False)
     rows: list[TrayHoverRow] = []
     for dev, disp_name in zip(visible_devs, names):
         did = str(getattr(dev, "device_id", "") or "")
@@ -157,7 +173,12 @@ def build_tray_hover_rows(
         asleep = bool(dev.asleep)
         stale = bool(getattr(dev, "stale", False))
         live_pct = get_tray_live_percent(dev)
-        held_pct = held_percents.get(did) if connected and live_pct is None else None
+        sleep_retained = max(0, min(100, int(dev.percent))) if has_retained_sleep_battery(dev) else None
+        held_pct = (
+            sleep_retained
+            if sleep_retained is not None
+            else (held_percents.get(did) if connected and live_pct is None else None)
+        )
         pct = live_pct if live_pct is not None else held_pct
         charging = live_pct is not None and bool(dev.charging)
         full = live_pct is not None and bool(dev.full)
@@ -166,12 +187,16 @@ def build_tray_hover_rows(
         if pct is None:
             if not connected:
                 level = "offline"
+                value_text = "离线 · —"
             elif asleep:
                 level = "sleep"
+                value_text = "休眠 · —"
             elif stale:
                 level = "stale"
+                value_text = "—"
             else:
                 level = "unknown"
+                value_text = "—"
         else:
             t1, t2, t3 = tier_lookup(did) if tier_lookup is not None else (30, 20, 10)
             if pct <= t3:
@@ -180,16 +205,27 @@ def build_tray_hover_rows(
                 low_tier = "tier2"
             elif pct <= t1:
                 low_tier = "tier1"
-            if held_pct is not None:
-                level = "held_sleep" if asleep else "held"
+            if asleep:
+                level = "held_sleep"
+                value_text = f"休眠 · {pct}%"
+            elif held_pct is not None:
+                level = "held"
+                value_text = f"{pct}%"
+            elif full:
+                level = "full"
+                value_text = f"{pct}%"
+            elif charging:
+                level = "charging"
+                value_text = f"充电 · {pct}%"
             else:
-                level = "full" if full else "charging" if charging else low_tier or "normal"
+                level = low_tier or "normal"
+                value_text = f"{pct}%"
 
         rows.append(TrayHoverRow(
             device_id=did, kind=canonical_device_icon_kind(getattr(dev, "kind", KIND_OTHER)),
             name=disp_name, percent=pct, charging=charging, full=full, connected=connected,
             online=online, asleep=asleep, stale=stale, alert_level=level,
-            value_text="—" if pct is None else f"{pct}%", show_bolt=charging and not full, low_tier=low_tier,
+            value_text=value_text, show_bolt=charging and not full, low_tier=low_tier,
             custom_icon=str(custom_map.get(did, "") or ""),
         ))
     return rows
@@ -201,7 +237,7 @@ def compute_popup_logical_size(
     *,
     scroll_offset: int = 0,
 ) -> tuple[int, int, int, bool]:
-    """计算内容宽度和当前可见设备的实际高度。"""
+    """计算紧凑单行面板的逻辑宽度与高度（单设备约 195×40，多设备行高 28px）。"""
     eff_rows = rows or [_EMPTY_ROW]
     vis_count = min(len(eff_rows), POPUP_MAX_VISIBLE_ROWS)
     scrollable = len(eff_rows) > vis_count
@@ -210,20 +246,24 @@ def compute_popup_logical_size(
         total = 0.0
         for ch in txt:
             if ord(ch) > 127:
-                total += 12.5
+                total += 12.2
             elif ch.isupper():
-                total += 8.2
+                total += 7.8
             elif ch.isdigit() or ch == "%":
-                total += 7.8 if is_num else 7.4
+                total += 7.2 if is_num else 7.0
             elif ch == " ":
-                total += 4.2
+                total += 3.8
             else:
-                total += 6.6
+                total += 6.2
         return total
 
     mfn = measure_text_dip or _default_measure
-    max_name_w = max((mfn(r.name, False) for r in eff_rows), default=90.0)
-    max_val_w = max(mfn("100%", True), POPUP_VALUE_MIN_DIP)
+    max_name_w = max((mfn(r.name, False) for r in eff_rows), default=86.0)
+    max_val_w = max(
+        max((mfn(r.value_text, r.value_text.isascii()) for r in eff_rows if r.device_id), default=0.0),
+        mfn("100%", True),
+        POPUP_VALUE_MIN_DIP,
+    )
 
     scroll_w = 8 if scrollable else 0
     needed_w = (
@@ -238,7 +278,8 @@ def compute_popup_logical_size(
     max_w = POPUP_SINGLE_MAX_WIDTH_DIP if vis_count == 1 else POPUP_MAX_WIDTH_DIP
     width_dip = max(POPUP_MIN_WIDTH_DIP, min(max_w, int(needed_w)))
     offset = max(0, min(scroll_offset, len(eff_rows) - vis_count))
-    height_dip = POPUP_PAD_Y_DIP * 2 + sum(_row_height_dip(r) for r in eff_rows[offset:offset + vis_count])
+    pad_y_dip = _popup_pad_y_dip(vis_count)
+    height_dip = pad_y_dip * 2 + sum(_row_height_dip(r) for r in eff_rows[offset:offset + vis_count])
     return width_dip, height_dip, vis_count, scrollable
 
 
@@ -518,7 +559,11 @@ def _palette(is_dark: bool) -> dict[str, tuple[int, int, int]]:
 def _row_value_rgb(row: TrayHoverRow, pal: dict[str, tuple[int, int, int]]) -> tuple[int, int, int]:
     if row.percent is None:
         return pal["muted"]
-    return pal.get(row.low_tier or row.alert_level, pal["normal"])
+    if row.alert_level in ("charging", "full"):
+        return pal[row.alert_level]
+    if row.low_tier:
+        return pal.get(row.low_tier, pal["normal"])
+    return pal["normal"]
 
 
 def _query_monitor_metrics_for_point(pt: tuple[int, int]) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int], float]:
@@ -838,7 +883,7 @@ class TrayHoverPopup:
             self._font_cache.move_to_end(key)
             return cached
         family = resolve_winforms_font_family(numeric=(role == "pct"))
-        style = FontStyle.Regular if role == "status" else FontStyle.Bold
+        style = FontStyle.Regular
         fnt = Font(family, float(pt_px), style, GraphicsUnit.Pixel)
         self._font_cache[key] = fnt
         self._font_cache.move_to_end(key)
@@ -994,7 +1039,7 @@ class TrayHoverPopup:
                     self._rows, measure_text_dip=_measure_dip, scroll_offset=self._scroll_offset
                 )
                 pw = max(160, int(round(w_dip * scale)))
-                ph = max(40, int(round(h_dip * scale)))
+                ph = max(36, int(round(h_dip * scale)))
 
                 px, py = compute_hover_popup_rect(
                     icon_rect=anchor_rect,
@@ -1114,10 +1159,9 @@ class TrayHoverPopup:
         tmr.Start()
 
     def _paint_surface(self, g, width: int, height: int) -> None:
-        """双缓冲单表面绘制整张紧凑电量浮层（零子控件、抗锯齿图标与清晰的电量右对齐排版）。"""
+        """双缓冲单表面绘制极简紧凑单行电量浮层（16px 图标 + 短名 + 右对齐等宽百分比基线对齐）。"""
         from System.Drawing import (
             Color,
-            Pen,
             RectangleF,
             SolidBrush,
             StringAlignment,
@@ -1143,21 +1187,18 @@ class TrayHoverPopup:
         rows = self._rows or [_EMPTY_ROW]
 
         total_rows = len(rows)
+        vis_count = min(total_rows, POPUP_MAX_VISIBLE_ROWS)
         scrollable = total_rows > POPUP_MAX_VISIBLE_ROWS
         visible_rows = rows[self._scroll_offset : self._scroll_offset + POPUP_MAX_VISIBLE_ROWS]
         pad_x = round(POPUP_PAD_X_DIP * sc)
-        pad_y = round(POPUP_PAD_Y_DIP * sc)
+        pad_y_dip = _popup_pad_y_dip(vis_count)
+        pad_y = round(pad_y_dip * sc)
         icon_px = round(POPUP_ICON_DIP * sc)
         right_edge = width - pad_x - (round(8 * sc) if scrollable else 0)
-        val_col_w = round(POPUP_VALUE_MIN_DIP * sc)
-        val_x = right_edge - val_col_w
         name_x = pad_x + icon_px + round(POPUP_ICON_GAP_DIP * sc)
-        name_w = max(1, val_x - round(POPUP_VALUE_GAP_DIP * sc) - name_x)
-        label_h = round(18 * sc)
-        status_h = round(15 * sc)
+        gap_px = round(POPUP_VALUE_GAP_DIP * sc)
 
         name_font = self._get_font_ui("name", sc)
-        status_font = self._get_font_ui("status", sc)
         pct_font = self._get_font_ui("pct", sc)
 
         sf_left = StringFormat()
@@ -1172,19 +1213,27 @@ class TrayHoverPopup:
         sf_right.FormatFlags = StringFormatFlags.NoWrap
 
         try:
-            row_y_dip = POPUP_PAD_Y_DIP
-            for idx, row in enumerate(visible_rows):
+            min_val_w = float(round(POPUP_VALUE_MIN_DIP * sc))
+            max_val_w = min_val_w
+            for row in visible_rows:
+                if row.device_id and row.value_text:
+                    vf = pct_font if row.value_text.isascii() else name_font
+                    try:
+                        measured = float(g.MeasureString(row.value_text, vf, 1000, sf_right).Width) + 2.0 * sc
+                    except Exception:
+                        measured = min_val_w
+                    if measured > max_val_w:
+                        max_val_w = measured
+            val_col_w = min(int(math.ceil(max_val_w)), max(int(min_val_w), int((right_edge - name_x) * 0.48)))
+            val_x = right_edge - val_col_w
+            name_w = max(1, val_x - gap_px - name_x)
+
+            row_y_dip = pad_y_dip
+            for row in visible_rows:
                 ry = round(row_y_dip * sc)
                 row_y_dip += _row_height_dip(row)
                 row_h = round(row_y_dip * sc) - ry
-                status = row.status_text if row.device_id else ""
                 is_inactive = row.percent is None
-                if idx > 0:
-                    pen = Pen(Color.FromArgb(*pal["divider"]), 1.0)
-                    try:
-                        g.DrawLine(pen, float(name_x), float(ry), float(right_edge), float(ry))
-                    finally:
-                        pen.Dispose()
 
                 gdi_icon = self._get_icon_ui(
                     row.kind, icon_px, self._is_dark, is_inactive, custom_icon=row.custom_icon
@@ -1192,23 +1241,17 @@ class TrayHoverPopup:
                 g.DrawImage(gdi_icon, pad_x, ry + (row_h - icon_px) // 2, icon_px, icon_px)
 
                 name_brush = SolidBrush(Color.FromArgb(*pal["text"]))
-                status_rgb = pal[row.alert_level] if row.alert_level in ("charging", "full") else pal["muted"]
-                status_brush = SolidBrush(Color.FromArgb(*status_rgb))
                 value_brush = SolidBrush(Color.FromArgb(*_row_value_rgb(row, pal)))
                 try:
-                    y = ry + (row_h - label_h - (status_h if status else 0)) // 2
-                    g.DrawString(row.name, name_font, name_brush, RectangleF(name_x, y, name_w, label_h), sf_left)
-                    if status:
-                        g.DrawString(status, status_font, status_brush,
-                                     RectangleF(name_x, y + label_h, name_w, status_h), sf_left)
+                    g.DrawString(row.name, name_font, name_brush, RectangleF(name_x, ry, name_w, row_h), sf_left)
                     if row.device_id:
-                        g.DrawString(row.value_text, pct_font, value_brush, RectangleF(val_x, ry, val_col_w, row_h), sf_right)
+                        vf = pct_font if row.value_text.isascii() else name_font
+                        g.DrawString(row.value_text, vf, value_brush, RectangleF(val_x, ry, val_col_w, row_h), sf_right)
                 finally:
                     name_brush.Dispose()
-                    status_brush.Dispose()
                     value_brush.Dispose()
 
-            # 5. 设备较多时的极简细滚动指示条
+            # 设备较多时的极简细滚动指示条
             if scrollable:
                 track_top = float(pad_y + int(round(3 * sc)))
                 track_h = float(max(20, height - pad_y * 2 - int(round(6 * sc))))
@@ -1223,7 +1266,7 @@ class TrayHoverPopup:
                 finally:
                     sb.Dispose()
 
-            # 6. Win10 绘制 1px 抗锯齿圆角细边（Win11 由原生 DWMWA_BORDER_COLOR 负责）
+            # Win10 绘制 1px 抗锯齿圆角细边（Win11 由原生 DWMWA_BORDER_COLOR 负责）
             if not is_windows_11():
                 bcol = Color.FromArgb(*pal["border"])
                 paint_winforms_rounded_border(g, width, height, float(POPUP_RADIUS_DIP) * sc, bcol)
@@ -1238,18 +1281,16 @@ def render_hover_popup_pil(
     is_dark: bool = False,
     scale: float = 1.0,
 ) -> Image.Image:
-    """按浮层布局生成离屏测试图像。"""
+    """按紧凑单行浮层布局生成离屏测试图像。"""
     sc = max(1.0, float(scale or 1.0))
     pal = _palette(is_dark)
 
     def _load_font(numeric: bool, px: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         candidates = (
-            [r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\msyhbd.ttc"]
+            [r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\msyh.ttc"]
             if numeric
             else [r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\segoeui.ttf"]
         )
-        if numeric:
-            candidates = [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\msyhbd.ttc", r"C:\Windows\Fonts\segoeui.ttf"]
         for path in candidates:
             try:
                 return ImageFont.truetype(path, px)
@@ -1258,7 +1299,6 @@ def render_hover_popup_pil(
         return ImageFont.load_default()
 
     name_font = _load_font(False, round(POPUP_FONT_PX["name"] * sc))
-    status_font = _load_font(False, round(POPUP_FONT_PX["status"] * sc))
     pct_font = _load_font(True, round(POPUP_FONT_PX["pct"] * sc))
 
     tmp_draw = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
@@ -1289,21 +1329,24 @@ def render_hover_popup_pil(
     draw = ImageDraw.Draw(out)
 
     pad_x = round(POPUP_PAD_X_DIP * sc)
-    pad_y = round(POPUP_PAD_Y_DIP * sc)
+    pad_y_dip = _popup_pad_y_dip(vis_cnt)
+    pad_y = round(pad_y_dip * sc)
     icon_px = round(POPUP_ICON_DIP * sc)
     right_edge = pw - pad_x - (round(8 * sc) if scrollable else 0)
     name_x = pad_x + icon_px + round(POPUP_ICON_GAP_DIP * sc)
-    name_w = right_edge - round((POPUP_VALUE_MIN_DIP + POPUP_VALUE_GAP_DIP) * sc) - name_x
+    max_val_px = max(
+        max((draw.textlength(r.value_text, font=(pct_font if r.value_text.isascii() else name_font)) for r in eff_rows[:vis_cnt] if r.device_id), default=0.0),
+        float(POPUP_VALUE_MIN_DIP) * sc,
+    )
+    val_col_px = min(int(math.ceil(max_val_px)), max(int(POPUP_VALUE_MIN_DIP * sc), int((right_edge - name_x) * 0.48)))
+    name_w = max(1, right_edge - val_col_px - round(POPUP_VALUE_GAP_DIP * sc) - name_x)
 
-    row_y_dip = POPUP_PAD_Y_DIP
-    for idx, row in enumerate(eff_rows[:vis_cnt]):
+    row_y_dip = pad_y_dip
+    for row in eff_rows[:vis_cnt]:
         ry = round(row_y_dip * sc)
         row_y_dip += _row_height_dip(row)
         row_h = round(row_y_dip * sc) - ry
-        status = row.status_text if row.device_id else ""
         is_inactive = row.percent is None
-        if idx > 0:
-            draw.line([(name_x, ry), (right_edge, ry)], fill=(*pal["divider"], 255), width=1)
         ic_rgb = pal["icon_muted"] if is_inactive else pal["icon"]
         ic = render_custom_or_device_icon_pil(
             row.kind,
@@ -1311,7 +1354,7 @@ def render_hover_popup_pil(
             size=icon_px,
             is_dark=is_dark,
             color=(*ic_rgb, 255),
-            corner_radius=5.0 * sc,
+            corner_radius=max(3.0, float(icon_px) * 0.22),
         )
         out.alpha_composite(ic, (pad_x, ry + (row_h - icon_px) // 2))
 
@@ -1319,15 +1362,12 @@ def render_hover_popup_pil(
         while len(name) > 2 and draw.textlength(name, font=name_font) > name_w:
             name = name[:-2].rstrip() + "…"
         middle = ry + row_h / 2
-        draw.text((name_x, middle - (8 * sc if status else 0)), name,
+        draw.text((name_x, middle), name,
                   font=name_font, fill=(*pal["text"], 255), anchor="lm")
-        if status:
-            status_rgb = pal[row.alert_level] if row.alert_level in ("charging", "full") else pal["muted"]
-            draw.text((name_x, middle + 9 * sc), status,
-                      font=status_font, fill=(*status_rgb, 255), anchor="lm")
         if row.device_id:
+            vf = pct_font if row.value_text.isascii() else name_font
             draw.text((right_edge, middle), row.value_text,
-                      font=pct_font, fill=(*_row_value_rgb(row, pal), 255), anchor="rm")
+                      font=vf, fill=(*_row_value_rgb(row, pal), 255), anchor="rm")
 
     if scrollable:
         track_top = pad_y + int(round(3 * sc))

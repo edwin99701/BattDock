@@ -81,11 +81,13 @@ class DeviceBattery:
     from_cache: bool = False                 # 本次结果是否来自适配器/节流/系统缓存
     stale: bool = False                      # 数据是否已过期/读取失败后不可再作为实时电量使用
     diagnostic: Optional[dict[str, Any]] = None  # 脱敏原始读取、充电切换与跳变复核诊断数据
+    alt_device_ids: tuple[str, ...] = ()     # 双模合卡时关联的备用通道 device_id（用于无缝继承配置与图标）
     hid_path: bytes | str | None = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         d = asdict(self)
         d.pop("hid_path")
+        d["alt_device_ids"] = list(self.alt_device_ids)
         d["device_state"] = self.device_state
         return d
 
@@ -111,6 +113,16 @@ class DeviceBattery:
         if self.stale and self.status_detail == "读取失败":
             return "电量读取失败"
         return ""
+
+
+def has_retained_sleep_battery(device: Any) -> bool:
+    """判断设备是否仍物理连接、处于硬件休眠态且持有休眠前最后一次有效电量。"""
+    return bool(
+        device is not None
+        and getattr(device, "connected", False)
+        and getattr(device, "asleep", False)
+        and getattr(device, "percent", None) is not None
+    )
 
 
 def make_cached_device(

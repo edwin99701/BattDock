@@ -7,6 +7,19 @@ APP_VERSION = "3.0.0"
 APP_VERSION_TUPLE = (3, 0, 0, 0)
 APP_DESCRIPTION_ZH = "轻量化 Windows 无线外设电量管理工具"
 
+_PRERELEASE_TAGS: tuple[str, ...] = ("-test", "-alpha", "-beta", "-rc")
+
+
+def is_prerelease_version(version: str = APP_VERSION) -> bool:
+    """判断版本号是否为测试或预发布版本（含 -test / -alpha / -beta / -rc）。"""
+    ver = str(version or "").strip().lower()
+    return any(tag in ver for tag in _PRERELEASE_TAGS)
+
+
+def is_release_build(is_frozen: bool, version: str = APP_VERSION) -> bool:
+    """判断当前是否运行于正式打包发布版（已冻结且非测试/预发布版本）。"""
+    return bool(is_frozen) and not is_prerelease_version(version)
+
 APP_EXE_NAME = "BattDock.exe"
 LEGACY_EXE_NAME = "VGNMouseBattery.exe"
 

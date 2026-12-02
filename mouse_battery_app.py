@@ -201,7 +201,13 @@ if __name__ == "__main__" and PICK_ICON_DIALOG_FLAG in sys.argv[1:]:
 import webview
 
 from tray_icon import TrayIconController, TrayMenuEntry, get_tray_icon_pixel_size
-from tray_hover_popup import TrayHoverPopup, TrayHoverRow, build_tray_hover_rows, get_tray_live_percent
+from tray_hover_popup import (
+    TrayHoverPopup,
+    TrayHoverRow,
+    build_tray_hover_rows,
+    get_tray_display_percent,
+    get_tray_live_percent,
+)
 
 from app_config import (
     APP_AUTHOR,
@@ -244,6 +250,7 @@ from brand import (
     LEGACY_SHOW_EVENT_NAME,
     MUTEX_NAME,
     SHOW_EVENT_NAME,
+    is_release_build,
 )
 from updater import (
     GITHUB_REPO_URL,
@@ -298,6 +305,7 @@ from providers import (
     STATUS_UNSUPPORTED,
     STATUS_VERIFIED,
 )
+from providers.base import has_retained_sleep_battery
 from providers.device_naming import (
     format_alert_device_name,
     format_connection_mode_cn,
@@ -1234,7 +1242,7 @@ def evaluate_tiered_alerts(
         return triggered
 
     for dev in devices:
-        tiers = get_device_tiers(cfg, dev.device_id)
+        tiers = get_device_tiers(cfg, dev.device_id, alt_ids=getattr(dev, "alt_device_ids", ()))
         seen = alerted_map.setdefault(dev.device_id, set())
 
         if (
@@ -1425,23 +1433,45 @@ class MouseBatteryApp:
     def _effective_animations(self) -> bool:
         return resolve_effective_animations(self.cfg.animations_enabled)
 
+    def _is_test_alert_allowed(self) -> bool:
+        """正式打包发布版隐藏测试弹窗入口，仅测试版或源码模式开放。"""
+        return not is_release_build(IS_FROZEN, APP_VERSION)
+
+    def _alt_ids_for(self, device_id: Optional[str]) -> tuple[str, ...]:
+        """查询双模合卡设备的关联备用通道 device_id，用于跨模式无缝继承用户偏好。"""
+        did = str(device_id or "").strip()
+        if not did:
+            return ()
+        for d in self.devices:
+            if d.device_id == did:
+                return tuple(getattr(d, "alt_device_ids", ()) or ())
+        known = self._known_devices.get(did)
+        if known is not None:
+            return tuple(getattr(known, "alt_device_ids", ()) or ())
+        return ()
+
+    def _pref_for_device(self, dev: DeviceBattery):
+        return get_device_pref(self.cfg, dev.device_id, alt_ids=getattr(dev, "alt_device_ids", ()))
+
     def _sorted_devices(self, include_hidden: bool = False) -> list[dict[str, Any]]:
         """生成带独立偏好、排序、状态配色与提醒阈值的统一前端设备列表。"""
         items: list[tuple[int, int, str, dict[str, Any]]] = []
         for idx, dev in enumerate(self.devices):
-            pref = get_device_pref(self.cfg, dev.device_id)
+            pref = self._pref_for_device(dev)
             if not include_hidden and pref.hidden:
                 continue
-            tiers = get_device_tiers(self.cfg, dev.device_id)
+            tiers = get_device_tiers(self.cfg, dev.device_id, alt_ids=getattr(dev, "alt_device_ids", ()))
             display_name = format_main_device_name(dev, alias=pref.alias)
+            retained_sleep = has_retained_sleep_battery(dev)
             is_stale = bool(getattr(dev, "stale", False) or (not dev.online))
-            live_pct = None if is_stale else dev.percent
+            live_pct = dev.percent if (not is_stale or retained_sleep) else None
             last_ok_ts = getattr(dev, "last_success_ts", None)
             d = dev.to_dict()
             d["original_name"] = dev.name
             d["raw_name"] = dev.raw_name or dev.name
             d["display_name"] = display_name
             d["connection_label"] = _connection_label(dev)
+            d["retained_sleep"] = retained_sleep
             d["live_percent"] = live_pct
             d["battery_status_text"] = dev.battery_status_text
             d["last_success_str"] = (
@@ -1472,11 +1502,14 @@ class MouseBatteryApp:
 
     def _compute_alert_level(self, dev: DeviceBattery, tiers: list[int]) -> str:
         """返回 normal | tier1 | tier2 | tier3 | charging | offline | unknown。"""
-        if not dev.connected or not dev.online or dev.asleep or getattr(dev, "stale", False):
+        retained_sleep = has_retained_sleep_battery(dev)
+        if not dev.connected:
+            return "offline"
+        if not retained_sleep and (not dev.online or dev.asleep or getattr(dev, "stale", False)):
             return "offline"
         if dev.percent is None:
             return "unknown"
-        if dev.charging:
+        if dev.charging and not retained_sleep:
             return "charging"
         pct = int(dev.percent)
         # 按 3 级规则阈值判断色阶
@@ -1506,15 +1539,15 @@ class MouseBatteryApp:
         current_devices = self.devices if devices is None else devices
         if fcfg.device_id and fcfg.device_id != "auto":
             for d in current_devices:
-                if d.device_id == fcfg.device_id:
-                    pref = get_device_pref(self.cfg, d.device_id)
+                if d.device_id == fcfg.device_id or fcfg.device_id in getattr(d, "alt_device_ids", ()):
+                    pref = self._pref_for_device(d)
                     return d, (pref.alias or d.name)
         ordered_objs = sorted(
             enumerate(current_devices),
-            key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
+            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
         )
         ordered_devices = [d for _, d in ordered_objs]
-        visible = [d for d in ordered_devices if not get_device_pref(self.cfg, d.device_id).hidden]
+        visible = [d for d in ordered_devices if not self._pref_for_device(d).hidden]
         pool = visible or ordered_devices
         live_with_pct = [
             d for d in pool
@@ -1522,14 +1555,18 @@ class MouseBatteryApp:
         ]
         if live_with_pct:
             best = min(live_with_pct, key=lambda d: (int(d.percent or 100), pool.index(d)))
-            return best, (get_device_pref(self.cfg, best.device_id).alias or best.name)
-        if held_mouse_percents:
-            held = [d for d in pool if d.device_id in held_mouse_percents]
-            if held:
-                best = min(held, key=lambda d: held_mouse_percents[d.device_id])
-                return best, (get_device_pref(self.cfg, best.device_id).alias or best.name)
+            return best, (self._pref_for_device(best).alias or best.name)
+        retained_candidates: list[tuple[int, int, DeviceBattery]] = []
+        for idx, d in enumerate(pool):
+            disp_pct = get_tray_display_percent(d, held_mouse_percents)
+            if disp_pct is not None:
+                retained_candidates.append((disp_pct, idx, d))
+        if retained_candidates:
+            retained_candidates.sort(key=lambda item: (item[0], item[1]))
+            best = retained_candidates[0][2]
+            return best, (self._pref_for_device(best).alias or best.name)
         if pool:
-            return pool[0], (get_device_pref(self.cfg, pool[0].device_id).alias or pool[0].name)
+            return pool[0], (self._pref_for_device(pool[0]).alias or pool[0].name)
         return None, "未连接外设"
 
     def _build_state_dict(self) -> dict[str, Any]:
@@ -1550,6 +1587,7 @@ class MouseBatteryApp:
             "app_version": APP_VERSION,
             "app_author": APP_AUTHOR,
             "is_win11": is_windows_11(),
+            "show_test_alert_btn": self._is_test_alert_allowed(),
             "effective_theme": self._effective_theme(),
             "effective_animations": self._effective_animations(),
             "autostart": is_autostart_enabled(),
@@ -1605,7 +1643,7 @@ class MouseBatteryApp:
         t2 = int(rules[1]["threshold"]) if len(rules) > 1 else 20
         t3 = int(rules[2]["threshold"]) if len(rules) > 2 else 10
         if device_id:
-            pref = get_device_pref(self.cfg, device_id)
+            pref = get_device_pref(self.cfg, device_id, alt_ids=self._alt_ids_for(device_id))
             if pref.custom_tiers_enabled and pref.custom_tiers:
                 st = sorted(normalize_tiers(pref.custom_tiers), reverse=True)
                 if len(st) >= 3:
@@ -1631,17 +1669,20 @@ class MouseBatteryApp:
         """构建桌面悬浮窗设备条目列表（自动模式同时支持单设备与多设备展示，保留单设备钉选与最低电量模式）。"""
         ordered_pairs = sorted(
             enumerate(self.devices),
-            key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
+            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
         )
         ordered_devs = [d for _, d in ordered_pairs]
-        visible_devs = [d for d in ordered_devs if not get_device_pref(self.cfg, d.device_id).hidden] or ordered_devs
+        visible_devs = [d for d in ordered_devs if not self._pref_for_device(d).hidden] or ordered_devs
 
         mode = (fcfg.device_id or "auto").strip()
         if mode == "lowest":
             picked, _ = self._pick_floating_device()
             selected_devs = [picked] if picked is not None else []
         elif mode not in ("auto", "all"):
-            selected_devs = [d for d in ordered_devs if d.device_id == mode]
+            selected_devs = [
+                d for d in ordered_devs
+                if d.device_id == mode or mode in getattr(d, "alt_device_ids", ())
+            ]
             if not selected_devs:
                 picked, _ = self._pick_floating_device()
                 selected_devs = [picked] if picked is not None else []
@@ -1652,9 +1693,9 @@ class MouseBatteryApp:
             return []
 
         aliases = {
-            d.device_id: get_device_pref(self.cfg, d.device_id).alias
+            d.device_id: self._pref_for_device(d).alias
             for d in selected_devs
-            if get_device_pref(self.cfg, d.device_id).alias
+            if self._pref_for_device(d).alias
         }
         if len(selected_devs) == 1 and (fcfg.custom_label or "").strip():
             labels = [(fcfg.custom_label or "").strip()]
@@ -1664,8 +1705,9 @@ class MouseBatteryApp:
         items: list[FloatingDeviceItem] = []
         for dev, lbl in zip(selected_devs, labels):
             t1, t2, t3 = self._get_active_tier_thresholds(dev.device_id)
+            retained_sleep = has_retained_sleep_battery(dev)
             is_stale = bool(getattr(dev, "stale", False) or not dev.online)
-            live_pct = None if is_stale else dev.percent
+            display_pct = dev.percent if (not is_stale or retained_sleep) else None
             sub = format_device_subtitle(
                 dev.connection_mode,
                 dev.connected,
@@ -1673,24 +1715,26 @@ class MouseBatteryApp:
                 dev.asleep,
                 False if is_stale else dev.charging,
                 False if is_stale else dev.full,
-                live_pct,
+                display_pct,
             )
-            if is_stale and dev.percent is not None:
+            if retained_sleep and display_pct is not None:
+                detail = f"{dev.name} · {sub} · {display_pct}%" if sub else f"{dev.name} · {display_pct}%"
+            elif is_stale and dev.percent is not None:
                 last_ts = getattr(dev, "last_success_ts", None) or dev.timestamp
                 ts_s = datetime.fromtimestamp(last_ts).strftime("%H:%M") if last_ts else ""
                 ref_s = f"上次 {dev.percent}% ({ts_s})" if ts_s else f"上次 {dev.percent}%"
                 detail = f"{dev.name} · {sub} · {ref_s}" if sub else f"{dev.name} · {ref_s}"
             else:
-                pct_s = f"{live_pct}%" if live_pct is not None else "—"
+                pct_s = f"{display_pct}%" if display_pct is not None else "—"
                 detail = f"{dev.name} · {sub} · {pct_s}" if sub else f"{dev.name} · {pct_s}"
 
-            pref = get_device_pref(self.cfg, dev.device_id)
+            pref = self._pref_for_device(dev)
             items.append(
                 FloatingDeviceItem(
                     device_id=dev.device_id,
                     kind=dev.kind,
                     label=lbl,
-                    percent=live_pct,
+                    percent=display_pct,
                     charging=(False if is_stale else bool(dev.charging)),
                     full=(False if is_stale else bool(dev.full)),
                     connected=bool(dev.connected),
@@ -1709,7 +1753,7 @@ class MouseBatteryApp:
     def _sync_floating_widget(self) -> None:
         fcfg = get_floating_config(self.cfg)
         dev, _full_name = self._pick_floating_device()
-        pref = get_device_pref(self.cfg, dev.device_id) if dev is not None else None
+        pref = self._pref_for_device(dev) if dev is not None else None
         compact_label = resolve_compact_device_label(
             dev,
             self.devices,
@@ -2415,6 +2459,18 @@ class MouseBatteryApp:
         refs = [str(p.get("custom_icon") or "") for p in prefs.values() if isinstance(p, dict)]
         cleanup_unused_custom_icons(refs)
 
+    def _apply_pref_updates_with_peers(self, device_id: str, clean_updates: dict[str, Any]) -> None:
+        """写入设备独立偏好并同步至双模合卡的配对通道，避免拔插 USB 线后配置漂移。"""
+        did = str(device_id)
+        alt_ids = self._alt_ids_for(did)
+        if did not in self.cfg.device_prefs and alt_ids:
+            inherited = get_device_pref(self.cfg, did, alt_ids=alt_ids)
+            self.cfg.device_prefs[did] = asdict(inherited)
+        set_device_pref(self.cfg, did, clean_updates)
+        for aid in alt_ids:
+            if aid in self.cfg.device_prefs:
+                set_device_pref(self.cfg, aid, clean_updates)
+
     def update_device_pref(self, device_id: str, updates: dict[str, Any]) -> dict[str, Any]:
         """更新单台设备独立配置（重命名、隐藏、暂停监控、排序、独立阈值、自定义图标）。"""
         if device_id and isinstance(updates, dict):
@@ -2423,7 +2479,7 @@ class MouseBatteryApp:
                 raw_t = [max(1, min(95, int(v))) for v in clean_updates["custom_tiers"] if isinstance(v, (int, float))]
                 # 保证严格递减顺序（t1 > t2 > t3），避免无效重复档位
                 clean_updates["custom_tiers"] = sorted(set(raw_t), reverse=True)
-            set_device_pref(self.cfg, str(device_id), clean_updates)
+            self._apply_pref_updates_with_peers(str(device_id), clean_updates)
             if "custom_icon" in clean_updates:
                 self._cleanup_unused_custom_icons()
             self._alerted_tiers.pop(str(device_id), None)
@@ -2442,7 +2498,7 @@ class MouseBatteryApp:
             custom_val = save_custom_icon_image(file_path)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
-        set_device_pref(self.cfg, did, {"custom_icon": custom_val})
+        self._apply_pref_updates_with_peers(did, {"custom_icon": custom_val})
         self._cleanup_unused_custom_icons()
         save_config(self.cfg)
         self._push_state_to_ui()
@@ -3236,7 +3292,11 @@ class MouseBatteryApp:
                     warn_txt_col = Color.FromArgb(255, 210, 101) if is_dark else Color.FromArgb(129, 84, 0)
                     stripe_col = Color.FromArgb(234, 179, 8) if is_dark else Color.FromArgb(176, 116, 0)
 
-                custom_ico = get_device_pref(self.cfg, device_id).custom_icon if device_id else ""
+                custom_ico = (
+                    get_device_pref(self.cfg, device_id, alt_ids=self._alt_ids_for(device_id)).custom_icon
+                    if device_id
+                    else ""
+                )
                 icon_rgba = (255, 255, 255, 255) if is_dark else (27, 27, 27, 255)
                 pil_ic = render_custom_or_device_icon_pil(
                     kind,
@@ -3441,25 +3501,31 @@ class MouseBatteryApp:
                 pass
 
     def test_low_battery(self) -> None:
+        """触发测试低电量弹窗（仅测试版或源码模式可用，严格只读隔离，不污染真实提醒状态与 config.json）。"""
+        if not self._is_test_alert_allowed():
+            return
         ordered_pairs = sorted(
             enumerate(self.devices),
-            key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
+            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
         )
         ordered_devs = [d for _, d in ordered_pairs]
         # 测试弹窗时若已有已连接设备且设了自定义图标，优先预览真实自定义图标
         custom_candidates = [
             d for d in ordered_devs
-            if (d.connected or d.online) and get_device_pref(self.cfg, d.device_id).custom_icon
+            if (d.connected or d.online) and self._pref_for_device(d).custom_icon
         ] or [
-            d for d in ordered_devs if get_device_pref(self.cfg, d.device_id).custom_icon
+            d for d in ordered_devs if self._pref_for_device(d).custom_icon
         ]
         if custom_candidates:
             dev = custom_candidates[0]
         else:
             dev, _name = self._pick_floating_device()
         kind = dev.kind if dev else KIND_MOUSE
-        pref = get_device_pref(self.cfg, dev.device_id) if dev else None
-        disp_name, full_name = format_alert_device_name(dev, alias=(pref.alias if pref else ""))
+        pref = self._pref_for_device(dev) if dev else None
+        if dev is not None:
+            disp_name, full_name = format_alert_device_name(dev, alias=(pref.alias if pref else ""))
+        else:
+            disp_name, full_name = "示例外设", "示例外设"
         self._dispatch_alert(
             disp_name,
             15,
@@ -3639,14 +3705,13 @@ class MouseBatteryApp:
                 if pos != self._last_cursor:
                     self._last_cursor = pos
                     now_mono = time.monotonic()
-                    # 仅在存在休眠/过期/未知鼠标且距上次唤醒探测 >= 15s 且当前无轮询进行时触发，杜绝高频打扰鼠标
+                    # 仅在存在休眠/过期/未知已连接外设且距上次唤醒探测 >= 15s 且当前无轮询进行时触发，唤醒后及时补采
                     if (
                         self.cfg.auto_monitor
                         and not self._poll_running.is_set()
                         and (now_mono - self._last_wakeup_poll_mono) >= 15.0
                         and any(
-                            d.kind == KIND_MOUSE
-                            and d.connected
+                            d.connected
                             and d.support_status != STATUS_UNSUPPORTED
                             and (d.asleep or getattr(d, "stale", False) or d.percent is None)
                             for d in self.devices
@@ -3910,7 +3975,7 @@ class MouseBatteryApp:
         if not triggered:
             return
         dev, _tier = min(triggered, key=lambda pair: int(pair[0].percent or 100))
-        pref = get_device_pref(self.cfg, dev.device_id)
+        pref = self._pref_for_device(dev)
         disp_name, full_name = format_alert_device_name(dev, alias=pref.alias)
         self._dispatch_alert(
             disp_name,
@@ -3934,7 +3999,12 @@ class MouseBatteryApp:
                 pass
 
     def _track_tray_mouse_misses(self, devices: list[DeviceBattery]) -> None:
-        """按连续读取失败计时，仅更新托盘显示用的历史电量。调用方持有 _tray_lock。"""
+        """维护托盘展示用的休眠保留电量与短时读取失败保持电量。调用方持有 _tray_lock。
+
+        - 物理连接中的休眠设备（接收器未拔出）：不设 10 分钟变灰上限，持续保留休眠前最后一次有效电量；
+        - 非休眠的偶发读取失败（from_cache=True）：沿用 10 分钟内平滑保持；
+        - 设备真正拔出或从未读到有效电量时立即清除。
+        """
         now = time.monotonic()
         previously_readable = {
             d.device_id for d in self.devices if d.kind == KIND_MOUSE and get_tray_live_percent(d) is not None
@@ -3942,8 +4012,12 @@ class MouseBatteryApp:
         missing_since = {}
         held_percents = {}
         for d in devices:
-            if (d.kind != KIND_MOUSE or not d.connected or get_tray_live_percent(d) is not None
-                    or not d.from_cache or d.last_success_ts is None or d.percent is None):
+            if not d.connected or get_tray_live_percent(d) is not None:
+                continue
+            if has_retained_sleep_battery(d):
+                held_percents[d.device_id] = max(0, min(100, int(d.percent)))
+                continue
+            if (d.kind != KIND_MOUSE or not d.from_cache or d.last_success_ts is None or d.percent is None):
                 continue
             since = self._tray_mouse_missing_since.get(d.device_id)
             if since is None:
@@ -3952,7 +4026,7 @@ class MouseBatteryApp:
                 since = now
             missing_since[d.device_id] = since
             if now - since < TRAY_MOUSE_HOLD_SEC:
-                held_percents[d.device_id] = d.percent
+                held_percents[d.device_id] = max(0, min(100, int(d.percent)))
         self._tray_mouse_missing_since = missing_since
         self._tray_held_mouse_percents = held_percents
 
@@ -3968,14 +4042,14 @@ class MouseBatteryApp:
     ) -> list[TrayHoverRow]:
         ordered_pairs = sorted(
             enumerate(devices),
-            key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
+            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
         )
         ordered_devs = [d for _, d in ordered_pairs]
         aliases: dict[str, str] = {}
         hidden_ids: set[str] = set()
         custom_icons: dict[str, str] = {}
         for d in ordered_devs:
-            pref = get_device_pref(self.cfg, d.device_id)
+            pref = self._pref_for_device(d)
             if pref.alias:
                 aliases[d.device_id] = pref.alias
             if pref.hidden:
@@ -4017,7 +4091,7 @@ class MouseBatteryApp:
                 if td is not None:
                     td_stale = bool(getattr(td, "stale", False) or not td.online)
                     live_pct = get_tray_live_percent(td)
-                    display_pct = live_pct if live_pct is not None else held_mouse_percents.get(td.device_id)
+                    display_pct = get_tray_display_percent(td, held_mouse_percents)
                     live_chg = live_pct is not None and bool(td.charging)
                     live_full = live_pct is not None and bool(td.full)
                     icon_key = (display_pct, live_chg, display_pct is not None, live_full,
@@ -4059,11 +4133,11 @@ class MouseBatteryApp:
                 else:
                     lines = []
                     for d in devices[:3]:
-                        pref = get_device_pref(self.cfg, d.device_id)
+                        pref = self._pref_for_device(d)
                         nm = pref.alias or d.name
                         d_stale = bool(getattr(d, "stale", False) or not d.online)
                         d_live_pct = get_tray_live_percent(d)
-                        held_pct = held_mouse_percents.get(d.device_id)
+                        d_disp_pct = get_tray_display_percent(d, held_mouse_percents)
                         sub = format_device_subtitle(
                             d.connection_mode,
                             d.connected,
@@ -4071,12 +4145,12 @@ class MouseBatteryApp:
                             d.asleep,
                             d_live_pct is not None and d.charging,
                             d_live_pct is not None and d.full,
-                            d_live_pct,
+                            d_disp_pct,
                         )
                         if d_live_pct is not None:
                             lines.append(f"{nm}: {d_live_pct}% ({sub})" if sub else f"{nm}: {d_live_pct}%")
-                        elif held_pct is not None:
-                            lines.append(f"{nm}: 上次 {held_pct}% ({sub})" if sub else f"{nm}: 上次 {held_pct}%")
+                        elif d_disp_pct is not None:
+                            lines.append(f"{nm}: {d_disp_pct}% ({sub})" if sub else f"{nm}: {d_disp_pct}%")
                         elif d_stale and d.percent is not None:
                             lines.append(f"{nm}: — ({sub}·上次{d.percent}%)" if sub else f"{nm}: — (上次{d.percent}%)")
                         else:
@@ -4114,14 +4188,17 @@ class MouseBatteryApp:
                     "检查更新",
                     action=lambda: (self.open_settings_window("about"), self.check_updates(silent=False)),
                 ),
-                TrayMenuEntry("测试低电量弹窗", action=self.test_low_battery),
+            ]
+            if self._is_test_alert_allowed():
+                entries.append(TrayMenuEntry("测试低电量弹窗", action=self.test_low_battery))
+            entries.extend([
                 TrayMenuEntry(
                     "导出设备诊断报告",
                     action=lambda: threading.Thread(target=self.export_diagnostics, daemon=True).start(),
                 ),
                 TrayMenuEntry(separator=True),
                 TrayMenuEntry("退出程序", action=self.quit_app),
-            ]
+            ])
             tray = TrayIconController(
                 name=APP_TRAY_NAME,
                 initial_icon=draw_battery_icon(

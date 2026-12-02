@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 import platform
+import re
 import threading
 import time
 from datetime import datetime
@@ -26,11 +27,12 @@ from .base import (
     STATUS_UNSUPPORTED,
     STATUS_VERIFIED,
     clear_hid_caps_cache,
+    make_cached_device,
     redact_diagnostics_data,
 )
 from .bluetooth_provider import BluetoothBatteryProvider, query_windows_bluetooth_pnp_batteries
 from .corsair_hid import CorsairHidProvider
-from .device_naming import normalize_device_display_name
+from .device_naming import canonical_brand_name, normalize_device_display_name
 from .extra_brands import ExtraBrandsProvider
 from .hyperx_hid import HyperXHidProvider
 from .hid_topology import annotate_hid_snapshot, hid_physical_groups, is_bluetooth_hid, is_virtual_hid_device
@@ -54,6 +56,165 @@ def _device_score(dev: DeviceBattery) -> tuple[int, int, int, int, int]:
         1 if dev.percent is not None else 0,
         1 if dev.charging else 0,
         1 if dev.support_status == STATUS_VERIFIED else 0,
+    )
+
+
+_WIRED_MODE_TOKENS = ("usb", "wired", "有线", "cable")
+_WIRELESS_MODE_TOKENS = (
+    "2.4", "wireless", "无线", "dongle", "receiver",
+    "lightspeed", "hyperspeed", "slipstream", "休眠", "sleep",
+    "bluetooth", "bt", "蓝牙", "ble",
+)
+_GENERIC_MERGE_BRANDS = frozenset({"", "unknown", "generic", "usb", "hid", "hid 外设", "无线外设", "蓝牙外设"})
+_DUAL_MODE_STRIP_RE = re.compile(
+    r"\b(2\.4\s*ghz|2\.4g|wireless|wired|usb|dongle|receiver|bluetooth|bt|ble|lightspeed|hyperspeed|slipstream|"
+    r"gaming\s+mouse|gaming\s+keyboard|gaming\s+headset|mouse|keyboard|headset|earbuds|gamepad|controller|"
+    r"mode|dual[\s-]?mode|tri[\s-]?mode)\b|"
+    r"[（(]\s*(wired|wireless|usb|2\.4g|2\.4ghz|bt|bluetooth|有线|无线|蓝牙|接收器)\s*[)）]|"
+    r"(有线|无线|蓝牙|接收器|游戏鼠标|鼠标|机械键盘|键盘|耳机)",
+    re.IGNORECASE,
+)
+
+
+def _transport_bucket(dev: DeviceBattery) -> str:
+    """区分有线/无线连接通道，用于双模合卡与休眠保留判定。"""
+    mode = (dev.connection_mode or "").strip().lower()
+    if any(tok in mode for tok in _WIRED_MODE_TOKENS):
+        return "wired"
+    if any(tok in mode for tok in _WIRELESS_MODE_TOKENS):
+        return "wireless"
+    return "other"
+
+
+def _dual_mode_identity_key(dev: DeviceBattery) -> Optional[tuple[str, str, str]]:
+    """提取同一款双模/三模物理外设的身份键 (brand, core_model, kind)；无法可靠识别返回 None。"""
+    brand = canonical_brand_name(dev.brand, dev.name).strip().lower()
+    if brand in _GENERIC_MERGE_BRANDS:
+        return None
+    kind = (dev.kind or "").strip().lower()
+    norm_name = normalize_device_display_name(
+        dev.raw_name or dev.name,
+        vid=dev.vid,
+        pid=dev.pid,
+        brand=dev.brand,
+    )
+    core = _DUAL_MODE_STRIP_RE.sub(" ", norm_name)
+    core_alnum = re.sub(r"[^0-9a-zA-Z\u4e00-\u9fff]+", "", core).lower()
+    brand_alnum = re.sub(r"[^0-9a-zA-Z\u4e00-\u9fff]+", "", brand).lower()
+    if brand_alnum and core_alnum.startswith(brand_alnum):
+        model_key = core_alnum[len(brand_alnum):]
+    else:
+        model_key = core_alnum
+    if len(model_key) < 2:
+        return None
+    return (brand_alnum or brand, model_key, kind)
+
+
+def _merge_dual_mode_pair(wired: DeviceBattery, wireless: DeviceBattery) -> DeviceBattery:
+    """合并同一物理外设的有线与无线通道为单卡：保留无线主 ID 防配置漂移，优先展示有线充电与实时电量。"""
+    primary_id = wireless.device_id
+    alt_ids = tuple(
+        sorted(
+            (set(wireless.alt_device_ids) | set(wired.alt_device_ids) | {wired.device_id, wireless.device_id})
+            - {primary_id}
+        )
+    )
+    wired_live = wired.connected and wired.online and not wired.stale and wired.percent is not None
+    wireless_live = wireless.connected and wireless.online and not wireless.stale and wireless.percent is not None
+
+    if wired_live:
+        telemetry = wired
+        percent = wired.percent
+        charging = bool(wired.charging)
+        full = bool(wired.full)
+        online = True
+        asleep = False
+        stale = False
+        from_cache = bool(wired.from_cache)
+        conn_mode = wired.connection_mode or "USB"
+        status_detail = wired.status_detail
+        last_ok = wired.last_success_ts or wired.timestamp
+        voltage_mv = wired.voltage_mv if wired.voltage_mv is not None else wireless.voltage_mv
+    elif wired.connected and (wired.charging or wired.full):
+        telemetry = wired
+        percent = wired.percent if wired.percent is not None else wireless.percent
+        charging = bool(wired.charging)
+        full = bool(wired.full)
+        online = True
+        asleep = False
+        stale = percent is None
+        from_cache = bool(wired.from_cache if wired.percent is not None else wireless.from_cache)
+        conn_mode = wired.connection_mode or "USB"
+        status_detail = wired.status_detail or wireless.status_detail
+        last_ok = wired.last_success_ts or wireless.last_success_ts
+        voltage_mv = wired.voltage_mv if wired.voltage_mv is not None else wireless.voltage_mv
+    elif wireless_live:
+        telemetry = wireless
+        percent = wireless.percent
+        charging = bool(wired.charging or wireless.charging)
+        full = bool(wired.full or wireless.full)
+        online = True
+        asleep = False
+        stale = False
+        from_cache = bool(wireless.from_cache)
+        conn_mode = wired.connection_mode if (wired.connected and (wired.charging or wired.online)) else wireless.connection_mode
+        status_detail = wired.status_detail if (wired.connected and wired.charging) else wireless.status_detail
+        last_ok = wireless.last_success_ts or wireless.timestamp
+        voltage_mv = wireless.voltage_mv if wireless.voltage_mv is not None else wired.voltage_mv
+    else:
+        telemetry = wired if _device_score(wired) >= _device_score(wireless) else wireless
+        other = wireless if telemetry is wired else wired
+        percent = telemetry.percent if telemetry.percent is not None else other.percent
+        charging = bool(wired.charging or wireless.charging)
+        full = bool(wired.full or wireless.full)
+        online = bool(wired.online or wireless.online)
+        asleep = False if online else bool(telemetry.asleep and other.asleep)
+        stale = bool(telemetry.stale if telemetry.percent is not None else other.stale)
+        from_cache = bool(telemetry.from_cache if telemetry.percent is not None else other.from_cache)
+        conn_mode = wired.connection_mode if (wired.connected and wired.online) else telemetry.connection_mode
+        status_detail = telemetry.status_detail or other.status_detail
+        last_ok = telemetry.last_success_ts or other.last_success_ts
+        voltage_mv = telemetry.voltage_mv if telemetry.voltage_mv is not None else other.voltage_mv
+
+    if STATUS_VERIFIED in (wired.support_status, wireless.support_status):
+        support_status = STATUS_VERIFIED
+    elif STATUS_PROTOCOL in (wired.support_status, wireless.support_status):
+        support_status = STATUS_PROTOCOL
+    else:
+        support_status = STATUS_UNSUPPORTED
+
+    diag = dict(telemetry.diagnostic) if isinstance(telemetry.diagnostic, dict) else {}
+    diag["dual_mode_merged"] = True
+    diag["merged_device_ids"] = [primary_id, *alt_ids]
+    diag["merged_transports"] = [wired.connection_mode, wireless.connection_mode]
+
+    return DeviceBattery(
+        device_id=primary_id,
+        name=wireless.name or wired.name,
+        brand=wireless.brand or wired.brand,
+        kind=wireless.kind or wired.kind,
+        connection_mode=conn_mode,
+        vid=telemetry.vid if telemetry.vid is not None else wireless.vid,
+        pid=telemetry.pid if telemetry.pid is not None else wireless.pid,
+        connected=bool(wired.connected or wireless.connected),
+        online=online,
+        asleep=asleep,
+        percent=percent,
+        charging=charging,
+        full=full,
+        voltage_mv=voltage_mv,
+        sub_batteries=telemetry.sub_batteries or wireless.sub_batteries or wired.sub_batteries,
+        support_status=support_status,
+        status_detail=status_detail,
+        provider_name=telemetry.provider_name or wireless.provider_name,
+        raw_name=wireless.raw_name or wired.raw_name,
+        timestamp=telemetry.timestamp,
+        last_success_ts=last_ok,
+        from_cache=from_cache,
+        stale=stale,
+        diagnostic=diag,
+        alt_device_ids=alt_ids,
+        hid_path=telemetry.hid_path or wireless.hid_path,
     )
 
 
@@ -133,6 +294,8 @@ class DeviceManager:
         self._total_timeouts: int = 0
         self._total_retries: int = 0
         self._device_hid_groups: dict[str, tuple[int, int, str]] = {}
+        self._last_valid_readings: dict[str, DeviceBattery] = {}
+        self._dual_mode_peers: dict[str, set[str]] = {}
         self._manual_rules: list[dict[str, Any]] = []
         self._debug_logging: bool = os.environ.get("BATTDOCK_DEBUG_LOG", "").strip().lower() in ("1", "true", "yes")
         self._debug_log_path: Optional[Path] = debug_log_path
@@ -353,12 +516,33 @@ class DeviceManager:
                         status_detail="暂不支持读取电量", from_cache=False,
                     ))
                 else:
-                    raw_devices.append(replace(
-                        prev, online=False, asleep=False, percent=None, sub_batteries=None,
-                        charging=False, full=False, voltage_mv=None, stale=True,
-                        status_detail="读取失败", from_cache=False,
-                        diagnostic={"failure_reason": "read_failed"},
-                    ))
+                    cached = self._last_valid_readings.get(prev.device_id)
+                    base_prev = cached if (cached is not None and cached.percent is not None) else prev
+                    can_retain_sleep = (
+                        not hid_scan_error
+                        and prev.provider_name not in self._provider_errors
+                        and prev.asleep
+                        and base_prev.percent is not None
+                    )
+                    if can_retain_sleep:
+                        raw_devices.append(make_cached_device(
+                            base_prev,
+                            connected=True,
+                            online=False,
+                            asleep=True,
+                            connection_mode=prev.connection_mode,
+                            status_detail="休眠中",
+                            stale=True,
+                            failure_reason="device_asleep",
+                            preserve_charging=False,
+                        ))
+                    else:
+                        raw_devices.append(replace(
+                            prev, online=False, asleep=False, percent=None, sub_batteries=None,
+                            charging=False, full=False, voltage_mv=None, stale=True,
+                            status_detail="读取失败", from_cache=False,
+                            diagnostic={"failure_reason": "read_failed"},
+                        ))
             self._device_hid_groups = assigned
             claimed_snapshot = set(assigned.values())
             bt_found = [d for d in raw_devices if d.provider_name == "bluetooth" and d.connected]
@@ -390,7 +574,7 @@ class DeviceManager:
                 if manual_found:
                     raw_devices.extend(manual_found)
 
-            # 按 device_id 智能去重（如同时检测到有线与接收器，保留在线/充电的读数）
+            # 按 device_id 智能去重（同通道多接口保留在线/充电的读数）
             dedup: dict[str, DeviceBattery] = {}
             for dev in raw_devices:
                 dev = sanitize_device_reading(dev)
@@ -398,9 +582,15 @@ class DeviceManager:
                 if prev is None or _device_score(dev) > _device_score(prev):
                     dedup[dev.device_id] = dev
 
+            # 双模/三模合卡：同一款外设同时连接 2.4G/无线 与 USB 有线充电时自动合并为单卡
+            merged_list = self._merge_dual_mode_devices(list(dedup.values()))
+
+            # 休眠前最后有效电量持久保留：接收器仍在且仅外设进入硬件休眠时继续保留上次有效电量；真拔出立即清理
+            self._apply_sleep_battery_retention(merged_list)
+
             # 排序：已真机验证优先 -> 在线优先 -> 名称稳定排序
             ordered = sorted(
-                dedup.values(),
+                merged_list,
                 key=lambda d: (
                     0 if d.support_status == STATUS_VERIFIED else 1,
                     0 if (d.online and not d.stale) else (1 if d.asleep else 2),
@@ -412,7 +602,7 @@ class DeviceManager:
             poll_now_ts = time.time()
             self._enrich_device_diagnostics(ordered, poll_now_ts=poll_now_ts, reason=reason)
             previous_ids = {d.device_id for d in self._last_devices}
-            current_ids = set(dedup)
+            current_ids = {d.device_id for d in ordered}
             self._last_devices = ordered
 
             duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -465,6 +655,96 @@ class DeviceManager:
             self._append_debug_log(record)
 
             return ordered
+
+    def _merge_dual_mode_devices(self, devices: list[DeviceBattery]) -> list[DeviceBattery]:
+        """将同一款双模/三模外设同时在线的有线与无线通道合并为单张卡片，并维护跨通道偏好映射。"""
+        groups: dict[tuple[str, str, str], list[DeviceBattery]] = {}
+        passthrough: list[DeviceBattery] = []
+        for dev in devices:
+            key = _dual_mode_identity_key(dev) if dev.connected else None
+            if key is None:
+                passthrough.append(dev)
+            else:
+                groups.setdefault(key, []).append(dev)
+
+        merged_out: list[DeviceBattery] = list(passthrough)
+        for items in groups.values():
+            wired_items = [d for d in items if _transport_bucket(d) == "wired"]
+            wireless_items = [d for d in items if _transport_bucket(d) == "wireless"]
+            other_items = [d for d in items if _transport_bucket(d) == "other"]
+            if not wired_items or not wireless_items:
+                merged_out.extend(items)
+                continue
+
+            # 优先将 2.4G 通道排在蓝牙前作为主 ID；有线按读数评分降序配对
+            wired_items.sort(key=_device_score, reverse=True)
+            wireless_items.sort(
+                key=lambda d: (
+                    1 if "2.4" in (d.connection_mode or "").lower() else 0,
+                    _device_score(d),
+                ),
+                reverse=True,
+            )
+            pair_count = min(len(wired_items), len(wireless_items))
+            for i in range(pair_count):
+                w_dev = wired_items[i]
+                r_dev = wireless_items[i]
+                combined = _merge_dual_mode_pair(w_dev, r_dev)
+                all_ids = {combined.device_id, *combined.alt_device_ids}
+                for did in all_ids:
+                    self._dual_mode_peers.setdefault(did, set()).update(all_ids - {did})
+                merged_out.append(combined)
+            merged_out.extend(wired_items[pair_count:])
+            merged_out.extend(wireless_items[pair_count:])
+            merged_out.extend(other_items)
+
+        # 为历史曾合卡但当前单模在线的设备补全 alt_device_ids，确保配置与自定义头像跨模式无缝继承
+        for idx, dev in enumerate(merged_out):
+            known_peers = self._dual_mode_peers.get(dev.device_id)
+            if known_peers:
+                merged_alts = tuple(sorted((set(dev.alt_device_ids) | known_peers) - {dev.device_id}))
+                if merged_alts != dev.alt_device_ids:
+                    merged_out[idx] = replace(dev, alt_device_ids=merged_alts)
+        return merged_out
+
+    def _apply_sleep_battery_retention(self, devices: list[DeviceBattery]) -> None:
+        """保留已连接休眠设备的休眠前最后有效电量，设备真正拔出断连时立即清除缓存。"""
+        connected_ids: set[str] = set()
+        for idx, dev in enumerate(devices):
+            if not dev.connected:
+                continue
+            connected_ids.add(dev.device_id)
+            connected_ids.update(dev.alt_device_ids)
+
+            if dev.online and not dev.stale and (dev.percent is not None or dev.sub_batteries is not None):
+                self._last_valid_readings[dev.device_id] = dev
+                for aid in dev.alt_device_ids:
+                    self._last_valid_readings[aid] = dev
+            elif dev.asleep and dev.percent is None:
+                cached = self._last_valid_readings.get(dev.device_id)
+                if cached is None:
+                    for aid in dev.alt_device_ids:
+                        cached = self._last_valid_readings.get(aid)
+                        if cached is not None:
+                            break
+                if cached is not None and cached.percent is not None:
+                    last_ok = cached.last_success_ts or cached.timestamp
+                    devices[idx] = replace(
+                        dev,
+                        percent=cached.percent,
+                        voltage_mv=cached.voltage_mv if dev.voltage_mv is None else dev.voltage_mv,
+                        last_success_ts=last_ok,
+                        timestamp=last_ok,
+                        from_cache=True,
+                        stale=True,
+                        charging=False,
+                        full=False,
+                    )
+
+        # 物理拔出或彻底断连的设备立即清理保留缓存，绝不残留幽灵电量
+        for stale_id in list(self._last_valid_readings.keys()):
+            if stale_id not in connected_ids:
+                del self._last_valid_readings[stale_id]
 
     def _enrich_device_diagnostics(
         self,

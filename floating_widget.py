@@ -950,17 +950,25 @@ class FloatingDeviceItem:
     custom_icon: str = ""
 
     @property
+    def is_retained_sleep(self) -> bool:
+        return bool(self.connected and self.asleep and self.percent is not None)
+
+    @property
     def is_inactive(self) -> bool:
+        if self.is_retained_sleep:
+            return False
         return (not self.connected) or (not self.online) or self.asleep or self.stale or (self.percent is None)
 
     @property
     def show_bolt(self) -> bool:
-        return (not self.is_inactive) and self.charging and (not self.full)
+        return (not self.is_inactive) and (not self.is_retained_sleep) and self.charging and (not self.full)
 
     @property
     def value_text(self) -> str:
         if not self.connected:
             return "离线"
+        if self.is_retained_sleep:
+            return f"{max(0, min(100, int(self.percent)))}%"
         if self.asleep:
             return "休眠"
         if self.is_inactive:

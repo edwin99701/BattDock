@@ -745,7 +745,7 @@ def format_alert_device_name(
     if custom:
         return custom, custom
     if device is None:
-        return "VGN F2 Pro Max", "VGN Dragonfly F2 Pro Max"
+        return "无线外设", "无线外设"
 
     raw_name = (getattr(device, "name", "") or "").strip()
     vid = getattr(device, "vid", None)

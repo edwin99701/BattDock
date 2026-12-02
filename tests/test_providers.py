@@ -2727,16 +2727,16 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         with patch.object(app.manager, "poll", side_effect=snapshots), \
              patch.object(app.manager, "get_poll_seq", side_effect=range(1, 10)), \
              patch.object(mba.time, "monotonic") as mono:
-            for tick, pct, status in (
-                (100, 16, "充电中"),
-                (110, 16, "上次电量"),
-                (145, 16, "休眠中 · 上次电量"),
-                (709.99, 16, "休眠中 · 上次电量"),
-                (710, None, "休眠中"),
-                (730, 62, ""),
-                (731, None, "离线"),
-                (732, None, ""),
-                (733, None, "休眠中"),
+            for tick, pct, val_text, main_live_pct in (
+                (100, 16, "充电 · 16%", 16),
+                (110, 16, "16%", None),
+                (145, 16, "休眠 · 16%", 16),
+                (709.99, 16, "休眠 · 16%", 16),
+                (710, 16, "休眠 · 16%", 16),
+                (730, 62, "62%", 62),
+                (731, None, "离线 · —", None),
+                (732, None, "", None),
+                (733, 16, "休眠 · 16%", 16),
             ):
                 with self.subTest(tick=tick):
                     mono.return_value = tick
@@ -2748,12 +2748,11 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
                         self.assertEqual(app._build_tray_hover_rows(), [])
                         continue
                     row, = app._build_tray_hover_rows()
-                    self.assertEqual((row.percent, row.status_text), (pct, status))
-                    if "上次电量" in status:
-                        self.assertIn("上次 16%", app._last_tray_title)
+                    self.assertEqual((row.percent, row.status_text, row.value_text), (pct, "", val_text))
+                    self.assertEqual(app._sorted_devices()[0]["live_percent"], main_live_pct)
+                    if val_text.startswith("休眠"):
                         self.assertTrue(row.stale)
                         self.assertFalse(row.show_bolt)
-                        self.assertIsNone(app._sorted_devices()[0]["live_percent"])
                         self.assertEqual(mba.evaluate_tiered_alerts(app.devices, app.cfg, {}), [])
 
     def test_standard_hid_mouse_preserves_stale_reading_only_while_present(self):
@@ -2844,18 +2843,19 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         charging = replace(normal, device_id="charge", name="Logitech G Pro X Superlight 2", brand="Logitech", charging=True, percent=25)
         expired = replace(normal, device_id="expired", name="Razer Viper V3 Pro", brand="Razer", stale=True)
         rows = build_tray_hover_rows([normal, charging, expired])
-        self.assertEqual(rows[0].name, normal.name)
-        self.assertEqual([r.status_text for r in rows], ["", "充电中", "数据过期"])
-        self.assertEqual([r.value_text for r in rows], ["65%", "25%", "—"])
+        self.assertEqual(rows[0].name, "VGN F2 Pro Max")
+        self.assertEqual([r.status_text for r in rows], ["", "", ""])
+        self.assertEqual([r.value_text for r in rows], ["65%", "充电 · 25%", "—"])
         default_height = compute_popup_logical_size(rows[:1])[1]
         charging_height = compute_popup_logical_size(rows[1:2])[1]
-        self.assertGreater(charging_height, default_height)
+        self.assertEqual(default_height, 40)
+        self.assertEqual(charging_height, default_height)
         normal_pair = compute_popup_logical_size(rows[:1] * 2)[1]
-        self.assertEqual(compute_popup_logical_size(rows[:2])[1] - normal_pair, charging_height - default_height)
-        # 滚动到两个特殊状态之后，普通行占满可见区域，浮层高度随窗口内容收紧。
+        self.assertEqual(compute_popup_logical_size(rows[:2])[1], normal_pair)
+        # 超过 6 台设备时限高并开启滚动，任意滚动偏移下高度保持稳定不跳动
         long_rows = rows + rows[:1] * 7
-        self.assertGreater(compute_popup_logical_size(long_rows)[1],
-                           compute_popup_logical_size(long_rows, scroll_offset=3)[1])
+        self.assertEqual(compute_popup_logical_size(long_rows)[1],
+                         compute_popup_logical_size(long_rows, scroll_offset=3)[1])
 
     @unittest.skipUnless(sys.platform == "win32", "需要 Windows GDI")
     def test_hicon_edges_composite_correctly_with_native_drawiconex(self):
@@ -2908,13 +2908,13 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
             kind=KIND_HEADSET, percent=83, connected=True, online=True, charging=True,
         )
         row, = build_tray_hover_rows([dev])
-        self.assertEqual((row.name, row.status_text, row.value_text), ("SteelSeries Arctis Nova 7", "充电中", "83%"))
+        self.assertEqual((row.name, row.status_text, row.value_text), ("SteelSeries Arctis Nova 7", "", "充电 · 83%"))
         dev.charging = False
         row, = build_tray_hover_rows([dev])
         self.assertEqual((row.status_text, row.value_text), ("", "83%"))
         dev.full, dev.percent = True, 100
         row, = build_tray_hover_rows([dev])
-        self.assertEqual((row.status_text, row.value_text), ("已充满", "100%"))
+        self.assertEqual((row.status_text, row.value_text), ("", "100%"))
         dev.name, dev.brand = "AirPods Pro 2", "Apple"
         row, = build_tray_hover_rows([dev])
         self.assertEqual(row.name, "Apple AirPods Pro 2")
@@ -3067,11 +3067,11 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         ]
         rows = build_tray_hover_rows(devs, hidden_ids={"d_hid"})
         self.assertEqual(len(rows), 5)
-        self.assertEqual((rows[0].name, rows[0].value_text, rows[0].show_bolt, rows[0].alert_level), ("VGN Dragonfly F2 Pro Max", "75%", True, "charging"))
+        self.assertEqual((rows[0].name, rows[0].value_text, rows[0].show_bolt, rows[0].alert_level), ("VGN F2 Pro Max", "充电 · 75%", True, "charging"))
         self.assertEqual((rows[1].name, rows[1].value_text, rows[1].show_bolt, rows[1].alert_level), ("SteelSeries Arctis Nova 7", "82%", False, "normal"))
         self.assertEqual((rows[2].name, rows[2].value_text, rows[2].show_bolt, rows[2].alert_level), ("ATK68", "20%", False, "tier2"))
         self.assertEqual((rows[3].value_text, rows[3].alert_level, rows[3].percent), ("—", "stale", None))
-        self.assertEqual((rows[4].value_text, rows[4].alert_level, rows[4].percent), ("—", "sleep", None))
+        self.assertEqual((rows[4].value_text, rows[4].alert_level, rows[4].percent), ("休眠 · —", "sleep", None))
 
         w_dip, h_dip, vis, scrollable = compute_popup_logical_size(rows)
         self.assertGreaterEqual(w_dip, POPUP_MIN_WIDTH_DIP)
@@ -3094,8 +3094,8 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         # 多 DPI 离屏渲染验证无报错且比例准确
         for sc in (1.0, 1.25, 1.5, 1.75, 2.0):
             im = render_hover_popup_pil(rows[:3], is_dark=(sc > 1.3), scale=sc)
-            self.assertGreater(im.width, 200)
-            self.assertGreater(im.height, 80)
+            self.assertGreaterEqual(im.width, 195)
+            self.assertGreaterEqual(im.height, 80)
 
     def test_tray_hover_state_machine_delays_and_no_flicker_on_passover(self):
         from tray_hover_popup import TrayHoverStateMachine
@@ -3270,7 +3270,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         app.manager.poll = MagicMock()
         rows = app._build_tray_hover_rows()
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0].name, "VGN Dragonfly F2 Pro Max")
+        self.assertEqual(rows[0].name, "VGN F2 Pro Max")
         app.manager.poll.assert_not_called()
 
         # 设置视图外观设置含「托盘悬停显示电量」开关
@@ -3301,11 +3301,11 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
             compute_popup_logical_size,
         )
 
-        # 1. 悬停浮层与悬浮窗圆角及动画参数统一规范校验
-        self.assertEqual(POPUP_RADIUS_DIP, FLOATING_RADIUS_DIP)
-        self.assertGreaterEqual(POPUP_RADIUS_DIP, 10)
-        self.assertEqual(POPUP_ROW_HEIGHT_DIP, 32)
-        self.assertLessEqual(POPUP_ROW_HEIGHT_DIP + POPUP_STATUS_HEIGHT_DIP, 48)
+        # 1. 紧凑单行悬停浮层几何规范与动画参数校验
+        self.assertEqual(POPUP_RADIUS_DIP, 8)
+        self.assertGreaterEqual(FLOATING_RADIUS_DIP, 8)
+        self.assertEqual(POPUP_ROW_HEIGHT_DIP, 28)
+        self.assertEqual(POPUP_STATUS_HEIGHT_DIP, 0)
         self.assertGreaterEqual(FADE_IN_MS, 120)
         self.assertLessEqual(FADE_IN_MS, 160)
         self.assertGreaterEqual(FADE_OUT_MS, 100)
@@ -3317,11 +3317,12 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
             DeviceBattery(device_id="k1", name="ATK68", brand="ATK", kind=KIND_KEYBOARD, percent=24, connected=True, online=True, connection_mode="2.4GHz"),
         ]
 
-        # 单设备悬停浮层宽度落在 230~270 DIP
+        # 单设备悬停浮层紧凑尺寸：约 195×40 DIP，宽度落在 [195, 264]
         single_rows = build_tray_hover_rows([devs[0]])
         sw, sh, svis, sscroll = compute_popup_logical_size(single_rows)
         self.assertEqual(svis, 1)
         self.assertFalse(sscroll)
+        self.assertEqual(sh, 40)
         self.assertGreaterEqual(sw, POPUP_MIN_WIDTH_DIP)
         self.assertLessEqual(sw, POPUP_SINGLE_MAX_WIDTH_DIP)
 

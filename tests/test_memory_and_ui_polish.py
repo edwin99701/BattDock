@@ -334,7 +334,7 @@ class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
         self.assertEqual(format_alert_device_name(d_vgn), ("VGN F2 Pro Max", "VGN Dragonfly F2 Pro Max"))
         self.assertEqual(format_alert_device_name(d_vxe), ("VXE R1 Pro Max", "VXE Dragonfly R1 Pro Max"))
         self.assertEqual(format_alert_device_name(d_vgn, alias="主力鼠标"), ("主力鼠标", "主力鼠标"))
-        self.assertEqual(format_alert_device_name(None), ("VGN F2 Pro Max", "VGN Dragonfly F2 Pro Max"))
+        self.assertEqual(format_alert_device_name(None), ("无线外设", "无线外设"))
 
         # 主页面短名：自动裁剪末尾冗余后缀，不损失品牌型号辨识度，不退化为纯品牌名
         self.assertEqual(format_main_device_name(d_logi), "Logitech G Pro X Superlight 2")

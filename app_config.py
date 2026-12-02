@@ -167,17 +167,54 @@ def get_floating_config(cfg: AppConfig) -> FloatingWidgetConfig:
     return FloatingWidgetConfig(**{k: v for k, v in raw.items() if k in valid})
 
 
-def get_device_pref(cfg: AppConfig, device_id: str) -> DevicePreference:
+def get_device_pref(
+    cfg: AppConfig,
+    device_id: str,
+    alt_ids: tuple[str, ...] = (),
+) -> DevicePreference:
+    """读取单台设备独立偏好，支持双模合卡时自动从备用通道 device_id 无缝继承。"""
     from device_icons import normalize_custom_icon_value
 
-    raw = cfg.device_prefs.get(device_id, {}) if isinstance(cfg.device_prefs, dict) else {}
+    prefs_map = cfg.device_prefs if isinstance(cfg.device_prefs, dict) else {}
+    raw = prefs_map.get(device_id, {}) if device_id else {}
     valid = DevicePreference.__dataclass_fields__.keys()
     pref = DevicePreference(**{k: v for k, v in raw.items() if k in valid})
     pref.custom_icon = normalize_custom_icon_value(pref.custom_icon)
+
+    # 双模合卡偏好继承：主 ID 尚未配置或某项为默认值时，自动回退读取配对通道已保存的头像/别名/排序/阈值
+    for alt_id in alt_ids or ():
+        if not alt_id or alt_id == device_id:
+            continue
+        alt_raw = prefs_map.get(alt_id)
+        if not isinstance(alt_raw, dict) or not alt_raw:
+            continue
+        alt_pref = DevicePreference(**{k: v for k, v in alt_raw.items() if k in valid})
+        alt_pref.custom_icon = normalize_custom_icon_value(alt_pref.custom_icon)
+        if not raw:
+            pref = alt_pref
+            raw = alt_raw
+            continue
+        if not pref.alias and alt_pref.alias:
+            pref.alias = alt_pref.alias
+        if not pref.custom_icon and alt_pref.custom_icon:
+            pref.custom_icon = alt_pref.custom_icon
+        if pref.order == 1000 and alt_pref.order != 1000:
+            pref.order = alt_pref.order
+        if (not pref.custom_tiers_enabled) and alt_pref.custom_tiers_enabled:
+            pref.custom_tiers_enabled = True
+            pref.custom_tiers = list(alt_pref.custom_tiers)
+        if (not pref.hidden) and alt_pref.hidden:
+            pref.hidden = True
+        if pref.monitor_enabled and (not alt_pref.monitor_enabled):
+            pref.monitor_enabled = False
+
     # 向后兼容 v2.0 的 device_alert_tiers
-    if not raw and device_id in cfg.device_alert_tiers:
-        pref.custom_tiers_enabled = True
-        pref.custom_tiers = normalize_tiers(cfg.device_alert_tiers[device_id])
+    if not raw:
+        for cid in (device_id, *(alt_ids or ())):
+            if cid and cid in cfg.device_alert_tiers:
+                pref.custom_tiers_enabled = True
+                pref.custom_tiers = normalize_tiers(cfg.device_alert_tiers[cid])
+                break
     return pref
 
 
@@ -220,12 +257,16 @@ def get_global_active_tiers(cfg: AppConfig) -> list[int]:
     return normalize_tiers(vals)
 
 
-def get_device_tiers(cfg: AppConfig, device_id: str) -> list[int]:
-    """获取指定设备实际生效的低电量提醒档位（设备独立设置优先于全局设置）。"""
+def get_device_tiers(
+    cfg: AppConfig,
+    device_id: str,
+    alt_ids: tuple[str, ...] = (),
+) -> list[int]:
+    """获取指定设备实际生效的低电量提醒档位（设备独立设置优先于全局设置，支持双模合卡继承）。"""
     if not cfg.alerts_master_enabled:
         return []
     if device_id:
-        pref = get_device_pref(cfg, device_id)
+        pref = get_device_pref(cfg, device_id, alt_ids=alt_ids)
         if not pref.monitor_enabled:
             return []
         if pref.custom_tiers_enabled:
