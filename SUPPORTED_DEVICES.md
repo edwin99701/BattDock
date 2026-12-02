@@ -174,7 +174,7 @@
 | Pulsar X2／X2V2／X2H／Xlite、Lamzu Atlantis／Thorn／Maya、ATK／VXE／VGN、Dareu A950 系列，2.4G／USB | 已知 CompX `FF02:0002` 的候选中有 17 字节且总和为 `55` 的实现，但查询发出 Output，个别产品另用 Feature 或其他集合。Pulsar SONiX 也需发送查询。须逐一记录 PID、集合、完整报告长度及校验和，确认有无零写入电量路径。见 [BatteryTray · oem_mouse.rs][r3-oem]、[PulsarBattery · Sonix64Backend.cs][r3-pulsar]、[MyFinder · upstream-protocols.md][r3-my]。 |
 | Glorious Model O／D／I Wireless、WLMOUSE Beast X、Ninjutso Sora 系列，2.4G／USB | Glorious/WLMOUSE 的存储页方案发送 Output，Sora V2 公开记录使用 SET_FEATURE。需查找同 PID 不经请求的报告，Model I 的覆盖不能从 Model O 推断。见 [BatteryTray · compx_page.rs][r3-compx-page]、[ninjutso-battery-tray · hid-protocol.md][r3-sora]。 |
 | ROCCAT／Turtle Beach Kone Pro Air、Burst Pro Air，Endgame Gear XM2we，Zowie EC-CW，2.4G／USB | Kone Pro Air 与 EC-CW 现有方案发 Output，XM2we 用 Feature 写请求。Burst Pro Air 仍缺本轮可用的被动电量帧。需分别抓电量与充电变化。见 [BatteryTray · mice_brands.rs][r3-mice]、[zowie-battery · zowie_daemon.py][r3-zowie]、[xm2we-linux · PROTOCOL.md][r3-xm2we]。 |
-| Razer Barracuda X (2022)、JBL Quantum TWS、ROCCAT Elo 7.1 Air、ASUS ROG Delta II，以及尚未登记的 SteelSeries／Corsair／HyperX／Logitech／EPOS／Turtle Beach 无线耳机 | 同系列可共享接收器或复用查询，仍须按型号确认默认模式下无需写入的报告及电量位置。JBL TWS 当前证据定位到集合，缺少电量样本。ROG Delta II 已知方案会发送 Output。见 [MyFinder · jbl.py][r3-jbl]、[upstream-protocols.md][r3-my]、[HeadsetControl · lib/devices][r3-headset]、[BrimDeck · Brands][r3-brim]。 |
+| Razer Barracuda X (2022) Macronix 接收器、JBL Quantum TWS、ROCCAT Elo 7.1 Air、ASUS ROG Delta II，以及尚未登记的 SteelSeries／Corsair／HyperX／Logitech／EPOS／Turtle Beach 无线耳机 | 同系列可共享接收器或复用查询，仍须按型号确认默认模式下无需写入的报告及电量位置。JBL TWS 当前证据定位到集合，缺少电量样本。ROG Delta II 已知方案会发送 Output。见 [MyFinder · jbl.py][r3-jbl]、[upstream-protocols.md][r3-my]、[HeadsetControl · lib/devices][r3-headset]、[BrimDeck · Brands][r3-brim]。 |
 | Incott G23 V2 Pro `093A:622C`、WOB Rainy75 V2 `36B0:3075`、Rapoo VT3S `24AE:4611`、Veekos Shine 60 有线；EWEADN X87 2.4G | 前四项需在有线集合实抓电量，不把无线数据套到有线 PID。X87 的公开读页操作会先发送 Output。见 [OpenMouse · incott-testing.md][r3-incott]、[MyFinder · upstream-protocols.md][r3-my]。 |
 
 2026-12-01 另复核了 [libratbag · data/devices][r3-ratbag]、Linux 的 `drivers/hid/`（如 [hid-steelseries.c][r3-linux-steel]、[hid-corsair.c][r3-linux-corsair]、[hid-apple.c][r3-linux-apple]）和 [BatteryTray · providers][r3-tray]。枚举或配置表中出现的型号需要单独的电量字段与传输证据。
@@ -209,6 +209,51 @@
 [r3-linux-corsair]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-corsair.c
 [r3-linux-apple]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-apple.c
 [r3-tray]: https://github.com/qu1ncky/BatteryTray/tree/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers
+
+
+### 10. 无线耳机与分体耳塞专项扩充
+
+下表为「协议已实现，待真机验证」。本轮新路径仅读 HID Input、被动 BLE 广播或 Windows 已有的电量和连接属性。
+
+| 设备 | 连接与标识 | 读取范围 | 固定上游出处 |
+| :--- | :--- | :--- | :--- |
+| Razer Barracuda X（2022），YS-Tech 接收器 | 2.4GHz，`1532:0550` | `FF00:0001`，描述符确认 64 字节 Input `02`。被动读取 RACE 链路、电量及充电通知。接收器仍在场时保留休眠占位，拔出后清理。 | [BatteryTray · barracuda.rs][hs-barracuda]、[MyFinder · barracuda_x.py][hs-my-barracuda] |
+| AirPods 5 | BLE，Apple Company ID `004C`，广播型号 `2030`／`2036` | 按发送侧读取左耳、右耳、充电盒各自的档位及充电标志。 | [AirPodsDesktop · AppleCP.cpp][hs-apple]、[抓包测试][hs-apple-tests]、[BatteryTray · parts.rs][hs-parts] |
+| Powerbeats Fit | BLE，Apple Company ID `004C`，广播型号 `202F` | 复用 Continuity 三路电量和充电字段，只接受已知型号和完整记录。 | [BatteryTray · parts.rs][hs-parts] |
+
+AirPods 4／4 ANC、AirPods Pro 2 USB-C 和 AirPods Max USB-C 的广播标识已在 v2.8.0 登记。本轮复核广播记录长度、发送侧电量和充电字段，AirPods Max 继续显示单电池。官方资料用于核对产品型号，BLE 字段来自开源抓包。见 [AirPodsDesktop · 抓包测试][hs-apple-tests]、[Apple 官方产品型号](https://support.apple.com/en-us/109525) 和 [Beats 官方产品页](https://www.beatsbydre.com/earbuds/powerbeats-fit)。
+
+Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优先使用经典蓝牙主节点的名称及显式连接状态，电量优先使用有效的 GATT Battery Service 读数。已连接的耳机在属性缺失时保留，电量显示未知。Apple BLE 数据仅按同地址补到 Windows 设备，地址不同的广播独立显示。随机地址下可能出现单独的 BLE 条目。见 [BatteryTray · windows.rs][hs-windows]。
+
+#### B 类待评估与抓包
+
+| 设备 | 连接方式 | 上游证据及需核验的内容 |
+| :--- | :--- | :--- |
+| Samsung Galaxy Buds+ / Live / Pro / 2 / 2 Pro / FE / 3 / 3 Pro | 蓝牙经典版、BLE | GalaxyBudsClient 按型号使用 SPP/RFCOMM 解码状态消息。左、右、盒字段已有公开依据，仍缺逐型号可验证的无配对写入、无会话交换 BLE 广播。优先抓默认广播，并检查能否可靠绑定物理设备。 [GalaxyBudsClient · BluetoothImpl.cs][hs-galaxy]、[ExtendedStatusUpdateDecoder.cs][hs-galaxy-status] |
+| Razer Barracuda X（2022）Macronix `1532:0552`；其余 BlackShark / Kraken | 2.4GHz／USB | `0552` 的公开桥接路径涉及 app mode。其他系列多先写查询，需分别验证默认模式的主动通知。 [BatteryTray · barracuda.rs][hs-barracuda]、[razer_audio.rs][hs-razer] |
+| Sony PULSE Elite；JBL Quantum TWS `0ECB:208A` | PS Link／2.4GHz | Elite 已有 `82` GET_REPORT 电量读数，但需确认原生 Windows HID 路径和与 Explore 共享接收器时的正向型号签名。Quantum TWS 有 `FF13:0001` 枚举证据，仍缺该 PID 的实测电量帧。 [pslink-libusb · WinUsbDevice.cs][hs-pslink]、[FerrisPulse · PULSE_EXPLORE.md][r3-pulse]、[MyFinder · jbl.py][hs-jbl] |
+| SteelSeries Arctis、Nova、GameBuds；Corsair HS、Virtuoso；HyperX Cloud、Alpha、Stinger；Logitech G、ASTRO | 2.4GHz／USB | 复核剩余型号的现有实现。常见路径涉及 HID Output、SET_FEATURE 或 HID++ 请求。需取证未登记型号的默认被动帧或可直接读取的 Feature。 [HeadsetControl · 设备目录][hs-headsetcontrol]、[BrimDeck · 品牌目录][hs-brim]、[Linux · hid-steelseries.c][hs-linux-steel]、[hid-corsair.c][hs-linux-corsair]、[hid-logitech-hidpp.c][hs-linux-logi] |
+| ASUS ROG Delta II、EPOS H3PRO Hybrid、ROCCAT Elo 7.1 Air；其余 Turtle Beach | 2.4GHz／USB | 三款已知电量路径需要发 Output。剩余型号仍需证明可纯接收及充电位有效。 [BatteryTray · usb_headsets.rs][hs-usb]、[HeadsetControl · 设备目录][hs-headsetcontrol] |
+| Edifier、MCHOSE G9 PRO、VGN、西伯利亚 XIBERIA K03S | 2.4GHz／USB | K03S `36F9:C001` 已确认需要发 Output，`10D6:4801` 桥接器暂无有效样本。MCHOSE G9 PRO 共享 `291D:385D`，涉及固件与主动查询门槛。Edifier、VGN 剩余型号需独立取证，不能跨品牌沿用外观相似的桥协议。 [MyFinder · upstream-protocols.md][hs-my]、[BrimDeck · 品牌目录][hs-brim] |
+
+[hs-barracuda]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/barracuda.rs
+[hs-my-barracuda]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/barracuda_x.py
+[hs-apple]: https://github.com/SpriteOvO/AirPodsDesktop/blob/8905c617fae64c8aca3b602e2c16985e84d47a1d/Source/Core/AppleCP.cpp
+[hs-apple-tests]: https://github.com/SpriteOvO/AirPodsDesktop/blob/8905c617fae64c8aca3b602e2c16985e84d47a1d/Tests/AirPodsDomainTests.cpp
+[hs-parts]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/bluetooth/parts.rs
+[hs-windows]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/bluetooth/windows.rs
+[hs-galaxy]: https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient/Platform/BluetoothImpl.cs
+[hs-galaxy-status]: https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient/Message/Decoder/ExtendedStatusUpdateDecoder.cs
+[hs-razer]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/razer_audio.rs
+[hs-pslink]: https://github.com/Jprnp/pslink-libusb/blob/c5dc8061a62a23a077cdc62d3ae83c6dab9bc875/app/PulseTray/WinUsbDevice.cs
+[hs-jbl]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/providers/jbl.py
+[hs-headsetcontrol]: https://github.com/Sapd/HeadsetControl/tree/beab03c6f762da875bc312ff2e5d1e667d1ed56e/lib/devices
+[hs-brim]: https://github.com/MoFeng2223/BrimDeck/tree/d3215210e2f337c93784e862bea9830754030819/src/BrimDeck.Core/Brands
+[hs-linux-steel]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-steelseries.c
+[hs-linux-corsair]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-corsair.c
+[hs-linux-logi]: https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/hid/hid-logitech-hidpp.c
+[hs-usb]: https://github.com/qu1ncky/BatteryTray/blob/ebf0b2092272e7ddca014a7ed501c0f5958e9672/src/providers/devices/usb_headsets.rs
+[hs-my]: https://github.com/wushuai0802/myfinder-device-battery/blob/58f23c34b1d9ed6d51973794dcfcbcf55ca31371/engine/upstream-protocols.md
 
 
 ---

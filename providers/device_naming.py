@@ -99,6 +99,7 @@ VID_PID_OFFICIAL_NAMES: dict[tuple[int, int], tuple[str, str]] = {
     (0x1532, 0x00DB): ("Razer Cobra HyperSpeed", OFFICIAL_BRAND_SOURCES["Razer"]),
     (0x1532, 0x00DE): ("Razer Viper V3 Pro SE", OFFICIAL_BRAND_SOURCES["Razer"]),
     (0x1532, 0x00DF): ("Razer Viper V3 Pro SE", OFFICIAL_BRAND_SOURCES["Razer"]),
+    (0x1532, 0x0550): ("Razer Barracuda X (2022)", OFFICIAL_BRAND_SOURCES["Razer"]),
     # Sapd/HeadsetControl：lib/device.hpp、lib/devices/audeze_maxwell.hpp、lib/devices/audeze_maxwell2.hpp。
     (0x3329, 0x4B1E): ("Audeze Maxwell", OFFICIAL_BRAND_SOURCES["Audeze"]),
     (0x3329, 0x4BA9): ("Audeze Maxwell 2 ANC", OFFICIAL_BRAND_SOURCES["Audeze"]),
@@ -149,6 +150,8 @@ EXACT_RAW_NAME_MAP: dict[str, str] = {
     "INCOTT 8K WIRELESS MOUSE": "Incott 8K Wireless Mouse",
     "VEEKOS 2.4G WIRELESS KEYBOARD": "Veekos Shine 60",
     "PULSE EXPLORE": "Sony PULSE Explore",
+    "POWERBEATS FIT": "Powerbeats Fit",
+    "AIRPODS MAX USB-C": "AirPods Max (USB-C)",
     # MoFeng2223/BrimDeck：src/BrimDeck.Core/Brands/SonixQuery.cs。此 VID/PID 为共享值。
     "F108PRO DONGLE": "AULA F108 Pro",
     # Logitech HID++ 0x0005 常见官方全大写固件名（严格区分不同型号）

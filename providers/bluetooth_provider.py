@@ -7,17 +7,19 @@
    无需安装任何第三方驱动或蓝牙服务，无蓝牙适配器时静默返回空列表且零报错。
 2. Apple AirPods / Beats：实现完整的 Apple Continuity 邻近配对 BLE 广播报文解析器
    `parse_airpods_continuity()`（参考 MIT 许可项目 JKWTCN/BatteryMonitor 与 qu1ncky/BatteryTray），
-   支持左耳、右耳、充电盒独立电量与充电状态（以及左右翻转位与 AirPods Max +5 偏移）。
+   支持按广播发送侧定位左耳、右耳与充电盒电量和充电状态，保留 AirPods Max +5 偏移。
 """
 
 from __future__ import annotations
 
 import ctypes
+import re
 import struct
 import sys
 import threading
 import time
 from ctypes import wintypes
+from dataclasses import replace
 from typing import Optional
 
 from .base import (
@@ -36,6 +38,7 @@ from .base import (
 
 APPLE_COMPANY_ID = 0x004C
 AIRPODS_ADV_TYPE = 0x07
+_BT_HEADSET_BATTERY_UNKNOWN = "已连接，电量未知"
 
 # Apple AirPods / Beats 蓝牙型号映射表
 APPLE_AUDIO_MODELS: dict[int, tuple[str, str]] = {
@@ -44,6 +47,8 @@ APPLE_AUDIO_MODELS: dict[int, tuple[str, str]] = {
     0x2013: ("AirPods (第 3 代)", KIND_EARBUDS),
     0x2019: ("AirPods 4", KIND_EARBUDS),
     0x201B: ("AirPods 4 (主动降噪)", KIND_EARBUDS),
+    0x2030: ("AirPods 5", KIND_EARBUDS),
+    0x2036: ("AirPods 5", KIND_EARBUDS),
     0x200E: ("AirPods Pro", KIND_EARBUDS),
     0x2014: ("AirPods Pro (第 2 代)", KIND_EARBUDS),
     0x2024: ("AirPods Pro 2 (USB-C)", KIND_EARBUDS),
@@ -68,17 +73,16 @@ APPLE_AUDIO_MODELS: dict[int, tuple[str, str]] = {
     0x200B: ("Powerbeats Pro", KIND_EARBUDS),
     0x201D: ("Powerbeats Pro 2", KIND_EARBUDS),
     0x2012: ("Beats Fit Pro", KIND_EARBUDS),
+    0x202F: ("Powerbeats Fit", KIND_EARBUDS),
 }
 
 AIRPODS_MAX_MODELS = {0x200A, 0x201F, 0x202D}
 
 
 def _nibble_to_percent(nib: int, model_id: int) -> Optional[int]:
-    """将 Apple Continuity 4-bit 电量 nibble 解码为百分比（15 表示未知/不可用）。"""
-    if nib == 0x0F or nib < 0:
+    """将有效的电量档位换算为百分比。"""
+    if not 0 <= nib <= 10:
         return None
-    if nib >= 10:
-        return 100
     base = nib * 10
     if model_id in AIRPODS_MAX_MODELS:
         return min(100, base + 5)
@@ -90,46 +94,45 @@ def parse_airpods_continuity(
     address: int = 0,
     provider_name: str = "bluetooth",
 ) -> Optional[DeviceBattery]:
-    """解析 Apple CompanyId 0x004C Continuity BLE 广播负载 -> DeviceBattery（含左/右/盒独立电量）。"""
-    buf = bytes(data)
-    if len(buf) < 25 or buf[0] != AIRPODS_ADV_TYPE:
+    """解析已知 Apple Continuity 邻近配对广播（Company ID 004C）。"""
+    remaining = bytes(data)
+    payload = None
+    while len(remaining) >= 2:
+        message_type, length = remaining[:2]
+        end = 2 + length
+        if end > len(remaining):
+            return None
+        if message_type == AIRPODS_ADV_TYPE and length == 25:
+            payload = remaining[2:end]
+            break
+        remaining = remaining[end:]
+    if payload is None:
         return None
 
-    model_id = buf[3] | (buf[4] << 8)
-    model_name, kind = APPLE_AUDIO_MODELS.get(model_id, (f"Apple Audio ({model_id:04X})", KIND_EARBUDS))
-
-    left_nib = (buf[6] & 0xF0) >> 4
-    right_nib = buf[6] & 0x0F
-    case_nib = buf[7] & 0x0F
-    status_nib = (buf[7] & 0xF0) >> 4
-
-    # buf[10] bit 1 指示左右声道 nibble 与充电位翻转
-    flipped = (buf[10] & 0x02) != 0
-    a_nib = right_nib if flipped else left_nib
-    b_nib = left_nib if flipped else right_nib
-
-    case_chg = bool(status_nib & 0x04)
-    left_chg = bool(status_nib & (0x02 if flipped else 0x01))
-    right_chg = bool(status_nib & (0x01 if flipped else 0x02))
-    any_chg = left_chg or right_chg or case_chg
-
-    left_pct = _nibble_to_percent(a_nib, model_id)
-    right_pct = _nibble_to_percent(b_nib, model_id)
-    case_pct = _nibble_to_percent(case_nib, model_id)
-
-    valid_levels = [v for v in (left_pct, right_pct, case_pct) if v is not None]
-    main_pct = min(valid_levels) if valid_levels else None
-
-    sub = None
-    if kind == KIND_EARBUDS:
-        sub = SubBattery(
-            left_percent=left_pct,
-            left_charging=left_chg,
-            right_percent=right_pct,
-            right_charging=right_chg,
-            case_percent=case_pct,
-            case_charging=case_chg,
-        )
+    # AirPodsDesktop 的抓包记录与 BatteryTray parts.rs，固定提交见支持清单。
+    model_id = int.from_bytes(payload[1:3], "little")
+    identity = APPLE_AUDIO_MODELS.get(model_id)
+    if identity is None:
+        return None
+    model_name, kind = identity
+    sender = _nibble_to_percent(payload[4] & 0x0F, model_id)
+    other = _nibble_to_percent(payload[4] >> 4, model_id)
+    sender_charging = sender is not None and bool(payload[5] & 0x10)
+    other_charging = other is not None and bool(payload[5] & 0x20)
+    if kind == KIND_HEADSET:
+        sub = None
+        main_pct = sender if sender is not None else other
+        any_chg = sender_charging if sender is not None else other_charging
+    else:
+        from_left = bool(payload[3] & 0x20)
+        left, right = (sender, other) if from_left else (other, sender)
+        left_charging, right_charging = ((sender_charging, other_charging) if from_left
+                                         else (other_charging, sender_charging))
+        case = _nibble_to_percent(payload[5] & 0x0F, model_id)
+        case_charging = case is not None and bool(payload[5] & 0x40)
+        sub = SubBattery(left, left_charging, right, right_charging, case, case_charging)
+        main_pct = min((level for level in (left, right, case) if level is not None), default=None)
+        any_chg = left_charging or right_charging or case_charging
 
     addr_key = f"{address:012x}" if address else f"{model_id:04x}"
     return DeviceBattery(
@@ -249,22 +252,22 @@ def parse_bluetooth_address(instance_id: str) -> str:
     return last
 
 
+_BT_ROOT = re.compile(r"^(BTHENUM|BTHLE)\\DEV_([0-9A-F]{12})(?=\\|$)", re.IGNORECASE)
+_BT_AUDIO_NAME = re.compile(r"^(?:headphones?|headset|耳机|耳麦)\s*\((.*)\)$", re.IGNORECASE)
+_BT_PROFILE_SUFFIX = re.compile(
+    r"(?:\s+(?:hands-free(?:\s+ag)?(?:\s+audio)?|stereo|avrcp(?:\s+transport)?|"
+    r"免提(?:\s+ag)?(?:\s*音频)?|立体声))+$", re.IGNORECASE,
+)
+
+
 def _clean_bt_device_name(raw_name: str) -> str:
-    name = (raw_name or "").strip()
-    for suffix in (
-        " Hands-Free AG Audio",
-        " Hands-Free AG",
-        " Hands-Free Audio",
-        " Hands-Free",
-        " Stereo",
-        " Avrcp Transport",
-        " 免提 AG 音频",
-        " 免提",
-        " 立体声",
-    ):
-        if name.lower().endswith(suffix.lower()):
-            name = name[: -len(suffix)].strip()
-    return name
+    name = " ".join((raw_name or "").split())
+    wrapped = _BT_AUDIO_NAME.fullmatch(name)
+    if wrapped:
+        name = wrapped[1].strip()
+    if name.upper().startswith("LE-"):
+        name = name[3:].strip()
+    return _BT_PROFILE_SUFFIX.sub("", name).strip()
 
 
 def _is_generic_bt_service_name(name: str) -> bool:
@@ -287,6 +290,8 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
         ("magic keyboard", "Apple"),
         ("magic mouse", "Apple"),
         ("beats", "Apple"),
+        ("freeclip", "HUAWEI"),
+        ("freearc", "HUAWEI"),
         ("edifier", "Edifier"),
         ("hecate", "Edifier"),
         ("漫步者", "Edifier"),
@@ -373,7 +378,17 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
     kind = KIND_OTHER
     if any(k in low for k in ("xbox", "gamepad", "controller", "joystick", "dualsense", "dualshock", "pro controller", "8bitdo", "flydigi", "gamesir", "betop", "手柄")):
         kind = KIND_GAMEPAD
-    elif any(k in low for k in ("airpods", "buds", "wf-", "earbud", "freebuds", "enco", "pods", "tws", "t3", "nano")):
+    elif any(k in low for k in ("speaker", "音箱", "音响")):
+        kind = KIND_OTHER
+    elif "airpods max" in low:
+        kind = KIND_HEADSET
+    elif any(k in low for k in ("mouse", "鼠标")):
+        kind = KIND_MOUSE
+    elif any(k in low for k in ("keyboard", "键盘")):
+        kind = KIND_KEYBOARD
+    elif any(k in low for k in ("airpods", "buds", "wf-", "earbud", "freeclip", "freearc", "enco", "tws",
+                                "true wireless", "marshall motif", "marshall minor", "marshall mode ii",
+                                "powerbeats fit", "powerbeats pro", "beats fit pro")):
         kind = KIND_EARBUDS
     elif any(
         k in low
@@ -407,7 +422,6 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
             "skullcandy",
             "耳机",
             "耳麦",
-            "max",
         )
     ):
         kind = KIND_HEADSET
@@ -457,61 +471,47 @@ def aggregate_bluetooth_pnp_nodes(
     groups: dict[str, dict] = {}
     for node in raw_nodes:
         inst_id = str(node.get("instance_id") or "")
-        mac = parse_bluetooth_address(inst_id)
+        root = _BT_ROOT.match(inst_id)
+        mac = root[2].upper() if root else parse_bluetooth_address(inst_id)
         if not mac:
             continue
-        grp = groups.setdefault(
-            mac,
-            {
-                "mac": mac,
-                "root_name": "",
-                "best_name": "",
-                "battery": None,
-                "battery_is_ble": False,
-                "root_connected": None,
-                "any_connected": False,
-                "any_conn_reported": False,
-                "any_devnode_started": False,
-                "has_audio_profile": False,
-                "has_hid_profile": False,
-            },
-        )
+        grp = groups.setdefault(mac, {
+            "name": "", "name_rank": -1, "battery": None, "battery_rank": (-1, -1),
+            "root_connected": None, "connection_rank": -1,
+            "any_connected": False, "any_conn_reported": False, "any_devnode_started": False,
+            "has_audio_profile": False, "has_hid_profile": False,
+        })
         inst_up = inst_id.upper()
-        is_root = "\\DEV_" in inst_up
-        is_ble_node = inst_up.startswith(("BTHLE\\", "BTHLEDEVICE\\")) or "0000180F-" in inst_up
-        if any(guid in inst_up for guid in ("0000111E-", "0000110B-", "00001108-", "0000111F-", "0000110A-", "0000110D-", "0000110E-")):
-            grp["has_audio_profile"] = True
-        if "00001124-" in inst_up or "00001812-" in inst_up:
-            grp["has_hid_profile"] = True
+        is_bas = "0000180F-0000-1000-8000-00805F9B34FB" in inst_up
+        is_ble_node = inst_up.startswith(("BTHLE\\", "BTHLEDEVICE\\"))
+        audio_profile = any(f"{{0000{service}-0000-1000-8000-00805F9B34FB}}" in inst_up for service in (
+            "111E", "110B", "1108", "111F", "110A", "110D", "110C", "110E", "110F",
+        ))
+        grp["has_audio_profile"] |= audio_profile
+        grp["has_hid_profile"] |= "00001124-" in inst_up or "00001812-" in inst_up
+        root_rank = (2 if root[1].upper() == "BTHENUM" else 1) if root else 0
 
         pct = node.get("battery")
-        if pct is not None and 0 <= int(pct) <= 100:
-            val = int(pct)
-            # 优先采用非 0 且更高精度的 BLE GATT 电池服务读数，避免被粗粒度旧 HFP 节点覆盖
-            if (
-                grp["battery"] is None
-                or (grp["battery"] == 0 and val > 0)
-                or (is_ble_node and not grp["battery_is_ble"] and val > 0)
-            ):
-                grp["battery"] = val
-                grp["battery_is_ble"] = is_ble_node
+        if type(pct) is int and 0 <= pct <= 100:
+            # 具体 GATT Battery Service 优先，零值可回退到有读数的其他节点。
+            rank = (pct > 0, 3 if is_bas else 2 if is_ble_node else 1 if root else 0)
+            if rank > grp["battery_rank"] or (rank == grp["battery_rank"] and pct < grp["battery"]):
+                grp["battery"], grp["battery_rank"] = pct, rank
 
         conn = node.get("is_connected")
         if conn is not None:
             grp["any_conn_reported"] = True
-            if bool(conn):
-                grp["any_connected"] = True
-            if is_root:
-                grp["root_connected"] = bool(conn)
-        if node.get("devnode_started") is True:
-            grp["any_devnode_started"] = True
+            grp["any_connected"] |= bool(conn)
+            if root and (root_rank > grp["connection_rank"] or
+                         (root_rank == grp["connection_rank"] and not conn)):
+                grp["root_connected"], grp["connection_rank"] = bool(conn), root_rank
+        grp["any_devnode_started"] |= node.get("devnode_started") is True
 
         cleaned = _clean_bt_device_name(str(node.get("name") or ""))
+        name_rank = root_rank + 1 if root else int(audio_profile)
         if cleaned and not _is_generic_bt_service_name(cleaned):
-            if is_root and not grp["root_name"]:
-                grp["root_name"] = cleaned
-            if not grp["best_name"]:
-                grp["best_name"] = cleaned
+            if name_rank > grp["name_rank"] or (name_rank == grp["name_rank"] and cleaned.casefold() < grp["name"].casefold()):
+                grp["name"], grp["name_rank"] = cleaned, name_rank
 
     devices: list[DeviceBattery] = []
     seen_ids: set[str] = set()
@@ -529,7 +529,7 @@ def aggregate_bluetooth_pnp_nodes(
         if not is_online:
             continue
 
-        name = grp["root_name"] or grp["best_name"]
+        name = grp["name"]
         if not name:
             continue
         dev_id = f"bt:{mac.lower()}"
@@ -548,10 +548,13 @@ def aggregate_bluetooth_pnp_nodes(
             or grp["any_connected"]
             or (not grp["any_conn_reported"] and grp["any_devnode_started"])
         )
-        if not has_battery:
-            if not include_unsupported:
+        headset_connected = kind in (KIND_HEADSET, KIND_EARBUDS) and (
+            grp["root_connected"] is True or grp["any_connected"]
+        )
+        if not has_battery and not headset_connected:
+            if not include_unsupported or not confirmed_online:
                 continue
-            if not confirmed_online or not (grp["has_hid_profile"] or kind != KIND_OTHER or controller):
+            if not (grp["has_hid_profile"] or kind != KIND_OTHER or controller):
                 continue
         devices.append(
             DeviceBattery(
@@ -566,7 +569,8 @@ def aggregate_bluetooth_pnp_nodes(
                 percent=int(grp["battery"]) if has_battery else None,
                 charging=False,
                 support_status=STATUS_PROTOCOL if has_battery else STATUS_UNSUPPORTED,
-                status_detail="Windows 蓝牙电量服务" if has_battery else "暂不支持读取电量",
+                status_detail=("Windows 蓝牙电量服务" if has_battery else
+                               _BT_HEADSET_BATTERY_UNKNOWN if headset_connected else "暂不支持读取电量"),
                 provider_name=provider_name,
                 timestamp=now_ts,
                 last_success_ts=now_ts if has_battery else None,
@@ -817,12 +821,15 @@ class BluetoothBatteryProvider(BatteryProvider):
             except Exception:
                 pass
             self._ble_watcher = None
+        with self._lock:
+            self._ble_cache.clear()
+        self._last_pnp_battery.clear()
 
     def poll(self, _hid_snapshot: list[dict]) -> list[DeviceBattery]:
         self._try_start_optional_ble_watcher()
 
         # 1. 标准 Windows 蓝牙电量服务：查询全量在线蓝牙节点以保留“曾支持电量但本次暂读不到”的设备，
-        #    同时默认过滤天生无电量属性的普通蓝牙设备（手动识别时再显式展示）。
+        #    显示明确已连接的耳机，并过滤其余从未读到电量的普通设备。
         raw_results = query_windows_bluetooth_pnp_batteries(provider_name=self.name, include_unsupported=True)
         previous = self._last_pnp_battery
         self._last_pnp_battery = {}
@@ -830,17 +837,21 @@ class BluetoothBatteryProvider(BatteryProvider):
         for dev in raw_results:
             last_ok = dev.last_success_ts or previous.get(dev.device_id)
             if last_ok is None:
+                if dev.kind in (KIND_HEADSET, KIND_EARBUDS) and dev.status_detail == _BT_HEADSET_BATTERY_UNKNOWN:
+                    results.append(dev)
                 continue
             self._last_pnp_battery[dev.device_id] = last_ok
             if dev.percent is None:
                 dev.last_success_ts = last_ok
                 dev.support_status = STATUS_PROTOCOL
-                dev.online = False
+                if dev.kind not in (KIND_HEADSET, KIND_EARBUDS):
+                    dev.online = False
                 dev.stale = True
                 dev.status_detail = "读取失败"
                 dev.diagnostic = {"failure_reason": "read_failed"}
             results.append(dev)
-        by_name = {d.name.lower(): idx for idx, d in enumerate(results)}
+        by_address = {d.device_id: idx for idx, d in enumerate(results)
+                      if d.brand == "Apple" and d.kind in (KIND_HEADSET, KIND_EARBUDS)}
 
         # 2. 合并近期收到的 Apple AirPods Continuity 分体电量（优先覆盖单值 HFP 读数）
         now = time.time()
@@ -851,15 +862,12 @@ class BluetoothBatteryProvider(BatteryProvider):
             ble_items = [dev for _, dev in self._ble_cache.values()]
 
         for air in ble_items:
-            air_low = air.name.lower()
-            matched_idx = None
-            for k, idx in by_name.items():
-                if "airpods" in k and "airpods" in air_low:
-                    matched_idx = idx
-                    break
-            if matched_idx is not None:
-                results[matched_idx] = air
-            else:
+            mac = air.device_id.removeprefix("airpods:")
+            matching_id = f"bt:{mac}"
+            idx = by_address.get(matching_id)
+            if idx is None:
                 results.append(air)
+            elif air.percent is not None:
+                results[idx] = replace(air, device_id=matching_id)
 
         return results

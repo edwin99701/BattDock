@@ -30,6 +30,16 @@
 | 17iii/eweadn-battery-tray | `7bf6923804767c1328dbe41b4ea7a09166c0583c` | MIT |
 | MoFeng2223/BrimDeck | `d3215210e2f337c93784e862bea9830754030819` | Apache-2.0 |
 
+2026-12-02 耳机专项以 BatteryTray 的 RACE 通知、AirPodsDesktop 的 Continuity 抓包和 MyFinder 的接收器 HID 属性为硬件事实，独立编写 Python 读取。GalaxyBudsClient 和 pslink-libusb 用于核实候选设备的接入边界。上游源码、注释和抓包文件均未随 BattDock 分发。 [专项固定文件与修订](SUPPORTED_DEVICES.md#10-无线耳机与分体耳塞专项扩充)
+
+| 耳机专项参考 | 固定修订 | 仓库许可证 |
+| :--- | :--- | :--- |
+| qu1ncky/BatteryTray | `ebf0b2092272e7ddca014a7ed501c0f5958e9672` | MIT |
+| SpriteOvO/AirPodsDesktop | `8905c617fae64c8aca3b602e2c16985e84d47a1d` | GPL-3.0 |
+| wushuai0802/myfinder-device-battery | `58f23c34b1d9ed6d51973794dcfcbcf55ca31371` | AGPL-3.0 |
+| timschneeb/GalaxyBudsClient | `da9da2783f865b97c560e78c5153bc0228c72674` | GPL-3.0 |
+| Jprnp/pslink-libusb | `c5dc8061a62a23a077cdc62d3ae83c6dab9bc875` | MIT |
+
 ### MIT 参考项目版权声明
 
 以下 MIT 协议项目为本项目整理硬件只读报文格式提供了重要参考，特此保留其 MIT 许可证声明：

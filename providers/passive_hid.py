@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from threading import Lock
@@ -10,10 +11,11 @@ from threading import Lock
 import hid
 
 from .base import (
-    DeviceBattery, KIND_EARBUDS, KIND_KEYBOARD, KIND_MOUSE, SubBattery,
+    DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, SubBattery,
     get_hid_feature_report, get_hid_report_lengths, hid_descriptor_report_lengths, make_cached_device,
 )
 from .device_naming import normalize_device_display_name
+from .hid_topology import hid_physical_groups
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,8 @@ MODELS = {
     (0x054C, 0x0ECC): Model("Sony", KIND_EARBUDS, "pulse", (0xFF01, 0x20), 64, caps=(64, 0, 64)),
     (0x054C, 0x0ED0): Model("Sony", KIND_EARBUDS, "pulse", (0xFF13, 1), 64, product="PULSE Explore",
                            caps=(64, 62, 64), wired=True),
+    # BatteryTray barracuda.rs 与 MyFinder barracuda_x.py。仅监听 YS-Tech 的通知。
+    (0x1532, 0x0550): Model("Razer", KIND_HEADSET, "barracuda", (0xFF00, 1), 64),
 }
 
 
@@ -72,7 +76,7 @@ def _get_report_id(device: hid.device, model: Model) -> int | None:
         return 0x83 if lengths.get(0x83) == 65 else None
     if model.protocol == "eweadn":
         return next(iter(lengths)) if list(lengths.values()) == [32] else None
-    expected_id = {"incott": 9, "inphic": 6, "rainy": 0}[model.protocol]
+    expected_id = {"incott": 9, "inphic": 6, "rainy": 0, "barracuda": 2}[model.protocol]
     return expected_id if lengths.get(expected_id) == model.input_length else None
 
 
@@ -82,6 +86,55 @@ class Reading:
     charging: bool = False
     full: bool = False
     buds: SubBattery | None = None
+    level_timestamp: float | None = None
+
+
+def _barracuda_events(raw: list[int]) -> list[tuple[int, int]]:
+    """提取 YS-Tech Input 02 封装内的完整 RACE 状态通知。"""
+    if len(raw) != 64 or raw[0] != 2 or raw[1] > 62:
+        return []
+    events = []
+    cursor, limit = 2, 2 + raw[1]
+    while cursor < limit:
+        header_end = cursor + 10
+        if header_end > limit or raw[cursor:cursor + 2] != [0x50, 0x49]:
+            return []
+        size = raw[cursor + 8] | (raw[cursor + 9] << 8)
+        end = header_end + size
+        if end > limit:
+            return []
+        if raw[cursor + 2] == 8 and size == 4 and raw[header_end + 1:end - 1] == [2, 1]:
+            key, value = raw[header_end], raw[end - 1]
+            if (key == 0x21 and value <= 100) or (key in (0x20, 0x2A) and value <= 1):
+                events.append((key, value))
+        cursor = end
+    return events
+
+
+@dataclass
+class BarracudaState:
+    linked: bool | None = None
+    level: int | None = None
+    charging: bool = False
+    level_timestamp: float | None = None
+
+    def apply(self, events: list[tuple[int, int]]) -> Reading | None:
+        changed = False
+        for key, value in events:
+            if key == 0x20:
+                self.linked = bool(value)
+                if not self.linked:
+                    self.level, self.charging = None, False
+                    self.level_timestamp = None
+            elif self.linked is False:
+                continue
+            elif key == 0x21:
+                self.level = value
+                self.level_timestamp = time.time()
+            else:
+                self.charging = bool(value)
+            changed = True
+        return Reading(self.level, self.charging, level_timestamp=self.level_timestamp) if changed else None
 
 
 def _parse_input(protocol: str, raw: list[int], identifier: int, size: int) -> Reading | None:
@@ -126,6 +179,7 @@ class PassiveHidReader:
     def __init__(self) -> None:
         self._handles: dict[bytes, tuple[hid.device, int]] = {}
         self._cache: dict[bytes, DeviceBattery] = {}
+        self._barracuda: dict[bytes, BarracudaState] = {}
         self._lock = Lock()
 
     def close(self, *, clear_cache: bool = True) -> None:
@@ -134,6 +188,7 @@ class PassiveHidReader:
                 self._close_handle(path)
             if clear_cache:
                 self._cache.clear()
+                self._barracuda.clear()
 
     def _close_handle(self, path: bytes) -> None:
         device, _ = self._handles.pop(path)
@@ -179,12 +234,14 @@ class PassiveHidReader:
                 return Reading(raw[2])
             return None
         latest = None
+        barracuda = self._barracuda.setdefault(path, BarracudaState()) if model.protocol == "barracuda" else None
         try:
             for _ in range(64):
-                raw = device.read(model.input_length, 0)
+                raw = device.read(model.input_length, 1 if barracuda is not None else 0)
                 if not raw:
                     break
-                reading = _parse_input(model.protocol, raw, identifier, model.input_length)
+                reading = (barracuda.apply(_barracuda_events(raw)) if barracuda is not None
+                           else _parse_input(model.protocol, raw, identifier, model.input_length))
                 if reading is not None:
                     latest = reading
         except OSError:
@@ -193,6 +250,7 @@ class PassiveHidReader:
 
     def poll(self, snapshot: list[dict], provider_name: str) -> list[DeviceBattery]:
         candidates = {}
+        barracuda_entries = []
         for entry in snapshot:
             vid, pid = entry.get("vendor_id"), entry.get("product_id")
             model = MODELS.get((vid, pid))
@@ -207,13 +265,24 @@ class PassiveHidReader:
             if model.product and product != model.product:
                 continue
             caps = get_hid_report_lengths(path)
+            if model.protocol == "barracuda" and caps[:2] != (64, 64):
+                continue
             if (caps == model.caps if model.caps is not None else caps[0] == model.input_length):
                 candidates[path] = (vid, pid, model, product)
+                if model.protocol == "barracuda":
+                    barracuda_entries.append(entry)
+        for entries in hid_physical_groups(barracuda_entries).values():
+            paths = {entry["path"] for entry in entries}
+            if len(paths) > 1:
+                for path in paths:
+                    del candidates[path]
         with self._lock:
             for path in self._handles.keys() - candidates.keys():
                 self._close_handle(path)
             for path in self._cache.keys() - candidates.keys():
                 del self._cache[path]
+            for path in self._barracuda.keys() - candidates.keys():
+                del self._barracuda[path]
             results = []
             for path, (vid, pid, model, product) in candidates.items():
                 reading = self._read(path, model)
@@ -247,5 +316,7 @@ class PassiveHidReader:
             hid_path=path,
         )
         if fresh:
+            if sample.level_timestamp is not None:
+                result.timestamp = sample.level_timestamp
             result.last_success_ts = result.timestamp
         return result

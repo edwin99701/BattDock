@@ -349,12 +349,14 @@ class TestAppleAirPodsAndBluetooth(unittest.TestCase):
         flip: bool = False,
     ) -> bytes:
         buf = bytearray(27)
-        buf[0] = 0x07
+        buf[0:2] = [0x07, 25]
         buf[3] = model_id & 0xFF
         buf[4] = (model_id >> 8) & 0xFF
         buf[6] = ((left_nib & 0x0F) << 4) | (right_nib & 0x0F)
-        buf[7] = ((status_nib & 0x0F) << 4) | (case_nib & 0x0F)
-        buf[10] = 0x02 if flip else 0x00
+        # 低电量半字节及位 4 属于发送侧，byte 5 的 bit 5 表示左耳发送。
+        buf[5] = 0x20 if flip else 0
+        sender_charge = ((status_nib & 1) << 1) | ((status_nib & 2) >> 1) | (status_nib & 4)
+        buf[7] = (sender_charge << 4) | (case_nib & 0x0F)
         return bytes(buf)
 
     def test_airpods_pro2_standard_and_flipped(self) -> None:
@@ -372,7 +374,7 @@ class TestAppleAirPodsAndBluetooth(unittest.TestCase):
         self.assertEqual(dev.sub_batteries.case_percent, 60)
         self.assertTrue(dev.sub_batteries.case_charging)
 
-        # 翻转位开启: buf[6] 高位变为右耳、低位变为左耳
+        # 左耳发送：buf[6] 高位为右耳、低位为左耳
         pkt_flip = self._make_airpods_packet(0x2024, 3, 7, 15, 0x02, flip=True)
         dev_f = parse_airpods_continuity(pkt_flip, address=0x112233445566)
         self.assertEqual(dev_f.sub_batteries.left_percent, 70)

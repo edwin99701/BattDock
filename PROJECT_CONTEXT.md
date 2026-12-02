@@ -172,7 +172,7 @@ BattDock/
   8. `WirelessHeadsetsProvider`（多品牌 2.4G/有线无线耳机，含迈从受控探测与 Sony PULSE 3D 常驻只读句柄）
   9. `WirelessKeyboardsProvider`（多品牌 2.4G/蓝牙键盘，180s 低打扰节流）
   10. `StandardHidBatteryProvider`（标准 USB HID `0x06:0x20` 通用只读兜底）
-  11. `BluetoothBatteryProvider`（Windows SetupAPI 12 位 MAC 跨节点聚合 + AirPods Continuity BLE 解析）
+  11. `BluetoothBatteryProvider`（Windows SetupAPI 按 MAC 聚合耳机节点，被动解析 AirPods 与 Beats Continuity 广播。BLE 和 Windows 记录仅按相同地址合并，电量暂缺时保留已连接耳机）
 - **去重与防冲突**：
   - 单次 `hid.enumerate(0, 0)` 快照共享给全部 HID 适配器，异常隔离；
   - `DeviceManager` 维护 `_dedicated_claimed_vps` 专用认领集合（含在线与休眠占位设备的精确 `(vid, pid)`），`StandardHidBatteryProvider` 精准跳过已认领设备防止重复卡片；
