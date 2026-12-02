@@ -419,19 +419,19 @@ def paint_winforms_rounded_border(graphics, width: int, height: int, radius_px: 
         pass
 
 
-def play_alert_sound(sound_name: str = "default") -> None:
-    """播放轻量 Windows 原生系统提示音（无需额外音频文件或重型依赖）。"""
+def play_alert_sound(sound_name: str = "asterisk") -> None:
+    """播放轻量 Windows 原生系统提示音（两档听感明显区分，并向后兼容旧值 'default'）。"""
     if sys.platform != "win32":
         return
     try:
         import winsound
 
+        norm = "exclamation" if str(sound_name or "").strip().lower() == "exclamation" else "asterisk"
         sound_map = {
-            "default": winsound.MB_ICONEXCLAMATION,
             "asterisk": winsound.MB_ICONASTERISK,
             "exclamation": winsound.MB_ICONHAND,
         }
-        winsound.MessageBeep(sound_map.get(sound_name, winsound.MB_ICONEXCLAMATION))
+        winsound.MessageBeep(sound_map[norm])
     except Exception:
         pass
 

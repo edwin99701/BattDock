@@ -45,7 +45,7 @@ BUILTIN_ICON_LABELS: dict[str, str] = {
     KIND_MOUSE: "鼠标",
     KIND_KEYBOARD: "键盘",
     KIND_HEADSET: "头戴耳机",
-    KIND_EARBUDS: "分体耳塞",
+    KIND_EARBUDS: "蓝牙耳机",
     KIND_GAMEPAD: "游戏手柄",
     KIND_SPEAKER: "蓝牙音箱",
 }

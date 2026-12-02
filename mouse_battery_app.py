@@ -40,6 +40,7 @@ from app_config import (
     load_config,
     migrate_legacy_autostart,
     normalize_manual_device_rules,
+    normalize_sound_name,
     normalize_tiers,
     normalize_tray_icon_style,
     remove_manual_device_rule,
@@ -87,6 +88,7 @@ from floating_widget import (
     EDGE_MARGIN,
     EXCLUDED_EXTERNAL_WINDOW_CLASSES,
     FloatingDeviceItem,
+    _apply_win11_border_color_rgb,
     _try_win11_round_corners,
     apply_non_activating_tool_style,
     apply_window_rounded_corners,
@@ -145,7 +147,7 @@ ALERT_WINDOW_TITLE = APP_ALERT_TITLE
 
 MAIN_DEFAULT_SIZE = (800, 520)
 SETTINGS_DEFAULT_SIZE = (840, 742)
-ALERT_SIZE = (324, 68)
+ALERT_SIZE = (260, 54)
 ALERT_DURATION_SEC = 5.0
 TRAY_MOUSE_HOLD_SEC = 10 * 60
 UPDATE_INSTALL_STATUSES = ("downloading", "verifying", "preparing", "restarting")
@@ -2010,9 +2012,12 @@ class MouseBatteryApp:
         if "ui_scale" in patch:
             self.cfg.ui_scale = max(85, min(135, int(patch["ui_scale"])))
 
-        for key in ("theme", "color_scheme", "list_density", "sound_name"):
+        for key in ("theme", "color_scheme", "list_density"):
             if key in patch and isinstance(patch[key], str):
                 setattr(self.cfg, key, patch[key])
+
+        if "sound_name" in patch and isinstance(patch["sound_name"], str):
+            self.cfg.sound_name = normalize_sound_name(patch["sound_name"])
 
         if "tray_icon_style" in patch and isinstance(patch["tray_icon_style"], str):
             self.cfg.tray_icon_style = normalize_tray_icon_style(patch["tray_icon_style"])
@@ -2361,8 +2366,8 @@ class MouseBatteryApp:
         copied = self._copy_text_to_clipboard(text)
         return {"ok": copied, "text": text}
 
-    def preview_sound(self, sound_name: str = "default") -> None:
-        threading.Thread(target=play_alert_sound, args=(sound_name,), daemon=True).start()
+    def preview_sound(self, sound_name: str = "asterisk") -> None:
+        threading.Thread(target=play_alert_sound, args=(normalize_sound_name(sound_name),), daemon=True).start()
 
     def _copy_text_to_clipboard(self, text: str) -> bool:
         """使用 Windows 原生剪贴板 API 写入 UTF-16 文本（无需焦点或外部依赖，64 位句柄安全）。"""
@@ -2790,6 +2795,62 @@ class MouseBatteryApp:
             except Exception:
                 pass
 
+    @staticmethod
+    def _compute_mini_alert_layout(
+        line1_px: int,
+        line2_px: int,
+        work_area: tuple[int, int, int, int],
+        scale: float,
+    ) -> dict[str, int]:
+        """计算极简低电量弹窗布局：高 54px、宽 190~260px 紧贴文本且右侧严格留 16px。"""
+        sc = max(1.0, float(scale or 1.0))
+        left, top, right, bottom = work_area
+        margin = int(round(EDGE_MARGIN * sc))
+        work_w = max(190, right - left - margin * 2)
+
+        ah = int(round(54 * sc))
+        stripe_left = int(round(7 * sc))
+        stripe_w = max(3, int(round(3 * sc)))
+        stripe_v_pad = int(round(10 * sc))
+        stripe_h = max(10, ah - stripe_v_pad * 2)
+
+        gap_stripe = int(round(9 * sc))
+        icon_px = int(round(22 * sc))
+        gap_icon = int(round(9 * sc))
+        pad_right = int(round(16 * sc))
+
+        icon_x = stripe_left + stripe_w + gap_stripe
+        icon_y = (ah - icon_px) // 2
+        text_x = icon_x + icon_px + gap_icon
+
+        min_aw = int(round(190 * sc))
+        max_aw = min(int(round(260 * sc)), work_w)
+        if max_aw < min_aw:
+            min_aw = max_aw
+
+        text_content_w = max(int(line1_px), int(line2_px))
+        aw = max(min_aw, min(max_aw, text_x + text_content_w + pad_right))
+        text_w = max(40, aw - text_x - pad_right)
+
+        ax = max(left + margin, right - aw - margin)
+        ay = max(top + margin, bottom - ah - margin)
+        return {
+            "ax": ax,
+            "ay": ay,
+            "aw": aw,
+            "ah": ah,
+            "stripe_left": stripe_left,
+            "stripe_w": stripe_w,
+            "stripe_top": stripe_v_pad,
+            "stripe_h": stripe_h,
+            "icon_x": icon_x,
+            "icon_y": icon_y,
+            "icon_px": icon_px,
+            "text_x": text_x,
+            "text_w": text_w,
+            "pad_right": pad_right,
+        }
+
     def _show_mini_alert(
         self,
         device_label: str,
@@ -2799,101 +2860,69 @@ class MouseBatteryApp:
         device_id: Optional[str] = None,
         full_device_name: str = "",
     ) -> None:
-        """原生 WinForms 紧凑自适应低电量迷你弹窗（直角细边框、最左侧 3px 三级色竖条、自定义圆角头像、不抢焦点）。"""
+        """原生 WinForms 极简低电量提示卡（无按钮点击即关、8px 微圆角、左侧胶囊色条、自定义圆角头像、不抢焦点）。"""
         self._close_alert_window(instant=True)
         pct = max(0, min(100, int(percent)))
         tier_lvl, tier_title = self._resolve_alert_tier(pct, device_id=device_id)
         is_dark = self._effective_theme() == "dark"
         anim_on = self._effective_animations()
         full_name = (full_device_name or device_label or "").strip() or "未知外设"
+        disp_name = (device_label or full_name).strip() or "未知外设"
+        status_text = f"{tier_title} · {pct}%"
 
         native_main = self._get_alive_native_host()
         if native_main is None:
             return
 
-        left, top, right, bottom = _get_tray_work_area()
+        work_area = _get_tray_work_area()
         scale = _get_dpi_scale(self.hwnd) if self.hwnd else 1.0
-        margin = int(round(EDGE_MARGIN * scale))
-        work_w = max(260, right - left - margin * 2)
 
         def _create_on_ui_thread() -> None:
             try:
                 import io
                 import System.Windows.Forms as WinForms
-                from System.Drawing import Color, Font, FontStyle, Image as GdiImage, Pen, Point, Rectangle, Size, SolidBrush
-                from System.Drawing.Drawing2D import GraphicsPath, SmoothingMode
+                from System.Drawing import Color, Font, FontStyle, GraphicsUnit, Image as GdiImage, Point, Rectangle, Size, SolidBrush
+                from System.Drawing.Drawing2D import GraphicsPath, InterpolationMode, SmoothingMode
+                from System.Drawing.Text import TextRenderingHint
                 from System.IO import MemoryStream
+                from System.Reflection import BindingFlags
 
                 ui_font_fam = resolve_winforms_font_family(numeric=False)
-                title_text = f"{tier_title} · 剩余 {pct}%"
-                title_font = Font(ui_font_fam, 9.0, FontStyle.Bold)
-                dev_font = Font(ui_font_fam, 8.6, FontStyle.Regular)
-                btn_font = Font(ui_font_fam, 8.2, FontStyle.Regular)
+                line1_font = Font(ui_font_fam, float(max(11, int(round(12.5 * scale)))), FontStyle.Bold, GraphicsUnit.Pixel)
+                line2_font = Font(ui_font_fam, float(max(10, int(round(11.5 * scale)))), FontStyle.Regular, GraphicsUnit.Pixel)
 
-                # 紧凑参考参数（按当前显示器 DPI 动态缩放）
-                stripe_w = max(3, int(round(3 * scale)))
-                pad_x = int(round(11 * scale))
-                icon_px = int(round(22 * scale))
-                gap_icon = int(round(9 * scale))
-                gap_btn = int(round(11 * scale))
-                btn_w = int(round(52 * scale))
-                btn_h = int(round(26 * scale))
-                ah = int(round(56 * scale))
-                min_aw = int(round(256 * scale))
-                max_aw = min(int(round(364 * scale)), work_w)
+                flags_measure = (
+                    WinForms.TextFormatFlags.SingleLine
+                    | WinForms.TextFormatFlags.NoPrefix
+                    | WinForms.TextFormatFlags.NoPadding
+                )
+                w_line1 = int(WinForms.TextRenderer.MeasureText(disp_name, line1_font, Size(1000, 40), flags_measure).Width)
+                w_line2 = int(WinForms.TextRenderer.MeasureText(status_text, line2_font, Size(1000, 40), flags_measure).Width)
+                layout = self._compute_mini_alert_layout(w_line1, w_line2, work_area, scale)
 
-                # 按实际字体与文本宽度动态计算紧凑宽度（不因固定大宽造成留白，也不整体缩小字体）
-                t_flags = WinForms.TextFormatFlags.SingleLine | WinForms.TextFormatFlags.NoPadding
-                w_line1 = int(WinForms.TextRenderer.MeasureText(title_text, title_font, Size(1000, 40), t_flags).Width)
-                disp_name = device_label or full_name
-                w_line2 = int(WinForms.TextRenderer.MeasureText(disp_name, dev_font, Size(1000, 40), t_flags).Width)
-                chrome_w = stripe_w + pad_x + icon_px + gap_icon + gap_btn + btn_w + pad_x + int(round(6 * scale))
-                aw = max(min_aw, min(max_aw, chrome_w + max(w_line1, w_line2)))
+                ax, ay, aw, ah = layout["ax"], layout["ay"], layout["aw"], layout["ah"]
+                stripe_left, stripe_w = layout["stripe_left"], layout["stripe_w"]
+                stripe_top, stripe_h = layout["stripe_top"], layout["stripe_h"]
+                icon_x, icon_y, icon_px = layout["icon_x"], layout["icon_y"], layout["icon_px"]
+                text_x, text_w = layout["text_x"], layout["text_w"]
 
-                ax = max(left + margin, min(right - aw - margin, right - aw - margin))
-                ay = max(top + margin, min(bottom - ah - margin, bottom - ah - margin))
-
-                # 第一行与左侧 3px 警示竖条共用的三级预警色（黄 / 橙 / 红）
-                if tier_lvl == 3:
-                    t_col = Color.FromArgb(248, 113, 113) if is_dark else Color.FromArgb(220, 38, 38)
-                    stripe_col = Color.FromArgb(239, 68, 68)
-                elif tier_lvl == 2:
-                    t_col = Color.FromArgb(251, 146, 60) if is_dark else Color.FromArgb(234, 88, 12)
-                    stripe_col = Color.FromArgb(245, 158, 11)
-                else:
-                    t_col = Color.FromArgb(250, 204, 21) if is_dark else Color.FromArgb(180, 126, 0)
-                    stripe_col = Color.FromArgb(234, 179, 8)
-
-                surface_col = Color.FromArgb(43, 43, 43) if is_dark else Color.FromArgb(255, 255, 255)
-                border_col = Color.FromArgb(61, 61, 61) if is_dark else Color.FromArgb(214, 216, 222)
+                surface_rgb = (43, 43, 43) if is_dark else (255, 255, 255)
+                border_rgb = (62, 62, 62) if is_dark else (226, 229, 236)
+                surface_col = Color.FromArgb(*surface_rgb)
+                border_col = Color.FromArgb(*border_rgb)
                 primary_txt_col = Color.FromArgb(255, 255, 255) if is_dark else Color.FromArgb(27, 27, 27)
 
-                form = WinForms.Form()
-                form.Owner = None  # 独立非模态顶层窗口，绝不连带主窗口/设置窗口改变 Z-order
-                form.Text = ALERT_WINDOW_TITLE
-                form.FormBorderStyle = getattr(WinForms.FormBorderStyle, "None")
-                form.ShowInTaskbar = False
-                form.StartPosition = WinForms.FormStartPosition.Manual
-                form.BackColor = surface_col
-                form.Size = Size(aw, ah)
-                form.Location = Point(ax, ay)
+                # 第二行与左侧胶囊小竖条使用沉稳预警色
+                if tier_lvl == 3:
+                    warn_txt_col = Color.FromArgb(255, 137, 137) if is_dark else Color.FromArgb(179, 36, 43)
+                    stripe_col = Color.FromArgb(239, 68, 68) if is_dark else Color.FromArgb(203, 44, 59)
+                elif tier_lvl == 2:
+                    warn_txt_col = Color.FromArgb(255, 158, 96) if is_dark else Color.FromArgb(162, 62, 13)
+                    stripe_col = Color.FromArgb(245, 158, 11) if is_dark else Color.FromArgb(209, 90, 27)
+                else:
+                    warn_txt_col = Color.FromArgb(255, 210, 101) if is_dark else Color.FromArgb(129, 84, 0)
+                    stripe_col = Color.FromArgb(234, 179, 8) if is_dark else Color.FromArgb(176, 116, 0)
 
-                # 利落直角 1px 细外边框 + 最左侧贴边 3px 三级预警色竖条
-                def _on_form_paint(_s, pe):
-                    g = pe.Graphics
-                    pen = Pen(border_col, 1.0)
-                    sb = SolidBrush(stripe_col)
-                    try:
-                        g.DrawRectangle(pen, 0, 0, form.Width - 1, form.Height - 1)
-                        g.FillRectangle(sb, 0, 0, stripe_w, form.Height)
-                    finally:
-                        pen.Dispose()
-                        sb.Dispose()
-
-                form.Paint += _on_form_paint
-
-                # 左侧：同步复用设备自定义圆角原色头像或内置单色图标
-                icon_x = stripe_w + pad_x
                 custom_ico = get_device_pref(self.cfg, device_id).custom_icon if device_id else ""
                 icon_rgba = (255, 255, 255, 255) if is_dark else (27, 27, 27, 255)
                 pil_ic = render_custom_or_device_icon_pil(
@@ -2907,103 +2936,100 @@ class MouseBatteryApp:
                 buf = io.BytesIO()
                 pil_ic.save(buf, format="PNG")
                 ms = MemoryStream(buf.getvalue())
-                pic = WinForms.PictureBox()
-                pic.Image = GdiImage.FromStream(ms)
-                pic.SizeMode = WinForms.PictureBoxSizeMode.Zoom
-                pic.BackColor = Color.Transparent
-                pic.Size = Size(icon_px, icon_px)
-                pic.Location = Point(icon_x, (ah - icon_px) // 2)
-                form.Controls.Add(pic)
+                gdi_icon = GdiImage.FromStream(ms)
 
-                # 右侧：Windows 原生轻量 4px 小圆角细边框「知道了」按钮（文字清晰居中）
-                btn_bg_norm = Color.FromArgb(50, 50, 50) if is_dark else Color.FromArgb(255, 255, 255)
-                btn_bg_hover = Color.FromArgb(62, 62, 62) if is_dark else Color.FromArgb(249, 249, 249)
-                btn_border_col = Color.FromArgb(61, 61, 61) if is_dark else Color.FromArgb(214, 216, 222)
-                btn_state = {"hover": False}
-                btn = WinForms.Panel()
-                btn.BackColor = surface_col
-                btn.Size = Size(btn_w, btn_h)
-                btn.Location = Point(aw - btn_w - pad_x, (ah - btn_h) // 2)
-                btn.Cursor = WinForms.Cursors.Hand
-
-                def _on_btn_paint(_s, pe):
-                    g = pe.Graphics
-                    g.SmoothingMode = SmoothingMode.AntiAlias
-                    bw = float(btn.Width - 1)
-                    bh = float(btn.Height - 1)
-                    r = min(4.0 * scale, bh * 0.45)
-                    d = r * 2.0
-                    path = GraphicsPath()
-                    path.AddArc(0.5, 0.5, d, d, 180.0, 90.0)
-                    path.AddArc(bw - d - 0.5, 0.5, d, d, 270.0, 90.0)
-                    path.AddArc(bw - d - 0.5, bh - d - 0.5, d, d, 0.0, 90.0)
-                    path.AddArc(0.5, bh - d - 0.5, d, d, 90.0, 90.0)
-                    path.CloseFigure()
-                    bg_now = btn_bg_hover if btn_state["hover"] else btn_bg_norm
-                    fb = SolidBrush(bg_now)
-                    bp = Pen(btn_border_col, 1.0)
-                    try:
-                        g.FillPath(fb, path)
-                        g.DrawPath(bp, path)
-                    finally:
-                        fb.Dispose()
-                        bp.Dispose()
-                        path.Dispose()
-                    btn_flags = (
-                        WinForms.TextFormatFlags.SingleLine
-                        | WinForms.TextFormatFlags.HorizontalCenter
-                        | WinForms.TextFormatFlags.VerticalCenter
-                        | WinForms.TextFormatFlags.NoPrefix
+                form = WinForms.Form()
+                form.Owner = None  # 独立非模态顶层窗口，绝不连带主窗口/设置窗口改变 Z-order
+                form.Text = ALERT_WINDOW_TITLE
+                form.FormBorderStyle = getattr(WinForms.FormBorderStyle, "None")
+                form.ShowInTaskbar = False
+                form.StartPosition = WinForms.FormStartPosition.Manual
+                form.BackColor = surface_col
+                form.Size = Size(aw, ah)
+                form.Location = Point(ax, ay)
+                form.Cursor = WinForms.Cursors.Hand
+                try:
+                    prop = form.GetType().GetProperty(
+                        "DoubleBuffered",
+                        BindingFlags.Instance | BindingFlags.NonPublic,
                     )
-                    WinForms.TextRenderer.DrawText(
-                        g, "知道了", btn_font, Rectangle(0, 0, btn.Width, btn.Height), primary_txt_col, bg_now, btn_flags
-                    )
+                    if prop is not None:
+                        prop.SetValue(form, True, None)
+                except Exception:
+                    pass
 
-                def _set_btn_hover(hovered: bool) -> None:
-                    btn_state["hover"] = hovered
-                    btn.Invalidate()
-
-                btn.Paint += _on_btn_paint
-                btn.Click += lambda _s, _e: self._close_alert_window()
-                btn.MouseEnter += lambda _s, _e: _set_btn_hover(True)
-                btn.MouseLeave += lambda _s, _e: _set_btn_hover(False)
-                form.Controls.Add(btn)
-
-                text_x = icon_x + icon_px + gap_icon
-                text_w = max(80, aw - text_x - btn_w - gap_btn - pad_x)
-
-                line1_h = int(round(19 * scale))
-                line2_h = int(round(18 * scale))
+                line1_h = int(round(18 * scale))
+                line2_h = int(round(16 * scale))
                 line_gap = int(round(2 * scale))
                 block_top = max(int(round(6 * scale)), (ah - (line1_h + line_gap + line2_h)) // 2)
+                flags_draw = (
+                    WinForms.TextFormatFlags.SingleLine
+                    | WinForms.TextFormatFlags.VerticalCenter
+                    | WinForms.TextFormatFlags.EndEllipsis
+                    | WinForms.TextFormatFlags.NoPrefix
+                    | WinForms.TextFormatFlags.NoPadding
+                )
 
-                title_lbl = WinForms.Label()
-                title_lbl.Text = title_text
-                title_lbl.ForeColor = t_col
-                title_lbl.BackColor = Color.Transparent
-                title_lbl.Font = title_font
-                title_lbl.AutoEllipsis = True
-                title_lbl.Size = Size(text_w, line1_h)
-                title_lbl.Location = Point(text_x, block_top)
-                form.Controls.Add(title_lbl)
+                def _on_form_paint(_s, pe) -> None:
+                    g = pe.Graphics
+                    g.SmoothingMode = SmoothingMode.AntiAlias
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic
+                    g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit
 
-                # 第二行：完整标准设备名称（正常文字颜色；仅极端超长时优雅省略并支持悬停查看完整名）
-                dev_lbl = WinForms.Label()
-                dev_lbl.Text = disp_name
-                dev_lbl.ForeColor = primary_txt_col
-                dev_lbl.BackColor = Color.Transparent
-                dev_lbl.Font = dev_font
-                dev_lbl.AutoEllipsis = True
-                dev_lbl.Size = Size(text_w, line2_h)
-                dev_lbl.Location = Point(text_x, block_top + line1_h + line_gap)
-                form.Controls.Add(dev_lbl)
+                    bg_b = SolidBrush(surface_col)
+                    try:
+                        g.FillRectangle(bg_b, 0, 0, form.Width, form.Height)
+                    finally:
+                        bg_b.Dispose()
 
-                if disp_name != full_name or w_line2 > text_w:
+                    # 左侧内嵌圆角胶囊竖条（宽 3px，上下各留 10px 呼吸边距）
+                    sx = float(stripe_left)
+                    sy = float(stripe_top)
+                    sw = float(stripe_w)
+                    sh = float(stripe_h)
+                    spath = GraphicsPath()
+                    sb = SolidBrush(stripe_col)
+                    try:
+                        spath.AddArc(sx, sy, sw, sw, 180.0, 180.0)
+                        spath.AddArc(sx, sy + sh - sw, sw, sw, 0.0, 180.0)
+                        spath.CloseFigure()
+                        g.FillPath(sb, spath)
+                    finally:
+                        sb.Dispose()
+                        spath.Dispose()
+
+                    # 左侧设备图标 / 自定义圆角图标
+                    g.DrawImage(gdi_icon, icon_x, icon_y, icon_px, icon_px)
+
+                    # 第一行设备名 + 第二行简洁预警状态，ClearType 清晰绘制
+                    WinForms.TextRenderer.DrawText(
+                        g, disp_name, line1_font, Rectangle(text_x, block_top, text_w, line1_h),
+                        primary_txt_col, surface_col, flags_draw,
+                    )
+                    WinForms.TextRenderer.DrawText(
+                        g, status_text, line2_font, Rectangle(text_x, block_top + line1_h + line_gap, text_w, line2_h),
+                        warn_txt_col, surface_col, flags_draw,
+                    )
+
+                    if not is_windows_11():
+                        paint_winforms_rounded_border(g, form.Width, form.Height, 8.0 * scale, border_col)
+
+                def _on_form_disposed(_s, _e) -> None:
+                    for obj in (gdi_icon, line1_font, line2_font, ms):
+                        try:
+                            obj.Dispose()
+                        except Exception:
+                            pass
+
+                form.Paint += _on_form_paint
+                form.Disposed += _on_form_disposed
+                form.Click += lambda _s, _e: self._close_alert_window()
+
+                if disp_name != full_name or w_line1 > text_w:
                     tt = WinForms.ToolTip()
                     tt.AutoPopDelay = 5000
                     tt.InitialDelay = 250
                     tt.ShowAlways = True
-                    tt.SetToolTip(dev_lbl, full_name)
                     tt.SetToolTip(form, full_name)
 
                 hwnd = int(form.Handle.ToInt64())
@@ -3011,7 +3037,8 @@ class MouseBatteryApp:
                 # 使用原生 Win32 扩展样式 + SetLayeredWindowAttributes 控制透明度，
                 # 彻底避免 WinForms Form.Opacity / TopMost 触发 UpdateStyles() 抹除 WS_EX_NOACTIVATE 与 WS_EX_TOOLWINDOW
                 apply_non_activating_tool_style(hwnd, layered=True)
-                _apply_window_chrome(hwnd, is_dark)
+                apply_window_rounded_corners(hwnd, radius_dip=8, scale=scale)
+                _apply_win11_border_color_rgb(hwnd, border_rgb)
 
                 slide_offset = int(round(10 * scale)) if anim_on else 0
                 start_y = ay + slide_offset
@@ -3071,7 +3098,11 @@ class MouseBatteryApp:
         full_device_name: str = "",
     ) -> None:
         if self.cfg.sound_enabled:
-            threading.Thread(target=play_alert_sound, args=(self.cfg.sound_name,), daemon=True).start()
+            threading.Thread(
+                target=play_alert_sound,
+                args=(normalize_sound_name(self.cfg.sound_name),),
+                daemon=True,
+            ).start()
         if is_test or (self.cfg.popup_alert_enabled and not is_exclusive_fullscreen_active()):
             threading.Thread(
                 target=self._show_mini_alert,
@@ -3082,12 +3113,27 @@ class MouseBatteryApp:
             try:
                 _lvl, tier_title = self._resolve_alert_tier(int(percent), device_id=device_id)
                 notify_name = full_device_name or device_label
-                self._tray.notify(f"{notify_name} · 剩余电量 {percent}%", f"{APP_NAME} · {tier_title}")
+                self._tray.notify(f"{notify_name} · {tier_title} {percent}%", f"{APP_NAME} · {tier_title}")
             except Exception:
                 pass
 
     def test_low_battery(self) -> None:
-        dev, _name = self._pick_floating_device()
+        ordered_pairs = sorted(
+            enumerate(self.devices),
+            key=lambda pair: (get_device_pref(self.cfg, pair[1].device_id).order, pair[0], pair[1].device_id),
+        )
+        ordered_devs = [d for _, d in ordered_pairs]
+        # 测试弹窗时若已有已连接设备且设了自定义图标，优先预览真实自定义图标
+        custom_candidates = [
+            d for d in ordered_devs
+            if (d.connected or d.online) and get_device_pref(self.cfg, d.device_id).custom_icon
+        ] or [
+            d for d in ordered_devs if get_device_pref(self.cfg, d.device_id).custom_icon
+        ]
+        if custom_candidates:
+            dev = custom_candidates[0]
+        else:
+            dev, _name = self._pick_floating_device()
         kind = dev.kind if dev else KIND_MOUSE
         pref = get_device_pref(self.cfg, dev.device_id) if dev else None
         disp_name, full_name = format_alert_device_name(dev, alias=(pref.alias if pref else ""))

@@ -19,6 +19,7 @@
   .section-meta {
     flex-shrink: 0;
     font-size: 13px;
+    font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
     padding: 0 2px 2px;
     display: flex;
@@ -738,7 +739,7 @@
     border: none;
     background: transparent;
     color: var(--text-primary);
-    font-family: var(--font-mono);
+    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
@@ -1297,7 +1298,7 @@
   .about-name-row { display: flex; align-items: baseline; gap: 8px; }
   .about-name { font-size: 15.5px; font-weight: 600; line-height: 1.3; color: var(--text-primary); letter-spacing: -0.01em; }
   .about-ver { font-size: 12px; line-height: 1.25; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-  .about-ver #aboutVer { font-family: var(--font-mono); font-size: 12px; }
+  .about-ver #aboutVer { font-size: 12px; font-variant-numeric: tabular-nums; }
   .about-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .about-bar-card {
     padding: 8px 10px;
@@ -1366,8 +1367,8 @@
     color: var(--text-primary);
   }
   .update-ver-diff {
-    font-family: var(--font-mono);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
   }
   .update-summary-title {
@@ -2131,7 +2132,7 @@
               </div>
               <div class="row-right">
                 <div id="cs-sound" class="cselect" style="min-width:108px"></div>
-                <button class="btn btn-icon" data-tip="试听提示音" aria-label="试听提示音" onclick="window.pywebview?.api?.preview_sound(appState?.config?.sound_name || 'default')">
+                <button class="btn btn-icon" data-tip="试听提示音" aria-label="试听提示音" onclick="window.pywebview?.api?.preview_sound(appState?.config?.sound_name || 'asterisk')">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                 </button>
                 <button id="sw-sound" class="toggle" onclick="toggleBool('sound_enabled')"><span class="toggle-knob"></span></button>
@@ -3144,7 +3145,7 @@
     ["mouse", "鼠标"],
     ["keyboard", "键盘"],
     ["headset", "头戴耳机"],
-    ["earbuds", "分体耳塞"],
+    ["earbuds", "蓝牙耳机"],
     ["gamepad", "游戏手柄"],
     ["speaker", "蓝牙音箱"],
   ];
@@ -4229,7 +4230,7 @@
     setSw("sw-popup", cfg.popup_alert_enabled);
     setSw("sw-winNotify", cfg.windows_notify_enabled);
     setSw("sw-sound", cfg.sound_enabled);
-    setCustomSelectValue("cs-sound", cfg.sound_name || "default");
+    setCustomSelectValue("cs-sound", cfg.sound_name === "exclamation" ? "exclamation" : "asterisk");
     setSw("sw-repeat", cfg.repeat_alert_enabled);
     setCustomSelectValue("cs-repeat", String(cfg.repeat_interval_min || 10));
 
@@ -4369,7 +4370,6 @@
   // 初始化全部自绘下拉控件
   initCustomSelect("cs-poll", [{ value: "25", label: "25 秒（推荐）" }], (v) => patchSettings({ poll_interval_sec: Number(v) }));
   initCustomSelect("cs-sound", [
-    { value: "default", label: "默认提示音" },
     { value: "asterisk", label: "柔和提示音" },
     { value: "exclamation", label: "警示提示音" },
   ], (v) => patchSettings({ sound_name: v }));

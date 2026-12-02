@@ -131,7 +131,7 @@ class AppConfig:
     popup_alert_enabled: bool = True
     windows_notify_enabled: bool = False
     sound_enabled: bool = False
-    sound_name: str = "default"  # default | asterisk | exclamation
+    sound_name: str = "asterisk"  # asterisk（柔和提示音，默认） | exclamation（警示提示音）；兼容旧值 "default"
     repeat_alert_enabled: bool = False
     repeat_interval_min: int = 10
 
@@ -308,6 +308,14 @@ def remove_manual_device_rule(cfg: AppConfig, rule_id: str) -> list[dict[str, An
     return existing
 
 
+def normalize_sound_name(value: Any) -> str:
+    """将提示音配置归一化为两档明确区分的选项，并向后兼容旧版 'default'。"""
+    val = str(value or "").strip().lower()
+    if val == "exclamation":
+        return "exclamation"
+    return "asterisk"
+
+
 def detect_windows_dark_mode() -> bool:
     """检测 Windows 10/11 系统应用深色模式（AppsUseLightTheme == 0 为深色）。"""
     if sys.platform != "win32":
@@ -411,6 +419,7 @@ def load_config() -> AppConfig:
         # v2.7.1 起移除界面线路选项，统一走后台默认国内高速优先并静默兜底，防止老配置残留慢源或失效自定义镜像锁死
         cfg.update_source = "auto"
         cfg.update_custom_mirror = ""
+        cfg.sound_name = normalize_sound_name(getattr(cfg, "sound_name", "asterisk"))
         cfg.tray_icon_style = normalize_tray_icon_style(getattr(cfg, "tray_icon_style", "horizontal"))
         return cfg
     except Exception:

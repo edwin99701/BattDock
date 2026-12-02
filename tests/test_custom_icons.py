@@ -473,9 +473,10 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
             "resetCustomDeviceIcon",
             "choose_device_icon_file",
             "蓝牙音箱",
-            "分体耳塞",
+            "蓝牙耳机",
         ):
             self.assertIn(token, html)
+        self.assertNotIn("分体耳塞", html)
 
 
 if __name__ == "__main__":

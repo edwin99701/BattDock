@@ -251,7 +251,7 @@ html, body {
   -webkit-user-select: none;
 }
 
-.font-mono, code, pre {
+code, pre, .font-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }

@@ -312,15 +312,95 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             self.assertGreater(cr, 200)
             self.assertLess(cg, 60)
 
-        # 5. 低电量提醒弹窗：利落直角外框、3px 左侧预警竖条、自定义圆角头像、4px 细边框「知道了」按钮与防抢焦点
+        # 5. 低电量提醒弹窗：无按钮点击任意位置即关、54px 高、190-260px 紧贴宽且右侧 16px、8px 微圆角、左侧胶囊竖条、自定义圆角头像与防抢焦点
         app_src = (ROOT / "mouse_battery_app.py").read_text(encoding="utf-8")
-        alert_fn = app_src.split("def _show_mini_alert(", 1)[1].split("def _notify_windows(", 1)[0]
-        self.assertIn("stripe_w = max(3, int(round(3 * scale)))", alert_fn)
-        self.assertIn("g.FillRectangle(sb, 0, 0, stripe_w, form.Height)", alert_fn)
-        self.assertIn("corner_radius=5.0 * scale", alert_fn)
+        alert_fn = app_src.split("def _show_mini_alert(", 1)[1].split("def _dispatch_alert(", 1)[0]
+        self.assertNotIn("知道了", alert_fn)
+        self.assertIn("form.Click += lambda _s, _e: self._close_alert_window()", alert_fn)
         self.assertIn("apply_non_activating_tool_style(hwnd, layered=True)", alert_fn)
-        self.assertIn("_apply_window_chrome(hwnd, is_dark)", alert_fn)
-        self.assertNotIn("apply_window_rounded_corners(", alert_fn)
+        self.assertIn("apply_window_rounded_corners(hwnd, radius_dip=8, scale=scale)", alert_fn)
+        self.assertIn("_apply_win11_border_color_rgb(hwnd, border_rgb)", alert_fn)
+        self.assertIn("paint_winforms_rounded_border(g, form.Width, form.Height, 8.0 * scale, border_col)", alert_fn)
+        self.assertIn("TextRenderingHint.ClearTypeGridFit", alert_fn)
+        self.assertIn("WinForms.TextRenderer.DrawText", alert_fn)
+        self.assertIn("corner_radius=5.0 * scale", alert_fn)
+        self.assertIn("spath.AddArc(sx, sy, sw, sw, 180.0, 180.0)", alert_fn)
+        self.assertNotIn("剩余", alert_fn)
+
+    def test_minimal_alert_layout_sound_options_and_earbuds_copy_polish(self):
+        """验证 4 处细节精修：极简弹窗几何、提示音 2 档与兼容映射、蓝牙耳机文案与纯正文数字字体。"""
+        import json
+        import tempfile
+        import winsound
+        import app_config
+        import device_icons as di
+        import floating_widget as fw
+        from providers.base import DeviceBattery, KIND_EARBUDS, KIND_MOUSE
+
+        # 1. 极简低电量弹窗尺寸与边距计算（1.0x 与 1.5x DPI）
+        lay_short = mba.MouseBatteryApp._compute_mini_alert_layout(48, 70, (0, 0, 1920, 1040), 1.0)
+        self.assertEqual(lay_short["ah"], 54)
+        self.assertEqual(lay_short["aw"], 190)  # 下限 190px
+        self.assertEqual(lay_short["pad_right"], 16)
+        self.assertEqual((lay_short["stripe_w"], lay_short["stripe_top"]), (3, 10))
+        self.assertEqual(lay_short["stripe_h"], 34)  # 54 - 10*2
+
+        lay_mid = mba.MouseBatteryApp._compute_mini_alert_layout(165, 80, (0, 0, 1920, 1040), 1.0)
+        self.assertGreater(lay_mid["aw"], 190)
+        self.assertLessEqual(lay_mid["aw"], 260)
+        self.assertEqual(lay_mid["aw"] - (lay_mid["text_x"] + lay_mid["text_w"]), 16)
+        self.assertEqual(lay_mid["text_w"], 165)  # 紧贴内容 + 严格 16px 右边距
+
+        lay_long = mba.MouseBatteryApp._compute_mini_alert_layout(340, 80, (0, 0, 1920, 1040), 1.0)
+        self.assertEqual(lay_long["aw"], 260)  # 上限 260px，超长触发 EndEllipsis
+
+        lay_hidpi = mba.MouseBatteryApp._compute_mini_alert_layout(200, 110, (0, 0, 2880, 1560), 1.5)
+        self.assertEqual(lay_hidpi["ah"], 81)  # 54 * 1.5
+        self.assertGreaterEqual(lay_hidpi["aw"], 285)
+        self.assertLessEqual(lay_hidpi["aw"], 390)
+
+        # 2. test_low_battery 优先预览已设置自定义图标的设备
+        app = self._make_stub_app()
+        d1 = DeviceBattery(device_id="mouse:1", name="Mouse One", brand="VGN", kind=KIND_MOUSE, connected=True, online=True, percent=80)
+        d2 = DeviceBattery(device_id="tws:2", name="EarFun Free", brand="EarFun", kind=KIND_EARBUDS, connected=True, online=True, percent=95)
+        app.devices = [d1, d2]
+        app_config.set_device_pref(app.cfg, "tws:2", {"custom_icon": "builtin:speaker"})
+        with patch.object(app, "_dispatch_alert") as mock_disp:
+            app.test_low_battery()
+        mock_disp.assert_called_once()
+        self.assertEqual(mock_disp.call_args.kwargs.get("device_id"), "tws:2")
+        self.assertEqual(mock_disp.call_args.args[2], KIND_EARBUDS)
+
+        # 3. 提示音精简为 2 档并兼容旧值 "default"
+        self.assertEqual(app_config.normalize_sound_name("default"), "asterisk")
+        self.assertEqual(app_config.normalize_sound_name("asterisk"), "asterisk")
+        self.assertEqual(app_config.normalize_sound_name("exclamation"), "exclamation")
+        self.assertEqual(app_config.normalize_sound_name("unknown"), "asterisk")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "config.json"
+            cfg_path.write_text(json.dumps({"sound_name": "default"}), encoding="utf-8")
+            with patch.object(app_config, "CONFIG_PATH", cfg_path), patch.object(app_config, "LEGACY_CONFIG_PATH", cfg_path):
+                loaded = app_config.load_config()
+                self.assertEqual(loaded.sound_name, "asterisk")
+
+        with patch.object(winsound, "MessageBeep") as mock_beep:
+            fw.play_alert_sound("default")
+            fw.play_alert_sound("asterisk")
+            fw.play_alert_sound("exclamation")
+        self.assertEqual(
+            [c.args[0] for c in mock_beep.call_args_list],
+            [winsound.MB_ICONASTERISK, winsound.MB_ICONASTERISK, winsound.MB_ICONHAND],
+        )
+
+        # 4. 图标标签改为「蓝牙耳机」且保留内部 earbuds key；前端提示音下拉仅含 2 档
+        self.assertEqual(di.BUILTIN_ICON_LABELS[KIND_EARBUDS], "蓝牙耳机")
+        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("分体耳塞", html)
+        self.assertNotIn("默认提示音", html)
+        self.assertIn("柔和提示音", html)
+        self.assertIn("警示提示音", html)
+        self.assertNotIn("var(--font-mono)", html)
 
 
 if __name__ == "__main__":

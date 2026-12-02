@@ -2694,7 +2694,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         self.assertIn('"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif', common_css)
         self.assertIn('"Cascadia Code", "JetBrains Mono", Consolas, monospace', common_css)
         self.assertIn("tabular-nums", index_html)
-        self.assertIn("var(--font-mono)", index_html)
+        self.assertNotIn("var(--font-mono)", index_html)
         self.assertTrue(len(resolve_winforms_font_family(numeric=False)) > 0)
         self.assertTrue(len(resolve_winforms_font_family(numeric=True)) > 0)
 
