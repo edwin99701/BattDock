@@ -41,6 +41,7 @@ from app_config import (
     migrate_legacy_autostart,
     normalize_manual_device_rules,
     normalize_tiers,
+    normalize_tray_icon_style,
     remove_manual_device_rule,
     resolve_effective_animations,
     resolve_effective_theme,
@@ -72,7 +73,15 @@ from updater import (
     launch_windows_updater,
     verify_downloaded_sha256,
 )
-from device_icons import get_device_icons_svg_map, render_device_icon_pil
+from device_icons import (
+    canonical_device_icon_kind,
+    cleanup_unused_custom_icons,
+    get_custom_icon_data_url,
+    get_device_icons_svg_map,
+    render_custom_or_device_icon_pil,
+    resolve_device_icon_spec,
+    save_custom_icon_image,
+)
 from floating_widget import (
     DesktopFloatingWidget,
     EDGE_MARGIN,
@@ -101,6 +110,7 @@ from providers import (
     KIND_HEADSET,
     KIND_KEYBOARD,
     KIND_MOUSE,
+    KIND_SPEAKER,
     STATUS_PROTOCOL,
     STATUS_UNSUPPORTED,
     STATUS_VERIFIED,
@@ -905,9 +915,10 @@ def _kind_cn(kind: str) -> str:
     return {
         KIND_MOUSE: "鼠标",
         KIND_HEADSET: "耳机",
-        KIND_EARBUDS: "耳机",
+        KIND_EARBUDS: "分体耳塞",
         KIND_KEYBOARD: "键盘",
         KIND_GAMEPAD: "手柄",
+        KIND_SPEAKER: "音箱",
     }.get(kind, "外设")
 
 
@@ -1002,6 +1013,8 @@ class MouseBatteryApp:
         self.manager.set_manual_rules(self.cfg.manual_devices)
         self.devices: list[DeviceBattery] = []
         self._manual_scan_lock = threading.Lock()
+        self._icon_picker_lock = threading.Lock()
+        self._icon_picker_busy = False
         self._manual_scan_state: dict[str, Any] = {
             "scanning": False,
             "probing": False,
@@ -1160,6 +1173,10 @@ class MouseBatteryApp:
             )
             d["support_label"] = _support_label(dev.support_status)
             d["manual_rule_id"] = dev.device_id if dev.provider_name == "manual_binding" else ""
+            spec_type, spec_val = resolve_device_icon_spec(dev.kind, pref.custom_icon)
+            d["icon_kind"] = spec_val if spec_type == "builtin" else canonical_device_icon_kind(dev.kind)
+            d["custom_icon"] = pref.custom_icon
+            d["custom_icon_url"] = get_custom_icon_data_url(pref.custom_icon) if spec_type == "file" else ""
             d["pref"] = asdict(pref)
             d["effective_tiers"] = tiers
             d["alert_level"] = self._compute_alert_level(dev, tiers)
@@ -1384,6 +1401,7 @@ class MouseBatteryApp:
                 pct_s = f"{live_pct}%" if live_pct is not None else "—"
                 detail = f"{dev.name} · {sub} · {pct_s}" if sub else f"{dev.name} · {pct_s}"
 
+            pref = get_device_pref(self.cfg, dev.device_id)
             items.append(
                 FloatingDeviceItem(
                     device_id=dev.device_id,
@@ -1400,6 +1418,7 @@ class MouseBatteryApp:
                     low_t2=t2,
                     low_t3=t3,
                     hover_detail=detail,
+                    custom_icon=pref.custom_icon,
                 )
             )
         return items
@@ -2051,6 +2070,9 @@ class MouseBatteryApp:
             if key in patch and isinstance(patch[key], str):
                 setattr(self.cfg, key, patch[key])
 
+        if "tray_icon_style" in patch and isinstance(patch["tray_icon_style"], str):
+            self.cfg.tray_icon_style = normalize_tray_icon_style(patch["tray_icon_style"])
+
         if "update_source" in patch and isinstance(patch["update_source"], str):
             val = patch["update_source"].strip().lower()
             if val in ("auto", "cn", "github", "custom"):
@@ -2137,8 +2159,13 @@ class MouseBatteryApp:
         self.update_settings({"floating": {"enabled": next_enabled}})
         return next_enabled
 
+    def _cleanup_unused_custom_icons(self) -> None:
+        prefs = self.cfg.device_prefs if isinstance(self.cfg.device_prefs, dict) else {}
+        refs = [str(p.get("custom_icon") or "") for p in prefs.values() if isinstance(p, dict)]
+        cleanup_unused_custom_icons(refs)
+
     def update_device_pref(self, device_id: str, updates: dict[str, Any]) -> dict[str, Any]:
-        """更新单台设备独立配置（重命名、隐藏、暂停监控、排序、独立阈值）。"""
+        """更新单台设备独立配置（重命名、隐藏、暂停监控、排序、独立阈值、自定义图标）。"""
         if device_id and isinstance(updates, dict):
             clean_updates = dict(updates)
             if "custom_tiers" in clean_updates and isinstance(clean_updates["custom_tiers"], list):
@@ -2146,12 +2173,90 @@ class MouseBatteryApp:
                 # 保证严格递减顺序（t1 > t2 > t3），避免无效重复档位
                 clean_updates["custom_tiers"] = sorted(set(raw_t), reverse=True)
             set_device_pref(self.cfg, str(device_id), clean_updates)
+            if "custom_icon" in clean_updates:
+                self._cleanup_unused_custom_icons()
             self._alerted_tiers.pop(str(device_id), None)
             save_config(self.cfg)
             self._push_state_to_ui()
             self._update_tray_visual()
             self._sync_floating_widget()
         return self._build_state_dict()
+
+    def set_device_custom_icon_from_path(self, device_id: str, file_path: str) -> dict[str, Any]:
+        """校验本地图片并裁切缩放为 128x128 透明 PNG 缓存，随后同步更新四端显示。"""
+        did = str(device_id or "").strip()
+        if not did:
+            return {"ok": False, "error": "未指定设备"}
+        try:
+            custom_val = save_custom_icon_image(file_path)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        set_device_pref(self.cfg, did, {"custom_icon": custom_val})
+        self._cleanup_unused_custom_icons()
+        save_config(self.cfg)
+        self._push_state_to_ui()
+        self._update_tray_visual()
+        self._sync_floating_widget()
+        return {"ok": True, "custom_icon": custom_val, "state": self._build_state_dict()}
+
+    def choose_device_icon_file(self, device_id: str) -> dict[str, Any]:
+        """在独立 STA 线程弹出原生文件选择框（不阻塞 UI 线程），选定后即时更新并推送状态。"""
+        did = str(device_id or "").strip()
+        if not did:
+            return {"ok": False, "error": "未指定设备"}
+        with self._icon_picker_lock:
+            if self._icon_picker_busy:
+                return {"ok": False, "busy": True, "error": "文件选择窗口已打开"}
+            self._icon_picker_busy = True
+
+        def _worker() -> None:
+            try:
+                import System.Threading as SysThread
+                import System.Windows.Forms as WinForms
+
+                holder = {"path": ""}
+
+                def _sta_run() -> None:
+                    dlg = WinForms.OpenFileDialog()
+                    try:
+                        dlg.Title = "选择设备自定义图标"
+                        dlg.Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.ico)|*.png;*.jpg;*.jpeg;*.webp;*.ico"
+                        dlg.Multiselect = False
+                        dlg.CheckFileExists = True
+                        if dlg.ShowDialog() == WinForms.DialogResult.OK:
+                            holder["path"] = str(dlg.FileName or "")
+                    finally:
+                        dlg.Dispose()
+
+                t = SysThread.Thread(SysThread.ThreadStart(_sta_run))
+                t.SetApartmentState(SysThread.ApartmentState.STA)
+                t.IsBackground = True
+                t.Start()
+                t.Join()
+
+                selected = holder["path"]
+                if not selected:
+                    return
+                res = self.set_device_custom_icon_from_path(did, selected)
+                msg = "设备图标已更新" if res.get("ok") else str(res.get("error") or "图片处理失败")
+                if _is_window_alive(self.settings_window, self.settings_hwnd):
+                    payload = json.dumps({"ok": bool(res.get("ok")), "error": res.get("error", "")}, ensure_ascii=False)
+                    _safe_eval_js(
+                        self.settings_window,
+                        f"window.onCustomIconPickDone && onCustomIconPickDone({payload}, {json.dumps(msg, ensure_ascii=False)});",
+                    )
+            except Exception as exc:
+                if _is_window_alive(self.settings_window, self.settings_hwnd):
+                    _safe_eval_js(
+                        self.settings_window,
+                        f"window.onCustomIconPickDone && onCustomIconPickDone({{\"ok\": false}}, {json.dumps(str(exc), ensure_ascii=False)});",
+                    )
+            finally:
+                with self._icon_picker_lock:
+                    self._icon_picker_busy = False
+
+        threading.Thread(target=_worker, daemon=True, name="BattDock-IconPicker").start()
+        return {"ok": True, "pending": True}
 
     def reorder_devices(self, device_ids: list[str]) -> dict[str, Any]:
         """按拖拽后的 device_id 列表保存设备显示顺序，并立即同步主窗口与悬浮窗。"""
@@ -2822,8 +2927,9 @@ class MouseBatteryApp:
                     paint_winforms_rounded_border(pe.Graphics, form.Width, form.Height, 8.0 * scale, border_col)
                 form.Paint += _on_form_paint
 
-                # 左侧：统一黑白实心设备图标（严格单色，不随电量等级变色）
-                pil_ic = render_device_icon_pil(kind, size=icon_px, is_dark=is_dark)
+                # 左侧：统一黑白实心或用户自定义设备图标
+                custom_ico = get_device_pref(self.cfg, device_id).custom_icon if device_id else ""
+                pil_ic = render_custom_or_device_icon_pil(kind, custom_icon=custom_ico, size=icon_px, is_dark=is_dark)
                 buf = io.BytesIO()
                 pil_ic.save(buf, format="PNG")
                 ms = MemoryStream(buf.getvalue())
@@ -3503,18 +3609,22 @@ class MouseBatteryApp:
         ordered_devs = [d for _, d in ordered_pairs]
         aliases: dict[str, str] = {}
         hidden_ids: set[str] = set()
+        custom_icons: dict[str, str] = {}
         for d in ordered_devs:
             pref = get_device_pref(self.cfg, d.device_id)
             if pref.alias:
                 aliases[d.device_id] = pref.alias
             if pref.hidden:
                 hidden_ids.add(d.device_id)
+            if pref.custom_icon:
+                custom_icons[d.device_id] = pref.custom_icon
         return build_tray_hover_rows(
             ordered_devs,
             aliases=aliases,
             tier_lookup=self._get_active_tier_thresholds,
             hidden_ids=hidden_ids,
             held_mouse_percents=held_mouse_percents,
+            custom_icons=custom_icons,
         )
 
     def _on_tray_environment_change(self) -> None:
@@ -3539,6 +3649,7 @@ class MouseBatteryApp:
                 t1, t2, t3 = self._get_active_tier_thresholds(td.device_id if td is not None else None)
                 light_taskbar = detect_windows_light_taskbar()
                 icon_px = get_tray_icon_pixel_size()
+                tray_style = normalize_tray_icon_style(getattr(self.cfg, "tray_icon_style", "horizontal"))
                 if td is not None:
                     td_stale = bool(getattr(td, "stale", False) or not td.online)
                     live_pct = get_tray_live_percent(td)
@@ -3546,10 +3657,10 @@ class MouseBatteryApp:
                     live_chg = live_pct is not None and bool(td.charging)
                     live_full = live_pct is not None and bool(td.full)
                     icon_key = (display_pct, live_chg, display_pct is not None, live_full,
-                                t1, t2, t3, light_taskbar, icon_px)
+                                t1, t2, t3, light_taskbar, icon_px, tray_style)
                 else:
                     td_stale = False
-                    icon_key = (None, False, False, False, t1, t2, t3, light_taskbar, icon_px)
+                    icon_key = (None, False, False, False, t1, t2, t3, light_taskbar, icon_px, tray_style)
 
                 if icon_key != self._last_tray_icon_key:
                     img = draw_battery_icon(
@@ -3562,6 +3673,7 @@ class MouseBatteryApp:
                         low_t3=t3,
                         light_bg=light_taskbar,
                         full=icon_key[3],
+                        style=tray_style,
                     )
                     if tray.set_icon(img):
                         self._last_tray_icon_key = icon_key
@@ -3654,6 +3766,7 @@ class MouseBatteryApp:
                     charging=False,
                     connected=False,
                     light_bg=detect_windows_light_taskbar(),
+                    style=normalize_tray_icon_style(getattr(self.cfg, "tray_icon_style", "horizontal")),
                 ),
                 title="" if self.cfg.tray_hover_popup_enabled else APP_NAME,
                 menu_entries=entries,
@@ -3779,6 +3892,9 @@ class _JsApi:
 
     def update_device_pref(self, device_id: str, updates: dict[str, Any]) -> dict[str, Any]:
         return self._app.update_device_pref(device_id, updates)
+
+    def choose_device_icon_file(self, device_id: str) -> dict[str, Any]:
+        return self._app.choose_device_icon_file(device_id)
 
     def reorder_devices(self, device_ids: list[str]) -> dict[str, Any]:
         return self._app.reorder_devices(device_ids)

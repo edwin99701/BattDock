@@ -29,7 +29,7 @@ from typing import Any, Callable, Optional
 
 from PIL import Image, ImageDraw, ImageFont
 
-from device_icons import canonical_device_icon_kind, render_device_icon_pil
+from device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
 from floating_widget import (
     SW_HIDE,
     SW_SHOWNOACTIVATE,
@@ -94,6 +94,7 @@ class TrayHoverRow:
     value_text: str   # 如 "75%"、"100%"、"休眠"、"离线"、"—"
     show_bolt: bool
     low_tier: str = ""
+    custom_icon: str = ""
 
     @property
     def status_text(self) -> str:
@@ -132,12 +133,14 @@ def build_tray_hover_rows(
     tier_lookup: Optional[Callable[[str], tuple[int, int, int]]] = None,
     hidden_ids: Optional[set[str]] = None,
     held_mouse_percents: Optional[dict[str, int]] = None,
+    custom_icons: Optional[dict[str, str]] = None,
 ) -> list[TrayHoverRow]:
     """将统一设备管理层的 DeviceBattery 列表转换为紧凑悬停浮层行列表（绝不伪造实时电量）。"""
     from providers.device_naming import resolve_tray_hover_device_names
 
     hidden = hidden_ids or set()
     held_percents = held_mouse_percents or {}
+    custom_map = custom_icons or {}
     visible_devs = [d for d in (devices or []) if str(getattr(d, "device_id", "")) not in hidden]
     if not visible_devs:
         return []
@@ -184,6 +187,7 @@ def build_tray_hover_rows(
             name=disp_name, percent=pct, charging=charging, full=full, connected=connected,
             online=online, asleep=asleep, stale=stale, alert_level=level,
             value_text="—" if pct is None else f"{pct}%", show_bolt=charging and not full, low_tier=low_tier,
+            custom_icon=str(custom_map.get(did, "") or ""),
         ))
     return rows
 
@@ -817,17 +821,23 @@ class TrayHoverPopup:
         self._font_cache[key] = fnt
         return fnt
 
-    def _get_icon_ui(self, kind: str, px: int, is_dark: bool, muted: bool):
+    def _get_icon_ui(self, kind: str, px: int, is_dark: bool, muted: bool, custom_icon: str = ""):
         from System.Drawing import Image as GdiImage
         from System.IO import MemoryStream
 
-        key = (kind, int(px), bool(is_dark), bool(muted))
+        key = (kind, str(custom_icon or ""), int(px), bool(is_dark), bool(muted))
         cached = self._icon_cache.get(key)
         if cached is not None:
             return cached
         pal = _palette(is_dark)
         rgb = pal["icon_muted"] if muted else pal["icon"]
-        pil_img = render_device_icon_pil(kind, size=max(12, int(px)), is_dark=is_dark, color=(rgb[0], rgb[1], rgb[2], 255))
+        pil_img = render_custom_or_device_icon_pil(
+            kind,
+            custom_icon=custom_icon,
+            size=max(12, int(px)),
+            is_dark=is_dark,
+            color=(rgb[0], rgb[1], rgb[2], 255),
+        )
         buf = io.BytesIO()
         pil_img.save(buf, format="PNG")
         gdi_img = GdiImage.FromStream(MemoryStream(buf.getvalue()))
@@ -1117,7 +1127,9 @@ class TrayHoverPopup:
                     finally:
                         pen.Dispose()
 
-                gdi_icon = self._get_icon_ui(row.kind, icon_px, self._is_dark, is_inactive)
+                gdi_icon = self._get_icon_ui(
+                    row.kind, icon_px, self._is_dark, is_inactive, custom_icon=row.custom_icon
+                )
                 g.DrawImage(gdi_icon, pad_x, ry + (row_h - icon_px) // 2, icon_px, icon_px)
 
                 name_brush = SolidBrush(Color.FromArgb(*pal["text"]))
@@ -1234,7 +1246,9 @@ def render_hover_popup_pil(
         if idx > 0:
             draw.line([(name_x, ry), (right_edge, ry)], fill=(*pal["divider"], 255), width=1)
         ic_rgb = pal["icon_muted"] if is_inactive else pal["icon"]
-        ic = render_device_icon_pil(row.kind, size=icon_px, is_dark=is_dark, color=(*ic_rgb, 255))
+        ic = render_custom_or_device_icon_pil(
+            row.kind, custom_icon=row.custom_icon, size=icon_px, is_dark=is_dark, color=(*ic_rgb, 255)
+        )
         out.alpha_composite(ic, (pad_x, ry + (row_h - icon_px) // 2))
 
         name = row.name

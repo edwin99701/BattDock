@@ -627,7 +627,7 @@ class DeviceManager:
     @staticmethod
     def _normalize_manual_kind(kind: str) -> str:
         k = (kind or "other").strip().lower()
-        if k in ("mouse", "keyboard", "headset", "earbuds", "gamepad"):
+        if k in ("mouse", "keyboard", "headset", "earbuds", "gamepad", "speaker"):
             return k
         return "other"
 

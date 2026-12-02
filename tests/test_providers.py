@@ -699,11 +699,11 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
         from providers.device_naming import resolve_compact_device_label
         from updater import build_windows_updater_script, extract_user_summary
 
-        # 1. 全局设备图标统一性（earbuds 复用 headset；浅色黑、深色白）
-        self.assertEqual(canonical_device_icon_kind(KIND_EARBUDS), KIND_HEADSET)
+        # 1. 全局设备图标统一性（6 大内置品类独立图标；浅色黑、深色白）
+        self.assertEqual(canonical_device_icon_kind(KIND_EARBUDS), KIND_EARBUDS)
         svg_map = get_device_icons_svg_map(20)
-        self.assertEqual(svg_map[KIND_EARBUDS], svg_map[KIND_HEADSET])
-        for k in (KIND_MOUSE, KIND_HEADSET, KIND_KEYBOARD):
+        self.assertNotEqual(svg_map[KIND_EARBUDS], svg_map[KIND_HEADSET])
+        for k in (KIND_MOUSE, KIND_HEADSET, KIND_EARBUDS, KIND_KEYBOARD):
             im_l = render_device_icon_pil(k, 24, is_dark=False)
             im_d = render_device_icon_pil(k, 24, is_dark=True)
             self.assertEqual(im_l.size, (24, 24))

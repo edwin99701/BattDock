@@ -46,7 +46,14 @@ else:
 APP_SCRIPT = APP_DIR / "mouse_battery_app.py"
 
 DEFAULT_ALERT_TIERS: list[int] = [30, 20, 10]
+TRAY_ICON_STYLES: tuple[str, ...] = ("horizontal", "vertical", "number")
 _CONFIG_WRITE_LOCK = threading.Lock()
+
+
+def normalize_tray_icon_style(style: Any) -> str:
+    """规范化任务栏托盘图标样式（horizontal | vertical | number）。"""
+    val = str(style or "").strip().lower()
+    return val if val in TRAY_ICON_STYLES else "horizontal"
 
 
 def normalize_tiers(tiers: list[int] | tuple[int, ...] | None) -> list[int]:
@@ -75,6 +82,7 @@ class DevicePreference:
     order: int = 1000  # 显示排序权重（越小越靠前）
     custom_tiers_enabled: bool = False  # 是否覆盖全局提醒阈值
     custom_tiers: list[int] = field(default_factory=lambda: [30, 20, 10])
+    custom_icon: str = ""  # "" 默认自动 | "builtin:<key>" | "file:<filename>"
 
 
 @dataclass
@@ -136,6 +144,7 @@ class AppConfig:
     show_device_icon: bool = True
     animations_enabled: bool = True  # 界面动画开关（默认开启，并遵循系统动画偏好）
     tray_hover_popup_enabled: bool = True  # 系统托盘悬停显示紧凑设备电量浮层（默认开启）
+    tray_icon_style: str = "horizontal"  # horizontal | vertical | number
 
     # 桌面悬浮窗
     floating: dict[str, Any] = field(default_factory=lambda: asdict(FloatingWidgetConfig()))
@@ -159,9 +168,12 @@ def get_floating_config(cfg: AppConfig) -> FloatingWidgetConfig:
 
 
 def get_device_pref(cfg: AppConfig, device_id: str) -> DevicePreference:
+    from device_icons import normalize_custom_icon_value
+
     raw = cfg.device_prefs.get(device_id, {}) if isinstance(cfg.device_prefs, dict) else {}
     valid = DevicePreference.__dataclass_fields__.keys()
     pref = DevicePreference(**{k: v for k, v in raw.items() if k in valid})
+    pref.custom_icon = normalize_custom_icon_value(pref.custom_icon)
     # 向后兼容 v2.0 的 device_alert_tiers
     if not raw and device_id in cfg.device_alert_tiers:
         pref.custom_tiers_enabled = True
@@ -170,6 +182,8 @@ def get_device_pref(cfg: AppConfig, device_id: str) -> DevicePreference:
 
 
 def set_device_pref(cfg: AppConfig, device_id: str, updates: dict[str, Any]) -> DevicePreference:
+    from device_icons import normalize_custom_icon_value
+
     cur = get_device_pref(cfg, device_id)
     for k, v in updates.items():
         if hasattr(cur, k):
@@ -181,6 +195,8 @@ def set_device_pref(cfg: AppConfig, device_id: str, updates: dict[str, Any]) -> 
                 setattr(cur, k, bool(v))
             elif k == "alias":
                 setattr(cur, k, str(v).strip()[:48])
+            elif k == "custom_icon":
+                setattr(cur, k, normalize_custom_icon_value(v))
             else:
                 setattr(cur, k, v)
     cfg.device_prefs[device_id] = asdict(cur)
@@ -227,7 +243,7 @@ def set_device_tiers(cfg: AppConfig, device_id: str, tiers: list[int]) -> list[i
     return norm
 
 
-_MANUAL_ALLOWED_KINDS = {"mouse", "keyboard", "headset", "earbuds", "gamepad", "other"}
+_MANUAL_ALLOWED_KINDS = {"mouse", "keyboard", "headset", "earbuds", "gamepad", "speaker", "other"}
 
 
 def normalize_manual_device_rules(raw: Any) -> list[dict[str, Any]]:
@@ -395,6 +411,7 @@ def load_config() -> AppConfig:
         # v2.7.1 起移除界面线路选项，统一走后台默认国内高速优先并静默兜底，防止老配置残留慢源或失效自定义镜像锁死
         cfg.update_source = "auto"
         cfg.update_custom_mirror = ""
+        cfg.tray_icon_style = normalize_tray_icon_style(getattr(cfg, "tray_icon_style", "horizontal"))
         return cfg
     except Exception:
         return AppConfig()

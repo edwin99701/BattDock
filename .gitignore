@@ -16,6 +16,7 @@ release/
 
 # Runtime user config & exported diagnostics
 config.json
+custom_icons/
 diagnostics_*.json
 
 # Secrets / credentials / local env

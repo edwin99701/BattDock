@@ -22,6 +22,7 @@ KIND_HEADSET = "headset"
 KIND_EARBUDS = "earbuds"
 KIND_KEYBOARD = "keyboard"
 KIND_GAMEPAD = "gamepad"
+KIND_SPEAKER = "speaker"
 KIND_OTHER = "other"
 
 # 兼容性验证状态（严格区分三类，绝不虚报真实硬件验证）

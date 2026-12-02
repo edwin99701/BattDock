@@ -31,6 +31,7 @@ from .base import (
     KIND_KEYBOARD,
     KIND_MOUSE,
     KIND_OTHER,
+    KIND_SPEAKER,
     STATUS_PROTOCOL,
     STATUS_UNSUPPORTED,
     SubBattery,
@@ -300,12 +301,23 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
         ("sony", "Sony"),
         ("wh-", "Sony"),
         ("wf-", "Sony"),
+        ("srs-", "Sony"),
         ("inzone", "Sony"),
         ("bose", "Bose"),
+        ("soundlink", "Bose"),
         ("sennheiser", "Sennheiser"),
         ("momentum", "Sennheiser"),
         ("marshall", "Marshall"),
         ("jbl", "JBL"),
+        ("harman kardon", "Harman Kardon"),
+        ("onyx studio", "Harman Kardon"),
+        ("aura studio", "Harman Kardon"),
+        ("sonos", "Sonos"),
+        ("ultimate ears", "Ultimate Ears"),
+        ("megaboom", "Ultimate Ears"),
+        ("wonderboom", "Ultimate Ears"),
+        ("beosound", "Bang & Olufsen"),
+        ("beolit", "Bang & Olufsen"),
         ("akg", "AKG"),
         ("soundcore", "Anker"),
         ("anker", "Anker"),
@@ -378,8 +390,6 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
     kind = KIND_OTHER
     if any(k in low for k in ("xbox", "gamepad", "controller", "joystick", "dualsense", "dualshock", "pro controller", "8bitdo", "flydigi", "gamesir", "betop", "手柄")):
         kind = KIND_GAMEPAD
-    elif any(k in low for k in ("speaker", "音箱", "音响")):
-        kind = KIND_OTHER
     elif "airpods max" in low:
         kind = KIND_HEADSET
     elif any(k in low for k in ("mouse", "鼠标")):
@@ -390,6 +400,20 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
                                 "true wireless", "marshall motif", "marshall minor", "marshall mode ii",
                                 "powerbeats fit", "powerbeats pro", "beats fit pro")):
         kind = KIND_EARBUDS
+    elif any(k in low for k in ("marshall major", "marshall monitor", "marshall mid")):
+        kind = KIND_HEADSET
+    elif (
+        any(k in low for k in (
+            "speaker", "soundlink", "soundtouch", "srs-", "soundbar",
+            "marshall", "stanmore", "acton", "woburn", "emberton", "willen",
+            "middleton", "kilburn", "stockwell", "tufton", "uxbridge",
+            "harman kardon", "onyx studio", "aura studio", "sonos",
+            "megaboom", "wonderboom", "ue boom", "beosound", "beolit",
+            "homepod", "xiaoai", "小爱音箱", "天猫精灵", "音箱", "音响",
+        ))
+        or bool(re.search(r"\bjbl[\s_-]*(flip|charge|go|clip|pulse|xtreme|boombox|partybox|authentic)", low))
+    ):
+        kind = KIND_SPEAKER
     elif any(
         k in low
         for k in (
@@ -412,7 +436,6 @@ def _infer_bt_brand_and_kind(name: str, has_audio_profile: bool = False) -> tupl
             "hecate",
             "bose",
             "sennheiser",
-            "marshall",
             "soundcore",
             "shokz",
             "moondrop",

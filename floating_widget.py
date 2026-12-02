@@ -17,9 +17,9 @@ from typing import Callable, Optional
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from app_config import FloatingWidgetConfig
+from app_config import FloatingWidgetConfig, normalize_tray_icon_style
 from brand import APP_FLOATING_TITLE
-from device_icons import canonical_device_icon_kind, render_device_icon_pil
+from device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
 from providers import DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
 from providers.device_naming import format_device_subtitle
 
@@ -436,6 +436,369 @@ def play_alert_sound(sound_name: str = "default") -> None:
         pass
 
 
+def _battery_status_color(
+    online: bool,
+    pct: int,
+    charging: bool,
+    full: bool,
+    low_t1: int,
+    low_t2: int,
+    low_t3: int,
+    light_bg: bool,
+) -> tuple[int, int, int]:
+    if not online:
+        return (112, 112, 112)
+    if charging or full or pct > low_t1:
+        return (43, 199, 45) if light_bg else (51, 211, 48)
+    if pct <= low_t3:
+        return (240, 32, 35)
+    if pct <= low_t2:
+        return (255, 137, 6)
+    return (255, 213, 0)
+
+
+def _draw_vertical_battery_icon(
+    size: int,
+    percent: Optional[int],
+    charging: bool,
+    connected: bool,
+    low_t1: int,
+    low_t2: int,
+    low_t3: int,
+    light_bg: bool,
+    full: bool,
+) -> Image.Image:
+    """绘制纯净居中的竖向细描边电池图标（顶部圆润正极、贴底向上填充、充电中央闪电）。"""
+    online = connected and percent is not None
+    pct = max(0, min(100, int(percent))) if online else 0
+    color = _battery_status_color(online, pct, charging, full, low_t1, low_t2, low_t3, light_bg)
+
+    ss = 8
+    grid = size * ss
+    cap_h = max(2, round(size * 0.10)) * ss
+    body_top = cap_h
+    body_w = round(size * 0.56) * ss
+    left = (grid - body_w) // 2
+    right = left + body_w
+    cap_w = round(body_w * 0.44)
+    cap_left = (grid - cap_w) // 2
+    stroke = max(ss, round(grid * 0.040))
+    radius = round(body_w * 0.28)
+    contrast_edge = round(ss * 0.62) if light_bg else 0
+    outline = (246, 246, 246, 255)
+    edge = (83, 83, 83, 255)
+    transparent = (0, 0, 0, 0)
+
+    image = Image.new("RGBA", (grid, grid), transparent)
+    draw = ImageDraw.Draw(image)
+
+    # 顶部圆润正极
+    cap = (cap_left, 0, cap_left + cap_w - 1, body_top - ss // 4 - 1)
+    draw.rounded_rectangle(cap, radius=cap_h // 2, fill=edge if light_bg else outline)
+    if light_bg:
+        e = contrast_edge
+        draw.rounded_rectangle(
+            (cap[0] + e, cap[1] + e, cap[2] - e, cap[3] - e),
+            radius=max(0, cap_h // 2 - e),
+            fill=outline,
+        )
+
+    # 竖向电池主体外框
+    draw.rounded_rectangle((left, body_top, right - 1, grid - 1), radius=radius, fill=edge if light_bg else outline)
+    if light_bg:
+        e = contrast_edge
+        draw.rounded_rectangle(
+            (left + e, body_top + e, right - 1 - e, grid - 1 - e),
+            radius=max(0, radius - e),
+            fill=outline,
+        )
+    inset = contrast_edge + stroke
+    draw.rounded_rectangle(
+        (left + inset, body_top + inset, right - 1 - inset, grid - 1 - inset),
+        radius=max(0, radius - inset),
+        fill=transparent,
+    )
+
+    # 贴底向上填充（离线/未知填充灰色内腔）
+    fill_inset = inset + round(grid * 0.018)
+    fill_top = body_top + fill_inset
+    fill_bottom = grid - fill_inset
+    if pct or not online:
+        fill = Image.new("RGBA", image.size, transparent)
+        fill_draw = ImageDraw.Draw(fill)
+        fill_draw.rounded_rectangle(
+            (left + fill_inset, fill_top, right - fill_inset - 1, fill_bottom - 1),
+            radius=max(0, radius - fill_inset),
+            fill=(*color, 255),
+        )
+        if online and pct < 100:
+            clip_y = fill_bottom - round((fill_bottom - fill_top) * pct / 100)
+            fill_draw.rectangle((left, body_top, right - 1, clip_y), fill=transparent)
+        image.alpha_composite(fill)
+
+    if online and charging and not full:
+        cx = grid / 2
+        cy = (body_top + grid) / 2
+        bolt_w = min(grid * 0.30, body_w - 2 * fill_inset + 2 * ss)
+        bolt_h = grid * 0.44
+        bolt = [
+            (round(cx + x * bolt_w), round(cy + y * bolt_h))
+            for x, y in ((0.26, -0.50), (-0.50, 0.06), (-0.08, 0.06), (-0.26, 0.50), (0.50, -0.08), (0.08, -0.08))
+        ]
+        overlay = Image.new("RGBA", image.size, transparent)
+        bolt_draw = ImageDraw.Draw(overlay)
+        bolt_draw.line(
+            bolt + [bolt[0]],
+            fill=(255, 255, 255, 255),
+            width=max(ss + 2, round(grid * 0.063)),
+            joint="curve",
+        )
+        bolt_draw.polygon(bolt, fill=(0, 0, 0, 255))
+        lx0 = left + contrast_edge + stroke
+        rx0 = right - contrast_edge - stroke
+        ty0 = body_top + contrast_edge + stroke
+        by0 = grid - contrast_edge - stroke
+        image.alpha_composite(overlay.crop((lx0, ty0, rx0, by0)), (lx0, ty0))
+
+    return image.resize((size, size), Image.Resampling.BOX)
+
+
+def _draw_thick_polyline(draw: ImageDraw.ImageDraw, pts: list[tuple[float, float]], width: float, fill: int) -> None:
+    r = width / 2.0
+    for i in range(len(pts) - 1):
+        x0, y0 = pts[i]
+        x1, y1 = pts[i + 1]
+        draw.line([(x0, y0), (x1, y1)], fill=fill, width=max(1, int(round(width))))
+    for x, y in pts:
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=fill)
+
+
+def _draw_hollow_rounded_rect(
+    draw: ImageDraw.ImageDraw,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    sw: float,
+    radius: float,
+) -> None:
+    draw.rounded_rectangle([x0, y0, x1, y1], radius=radius, fill=255)
+    ix0, iy0, ix1, iy1 = x0 + sw, y0 + sw, x1 - sw, y1 - sw
+    if ix1 > ix0 + 0.5 and iy1 > iy0 + 0.5:
+        draw.rounded_rectangle([ix0, iy0, ix1, iy1], radius=max(0.0, radius - sw * 0.75), fill=0)
+
+
+def _draw_number_battery_icon(
+    size: int,
+    percent: Optional[int],
+    charging: bool,
+    connected: bool,
+    low_t1: int,
+    low_t2: int,
+    low_t3: int,
+    light_bg: bool,
+    full: bool,
+) -> Image.Image:
+    """绘制正方形托盘格高对比度纯数字电量图标（不带 %，100 不截断，未知显示 --）。"""
+    online = connected and percent is not None
+    pct = max(0, min(100, int(percent))) if online else 0
+    text = "--" if not online else str(pct)
+    show_charge_bar = bool(online and charging and not full)
+
+    if not online:
+        text_rgb = (105, 113, 126) if light_bg else (156, 163, 175)
+    elif charging or full or pct > low_t1:
+        text_rgb = (24, 30, 42) if light_bg else (246, 248, 252)
+    elif pct <= low_t3:
+        text_rgb = (220, 38, 38) if light_bg else (248, 81, 73)
+    elif pct <= low_t2:
+        text_rgb = (234, 88, 12) if light_bg else (255, 145, 24)
+    else:
+        text_rgb = (180, 118, 4) if light_bg else (255, 213, 0)
+
+    ss = 8
+    grid = size * ss
+    transparent = (0, 0, 0, 0)
+
+    margin_x = max(2, round(grid * 0.030))
+    top_margin = max(ss // 2, round(grid * 0.055))
+    charge_band = round(grid * 0.26) if show_charge_bar else top_margin
+    avail_w = float(grid - 2 * margin_x)
+    avail_h = float(grid - top_margin - charge_band)
+
+    glyph_w = {"1": 2.7, "-": 3.8}
+    default_w = 4.4 if len(text) >= 3 else 4.8
+    gap = 1.35
+    total_w = sum(glyph_w.get(ch, default_w) for ch in text) + gap * max(0, len(text) - 1)
+    k = min(avail_w / total_w, avail_h / 9.0)
+    sw_log = 1.25 if len(text) >= 3 else 1.48
+    sw_px = sw_log * k
+    half = sw_px / 2.0
+
+    ox = (grid - total_w * k) / 2.0
+    oy = top_margin + (avail_h - 9.0 * k) / 2.0
+
+    mask = Image.new("L", (grid, grid), 0)
+    md = ImageDraw.Draw(mask)
+
+    def _pt(gx: float, gy: float, lx: float, ly: float) -> tuple[float, float]:
+        return (gx + lx * k, gy + ly * k)
+
+    cur_x = ox
+    for ch in text:
+        w = glyph_w.get(ch, default_w)
+        bw = w * k
+        bh = 9.0 * k
+        if ch == "0":
+            _draw_hollow_rounded_rect(md, cur_x, oy, cur_x + bw, oy + bh, sw_px, min(bw, bh) * 0.44)
+        elif ch == "1":
+            stem_x = cur_x + bw * 0.64
+            _draw_thick_polyline(
+                md,
+                [_pt(cur_x, oy, w * 0.16, 2.0), (stem_x, oy + half), (stem_x, oy + bh - half)],
+                sw_px,
+                255,
+            )
+        elif ch == "2":
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + half * 1.1, oy + 2.0 * k),
+                    (cur_x + bw * 0.34, oy + half),
+                    (cur_x + bw * 0.68, oy + half),
+                    (cur_x + bw - half, oy + 2.0 * k),
+                    (cur_x + bw - half, oy + 3.6 * k),
+                    (cur_x + half, oy + bh - half),
+                    (cur_x + bw - half, oy + bh - half),
+                ],
+                sw_px,
+                255,
+            )
+        elif ch == "3":
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + half * 1.1, oy + 1.45 * k),
+                    (cur_x + bw * 0.36, oy + half),
+                    (cur_x + bw * 0.68, oy + half),
+                    (cur_x + bw - half, oy + 2.0 * k),
+                    (cur_x + bw - half, oy + 3.4 * k),
+                    (cur_x + bw * 0.62, oy + 4.45 * k),
+                    (cur_x + bw * 0.36, oy + 4.45 * k),
+                ],
+                sw_px,
+                255,
+            )
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + bw * 0.62, oy + 4.45 * k),
+                    (cur_x + bw - half, oy + 5.55 * k),
+                    (cur_x + bw - half, oy + 7.0 * k),
+                    (cur_x + bw * 0.68, oy + bh - half),
+                    (cur_x + bw * 0.36, oy + bh - half),
+                    (cur_x + half * 1.1, oy + 7.55 * k),
+                ],
+                sw_px,
+                255,
+            )
+        elif ch == "4":
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + bw - sw_px * 0.72, oy + bh - half),
+                    (cur_x + bw - sw_px * 0.72, oy + half),
+                    (cur_x + half, oy + 5.75 * k),
+                    (cur_x + bw - half * 0.85, oy + 5.75 * k),
+                ],
+                sw_px,
+                255,
+            )
+        elif ch == "5":
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + bw - half, oy + half),
+                    (cur_x + sw_px * 0.65, oy + half),
+                    (cur_x + sw_px * 0.60, oy + 4.15 * k),
+                    (cur_x + bw * 0.68, oy + 4.15 * k),
+                    (cur_x + bw - half, oy + 5.35 * k),
+                    (cur_x + bw - half, oy + 7.1 * k),
+                    (cur_x + bw * 0.68, oy + bh - half),
+                    (cur_x + bw * 0.34, oy + bh - half),
+                    (cur_x + half * 1.1, oy + 7.6 * k),
+                ],
+                sw_px,
+                255,
+            )
+        elif ch == "6":
+            _draw_hollow_rounded_rect(md, cur_x, oy + 3.85 * k, cur_x + bw, oy + bh, sw_px, bw * 0.42)
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + bw - half * 1.25, oy + 1.25 * k),
+                    (cur_x + bw * 0.64, oy + half),
+                    (cur_x + bw * 0.34, oy + half),
+                    (cur_x + half, oy + 2.2 * k),
+                    (cur_x + half, oy + 6.4 * k),
+                ],
+                sw_px,
+                255,
+            )
+        elif ch == "7":
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + half, oy + half),
+                    (cur_x + bw - half, oy + half),
+                    (cur_x + bw * 0.38, oy + bh - half),
+                ],
+                sw_px,
+                255,
+            )
+        elif ch == "8":
+            _draw_hollow_rounded_rect(md, cur_x + 0.14 * k, oy, cur_x + bw - 0.14 * k, oy + 5.0 * k, sw_px, bw * 0.40)
+            _draw_hollow_rounded_rect(md, cur_x, oy + 3.9 * k, cur_x + bw, oy + bh, sw_px, bw * 0.42)
+        elif ch == "9":
+            _draw_hollow_rounded_rect(md, cur_x, oy, cur_x + bw, oy + 5.15 * k, sw_px, bw * 0.42)
+            _draw_thick_polyline(
+                md,
+                [
+                    (cur_x + bw - half, oy + 2.6 * k),
+                    (cur_x + bw - half, oy + 6.8 * k),
+                    (cur_x + bw * 0.66, oy + bh - half),
+                    (cur_x + bw * 0.34, oy + bh - half),
+                    (cur_x + half * 1.25, oy + 7.75 * k),
+                ],
+                sw_px,
+                255,
+            )
+        elif ch == "-":
+            mid_y = oy + bh / 2.0
+            md.rounded_rectangle(
+                [cur_x + 0.15 * k, mid_y - half * 1.05, cur_x + bw - 0.15 * k, mid_y + half * 1.05],
+                radius=half,
+                fill=255,
+            )
+        cur_x += (w + gap) * k
+
+    image = Image.new("RGBA", (grid, grid), transparent)
+    solid = Image.new("RGBA", (grid, grid), (*text_rgb, 255))
+    image.paste(solid, (0, 0), mask)
+
+    if show_charge_bar:
+        charge_rgb = (22, 163, 74, 255) if light_bg else (52, 211, 153, 255)
+        pill_h = max(ss + 2, round(grid * 0.12))
+        pill_w = round(grid * 0.68)
+        px0 = (grid - pill_w) // 2
+        py1 = grid - max(2, round(grid * 0.025))
+        py0 = py1 - pill_h
+        cdraw = ImageDraw.Draw(image)
+        cdraw.rounded_rectangle([px0, py0, px0 + pill_w - 1, py1 - 1], radius=pill_h // 2, fill=charge_rgb)
+
+    return image.resize((size, size), Image.Resampling.BOX)
+
+
 def draw_battery_icon(
     size: int = 64,
     percent: Optional[int] = 85,
@@ -446,9 +809,16 @@ def draw_battery_icon(
     low_t3: int = 10,
     light_bg: bool = False,
     full: bool = False,
+    style: str = "horizontal",
 ) -> Image.Image:
-    """按目标物理像素绘制细描边电池，填充长度与充电标记分别绘制。"""
+    """按目标物理像素绘制系统托盘电池图标（支持 horizontal / vertical / number 三种样式）。"""
     size = max(16, int(size or 64))
+    norm_style = normalize_tray_icon_style(style)
+    if norm_style == "vertical":
+        return _draw_vertical_battery_icon(size, percent, charging, connected, low_t1, low_t2, low_t3, light_bg, full)
+    if norm_style == "number":
+        return _draw_number_battery_icon(size, percent, charging, connected, low_t1, low_t2, low_t3, light_bg, full)
+
     online = connected and percent is not None
     pct = max(0, min(100, int(percent))) if online else 0
     if not online:
@@ -574,6 +944,7 @@ class FloatingDeviceItem:
     low_t2: int = 20
     low_t3: int = 10
     hover_detail: str = ""
+    custom_icon: str = ""
 
     @property
     def is_inactive(self) -> bool:
@@ -1994,18 +2365,24 @@ class DesktopFloatingWidget:
         self._font_cache[key] = fnt
         return fnt
 
-    def _get_icon_ui(self, kind: str, px: int, is_dark: bool, muted: bool):
+    def _get_icon_ui(self, kind: str, px: int, is_dark: bool, muted: bool, custom_icon: str = ""):
         from System.Drawing import Image as GdiImage
         from System.IO import MemoryStream
 
         canon = canonical_device_icon_kind(kind)
-        key = (canon, int(px), bool(is_dark), bool(muted))
+        key = (canon, str(custom_icon or ""), int(px), bool(is_dark), bool(muted))
         cached = self._icon_cache.get(key)
         if cached is not None:
             return cached
         pal = _floating_palette(is_dark)
         rgb = pal["icon_muted"] if muted else pal["icon"]
-        pil_ic = render_device_icon_pil(canon, size=max(12, int(px)), is_dark=is_dark, color=(*rgb, 255))
+        pil_ic = render_custom_or_device_icon_pil(
+            canon,
+            custom_icon=custom_icon,
+            size=max(12, int(px)),
+            is_dark=is_dark,
+            color=(*rgb, 255),
+        )
         buf = io.BytesIO()
         pil_ic.save(buf, format="PNG")
         gdi_img = GdiImage.FromStream(MemoryStream(buf.getvalue()))
@@ -2109,8 +2486,10 @@ class DesktopFloatingWidget:
                 top_row_h = item_h - bar_h - round(5 * sc)
                 bar_y = iy0 + item_h - bar_h
 
-                # 1. 统一黑白实心设备图标
-                gdi_ic = self._get_icon_ui(item.kind, icon_px, self._is_dark, item.is_inactive)
+                # 1. 统一黑白实心或用户自定义设备图标
+                gdi_ic = self._get_icon_ui(
+                    item.kind, icon_px, self._is_dark, item.is_inactive, custom_icon=item.custom_icon
+                )
                 g.DrawImage(gdi_ic, pad_x, iy0 + (top_row_h - icon_px) // 2, icon_px, icon_px)
 
                 # 2. 设备名称
@@ -2414,7 +2793,7 @@ class DesktopFloatingWidget:
                 layout_sig = (w, h, x, y, round(scale, 3), fcfg.size, len(render_items))
                 style_sig = (is_dark, target_topmost, round(target_opacity, 3), fcfg.size, auto_hide_edge)
                 content_sig = tuple(
-                    (it.device_id, it.kind, it.label, it.percent, it.charging, it.full, it.connected, it.online, it.asleep, it.stale, it.low_t1, it.low_t2, it.low_t3)
+                    (it.device_id, it.kind, it.custom_icon, it.label, it.percent, it.charging, it.full, it.connected, it.online, it.asleep, it.stale, it.low_t1, it.low_t2, it.low_t3)
                     for it in render_items
                 )
 
@@ -2678,7 +3057,9 @@ def render_floating_widget_pil(
         bar_y = iy0 + item_h - bar_h
 
         ic_rgb = pal["icon_muted"] if item.is_inactive else pal["icon"]
-        ic = render_device_icon_pil(item.kind, size=icon_px, is_dark=is_dark, color=(*ic_rgb, 255))
+        ic = render_custom_or_device_icon_pil(
+            item.kind, custom_icon=item.custom_icon, size=icon_px, is_dark=is_dark, color=(*ic_rgb, 255)
+        )
         out.alpha_composite(ic, (pad_x, iy0 + (top_row_h - icon_px) // 2))
 
         v_font = pct_font if item.value_text.isascii() else name_font

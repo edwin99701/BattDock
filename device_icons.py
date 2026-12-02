@@ -12,25 +12,67 @@
 
 from __future__ import annotations
 
+import base64
 import math
+import re
+import threading
+import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Any, Iterable, Optional
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
-from providers.base import KIND_EARBUDS, KIND_GAMEPAD, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
+from providers.base import (
+    KIND_EARBUDS,
+    KIND_GAMEPAD,
+    KIND_HEADSET,
+    KIND_KEYBOARD,
+    KIND_MOUSE,
+    KIND_OTHER,
+    KIND_SPEAKER,
+)
 
-# 统一设备类型归一化：每种设备仅保留一种标准图标（耳塞统一归类为标准耳机图标）
+BUILTIN_ICON_KEYS: tuple[str, ...] = (
+    KIND_MOUSE,
+    KIND_KEYBOARD,
+    KIND_HEADSET,
+    KIND_EARBUDS,
+    KIND_GAMEPAD,
+    KIND_SPEAKER,
+)
+
+BUILTIN_ICON_LABELS: dict[str, str] = {
+    KIND_MOUSE: "鼠标",
+    KIND_KEYBOARD: "键盘",
+    KIND_HEADSET: "头戴耳机",
+    KIND_EARBUDS: "分体耳塞",
+    KIND_GAMEPAD: "游戏手柄",
+    KIND_SPEAKER: "蓝牙音箱",
+}
+
+MAX_CUSTOM_ICON_BYTES = 5 * 1024 * 1024
+CUSTOM_ICON_SIZE = 128
+ALLOWED_CUSTOM_ICON_FORMATS = frozenset({"PNG", "JPEG", "WEBP", "ICO"})
+_SAFE_ICON_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.png$")
+_DATA_URL_CACHE_LOCK = threading.Lock()
+_DATA_URL_CACHE: dict[tuple[str, int], str] = {}
+
+
+# 统一设备类型归一化：6 大内置品类各有独立图标，其余回退 other
 def canonical_device_icon_kind(kind: str) -> str:
     k = (kind or "").strip().lower()
     if k == KIND_MOUSE:
         return KIND_MOUSE
-    if k in (KIND_HEADSET, KIND_EARBUDS, "headphones"):
-        return KIND_HEADSET
     if k == KIND_KEYBOARD:
         return KIND_KEYBOARD
+    if k in (KIND_HEADSET, "headphones"):
+        return KIND_HEADSET
+    if k in (KIND_EARBUDS, "earbud", "tws"):
+        return KIND_EARBUDS
     if k in (KIND_GAMEPAD, "controller", "joystick"):
         return KIND_GAMEPAD
+    if k in (KIND_SPEAKER, "soundbar", "audio_speaker"):
+        return KIND_SPEAKER
     return KIND_OTHER
 
 
@@ -51,6 +93,17 @@ SVG_ICONS: dict[str, str] = {
         '<path d="M3.2 13.6C3.0 6.9 6.6 2.5 12 2.5C17.4 2.5 21.0 6.9 20.8 13.6H17.6C17.7 8.7 15.5 5.4 12 5.4C8.5 5.4 6.3 8.7 6.4 13.6H3.2Z"/>'
         '<rect x="2.2" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(-9 4.85 16.6)"/>'
         '<rect x="16.5" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(9 19.15 16.6)"/>'
+        '</svg>'
+    ),
+    # 实心分体耳塞 TWS：左右对称入耳耳塞头 + 微倾耳塞嘴 + 圆润耳柄
+    KIND_EARBUDS: (
+        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+        '<circle cx="7.0" cy="7.8" r="3.3"/>'
+        '<rect x="2.3" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(-18 4.1 7.7)"/>'
+        '<rect x="7.6" y="8.4" width="2.7" height="11.0" rx="1.35"/>'
+        '<circle cx="17.0" cy="7.8" r="3.3"/>'
+        '<rect x="18.1" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(18 19.9 7.7)"/>'
+        '<rect x="13.7" y="8.4" width="2.7" height="11.0" rx="1.35"/>'
         '</svg>'
     ),
     # 实心紧凑键盘：外框大圆角 + 3 行整齐镂空按键（evenodd，顶5/中5交错宽键/底3含长空格）
@@ -90,6 +143,17 @@ SVG_ICONS: dict[str, str] = {
         '"/>'
         '</svg>'
     ),
+    # 实心蓝牙音箱：竖向圆角箱体 + 顶部高音单元镂空 + 底部环形低音单元
+    KIND_SPEAKER: (
+        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+        '<path fill-rule="evenodd" clip-rule="evenodd" d="'
+        'M7.6 2.5H16.4C17.84 2.5 19.0 3.66 19.0 5.1V18.9C19.0 20.34 17.84 21.5 16.4 21.5H7.6C6.16 21.5 5.0 20.34 5.0 18.9V5.1C5.0 3.66 6.16 2.5 7.6 2.5Z'
+        ' M12 5.05A1.55 1.55 0 1 0 12 8.15A1.55 1.55 0 1 0 12 5.05Z'
+        ' M12 10.7A4.1 4.1 0 1 0 12 18.9A4.1 4.1 0 1 0 12 10.7Z'
+        '"/>'
+        '<circle cx="12" cy="14.8" r="2.0"/>'
+        '</svg>'
+    ),
     # 通用其他无线外设（同套实心剪影风格：简洁圆角机身 + 顶部无线指示小孔）
     KIND_OTHER: (
         '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true">'
@@ -102,7 +166,7 @@ SVG_ICONS: dict[str, str] = {
 
 
 def get_device_svg(kind: str, size: Optional[int] = None) -> str:
-    """返回统一黑白实心设备 SVG（earbuds 自动复用 headset 标准图标）。"""
+    """返回统一黑白实心设备 SVG。"""
     canon = canonical_device_icon_kind(kind)
     svg = SVG_ICONS[canon]
     if size is not None:
@@ -111,13 +175,14 @@ def get_device_svg(kind: str, size: Optional[int] = None) -> str:
 
 
 def get_device_icons_svg_map(size: int = 20) -> dict[str, str]:
-    """返回供前端主窗口/设置窗口统一调用的设备图标字典。"""
+    """返回供前端主窗口/设置窗口统一调用的设备图标字典（含 6 大内置图标及 other 兜底）。"""
     return {
         KIND_MOUSE: get_device_svg(KIND_MOUSE, size),
-        KIND_HEADSET: get_device_svg(KIND_HEADSET, size),
-        KIND_EARBUDS: get_device_svg(KIND_HEADSET, size),
         KIND_KEYBOARD: get_device_svg(KIND_KEYBOARD, size),
+        KIND_HEADSET: get_device_svg(KIND_HEADSET, size),
+        KIND_EARBUDS: get_device_svg(KIND_EARBUDS, size),
         KIND_GAMEPAD: get_device_svg(KIND_GAMEPAD, size),
+        KIND_SPEAKER: get_device_svg(KIND_SPEAKER, size),
         KIND_OTHER: get_device_svg(KIND_OTHER, size),
     }
 
@@ -261,6 +326,24 @@ def render_device_icon_pil(
         for cx, cy in ((16.6, 8.65), (16.6, 12.55), (14.65, 10.6), (18.55, 10.6)):
             md.ellipse(_box(cx - 0.88, cy - 0.88, cx + 0.88, cy + 0.88), fill=0)
 
+    elif canon == KIND_EARBUDS:
+        # 左耳塞：圆润耳塞头 + 微倾入耳嘴 + 圆润耳柄
+        md.ellipse(_box(7.0 - 3.3, 7.8 - 3.3, 7.0 + 3.3, 7.8 + 3.3), fill=255)
+        left_tip = _rotated_rounded_rect_mask(ss, 2.3, 6.4, 3.6, 2.6, 1.3, -18.0, s)
+        mask.paste(255, (0, 0), left_tip)
+        md.rounded_rectangle(_box(7.6, 8.4, 10.3, 19.4), radius=1.35 * s, fill=255)
+        # 右耳塞：对称镜像
+        md.ellipse(_box(17.0 - 3.3, 7.8 - 3.3, 17.0 + 3.3, 7.8 + 3.3), fill=255)
+        right_tip = _rotated_rounded_rect_mask(ss, 18.1, 6.4, 3.6, 2.6, 1.3, 18.0, s)
+        mask.paste(255, (0, 0), right_tip)
+        md.rounded_rectangle(_box(13.7, 8.4, 16.4, 19.4), radius=1.35 * s, fill=255)
+
+    elif canon == KIND_SPEAKER:
+        md.rounded_rectangle(_box(5.0, 2.5, 19.0, 21.5), radius=2.6 * s, fill=255)
+        md.ellipse(_box(12.0 - 1.55, 6.6 - 1.55, 12.0 + 1.55, 6.6 + 1.55), fill=0)
+        md.ellipse(_box(12.0 - 4.1, 14.8 - 4.1, 12.0 + 4.1, 14.8 + 4.1), fill=0)
+        md.ellipse(_box(12.0 - 2.0, 14.8 - 2.0, 12.0 + 2.0, 14.8 + 2.0), fill=255)
+
     else:
         md.rounded_rectangle(_box(3.0, 6.5, 21.0, 17.5), radius=2.5 * s, fill=255)
         md.ellipse(_box(6.1, 10.6, 8.9, 13.4), fill=0)
@@ -271,3 +354,198 @@ def render_device_icon_pil(
     solid = Image.new("RGBA", (size, size), rgba)
     img.paste(solid, (0, 0), out_mask)
     return img
+
+
+def is_safe_custom_icon_filename(filename: str) -> bool:
+    """校验自定义图标缓存文件名，严禁路径穿越或非法字符。"""
+    name = str(filename or "").strip()
+    return bool(name and _SAFE_ICON_FILENAME_RE.fullmatch(name) and Path(name).name == name)
+
+
+def normalize_custom_icon_value(value: Any) -> str:
+    """规范化 DevicePreference.custom_icon（"" | "builtin:<key>" | "file:<filename>"）。"""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("builtin:"):
+        key = raw.split(":", 1)[1].strip().lower()
+        if key in BUILTIN_ICON_KEYS:
+            return f"builtin:{key}"
+        return ""
+    if raw.startswith("file:"):
+        fname = raw.split(":", 1)[1].strip()
+        if is_safe_custom_icon_filename(fname):
+            return f"file:{fname}"
+        return ""
+    return ""
+
+
+def get_custom_icons_dir(config_path: Optional[Path] = None) -> Path:
+    """返回自定义图标本地缓存目录（随配置目录隔离，源码模式下位于项目根 custom_icons/）。"""
+    if config_path is not None:
+        return Path(config_path).resolve().parent / "custom_icons"
+    import app_config
+
+    return Path(app_config.CONFIG_PATH).resolve().parent / "custom_icons"
+
+
+def save_custom_icon_image(src_path: str | Path, icons_dir: Optional[Path] = None) -> str:
+    """校验本地图片（<=5MB、PNG/JPG/JPEG/WEBP/ICO），居中裁切正方形并缩放为 128x128 透明底 PNG。"""
+    p = Path(src_path)
+    if not p.is_file():
+        raise ValueError("所选图片文件不存在")
+    file_size = p.stat().st_size
+    if file_size <= 0:
+        raise ValueError("图片文件为空")
+    if file_size > MAX_CUSTOM_ICON_BYTES:
+        raise ValueError("图片大小不能超过 5MB")
+
+    try:
+        with Image.open(p) as raw_img:
+            fmt = str(raw_img.format or "").upper()
+            if fmt not in ALLOWED_CUSTOM_ICON_FORMATS:
+                raise ValueError("仅支持 PNG / JPG / JPEG / WEBP / ICO 格式图片")
+            if fmt == "ICO" and hasattr(raw_img, "ico") and raw_img.ico is not None:
+                try:
+                    sizes = list(raw_img.ico.sizes())
+                    if sizes:
+                        best_sz = max(sizes, key=lambda wh: (wh[0] * wh[1], wh[0]))
+                        raw_img.size = best_sz
+                except Exception:
+                    pass
+            raw_img.load()
+            oriented = ImageOps.exif_transpose(raw_img)
+            rgba = oriented.convert("RGBA")
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(f"无法解析所选图片：{exc}") from exc
+
+    w, h = rgba.size
+    side = min(w, h)
+    if side <= 0:
+        raise ValueError("图片尺寸无效")
+    left = (w - side) // 2
+    top = (h - side) // 2
+    cropped = rgba.crop((left, top, left + side, top + side))
+    resized = cropped.resize((CUSTOM_ICON_SIZE, CUSTOM_ICON_SIZE), Image.Resampling.LANCZOS)
+
+    out_dir = Path(icons_dir) if icons_dir is not None else get_custom_icons_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4().hex[:16]}.png"
+    target = out_dir / filename
+    tmp = out_dir / f".{filename}.tmp"
+    try:
+        resized.save(tmp, format="PNG")
+        tmp.replace(target)
+    except Exception:
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
+        raise
+    return f"file:{filename}"
+
+
+def cleanup_unused_custom_icons(
+    referenced_icons: Iterable[str],
+    icons_dir: Optional[Path] = None,
+) -> int:
+    """清理 custom_icons 目录中不再被任何设备引用的旧图片缓存，返回删除数量。"""
+    target_dir = Path(icons_dir) if icons_dir is not None else get_custom_icons_dir()
+    if not target_dir.is_dir():
+        return 0
+    keep: set[str] = set()
+    for val in referenced_icons:
+        norm = normalize_custom_icon_value(val)
+        if norm.startswith("file:"):
+            keep.add(norm.split(":", 1)[1])
+
+    removed = 0
+    for entry in list(target_dir.iterdir()):
+        if not entry.is_file():
+            continue
+        if entry.name in keep:
+            continue
+        try:
+            entry.unlink()
+            removed += 1
+        except OSError:
+            pass
+    if removed:
+        with _DATA_URL_CACHE_LOCK:
+            _DATA_URL_CACHE.clear()
+    return removed
+
+
+def resolve_device_icon_spec(
+    kind: str,
+    custom_icon: str = "",
+    icons_dir: Optional[Path] = None,
+) -> tuple[str, str]:
+    """解析设备最终生效图标：("file", 绝对路径) 或 ("builtin", 规范类型名)，缺失时静默回退默认。"""
+    norm = normalize_custom_icon_value(custom_icon)
+    if norm.startswith("builtin:"):
+        return "builtin", norm.split(":", 1)[1]
+    if norm.startswith("file:"):
+        fname = norm.split(":", 1)[1]
+        base_dir = Path(icons_dir) if icons_dir is not None else get_custom_icons_dir()
+        candidate = base_dir / fname
+        if candidate.is_file():
+            return "file", str(candidate)
+    return "builtin", canonical_device_icon_kind(kind)
+
+
+def get_custom_icon_data_url(
+    custom_icon: str,
+    icons_dir: Optional[Path] = None,
+) -> str:
+    """读取缓存的自定义 PNG 并返回 data:image/png;base64 URI；缺失或损坏返回空字符串。"""
+    norm = normalize_custom_icon_value(custom_icon)
+    if not norm.startswith("file:"):
+        return ""
+    fname = norm.split(":", 1)[1]
+    base_dir = Path(icons_dir) if icons_dir is not None else get_custom_icons_dir()
+    candidate = base_dir / fname
+    try:
+        st = candidate.stat()
+        if not candidate.is_file() or st.st_size <= 0:
+            return ""
+        cache_key = (str(candidate), int(st.st_mtime_ns))
+        with _DATA_URL_CACHE_LOCK:
+            cached = _DATA_URL_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        raw = candidate.read_bytes()
+        url = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+        with _DATA_URL_CACHE_LOCK:
+            if len(_DATA_URL_CACHE) > 64:
+                _DATA_URL_CACHE.clear()
+            _DATA_URL_CACHE[cache_key] = url
+        return url
+    except OSError:
+        return ""
+
+
+def render_custom_or_device_icon_pil(
+    kind: str,
+    custom_icon: str = "",
+    size: int = 24,
+    is_dark: bool = False,
+    color: Optional[tuple[int, int, int, int]] = None,
+    icons_dir: Optional[Path] = None,
+) -> Image.Image:
+    """统一渲染设备图标：上传图片保持原色绝不反色，内置图标随主题单色渲染，缺失静默回退。"""
+    spec_type, spec_val = resolve_device_icon_spec(kind, custom_icon, icons_dir=icons_dir)
+    target_px = max(12, int(size))
+    if spec_type == "file":
+        try:
+            with Image.open(spec_val) as im:
+                rgba = im.convert("RGBA")
+            if rgba.size != (target_px, target_px):
+                rgba = rgba.resize((target_px, target_px), Image.Resampling.LANCZOS)
+            return rgba
+        except Exception:
+            spec_val = canonical_device_icon_kind(kind)
+    return render_device_icon_pil(spec_val, size=target_px, is_dark=is_dark, color=color)
