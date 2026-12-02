@@ -479,14 +479,14 @@ class TrayHoverStateMachine:
 def _palette(is_dark: bool) -> dict[str, tuple[int, int, int]]:
     if is_dark:
         return {
-            "bg": (37, 37, 37),
-            "border": (73, 73, 73),
-            "divider": (57, 57, 57),
-            "text": (248, 248, 248),
-            "muted": (181, 181, 181),
-            "icon": (248, 248, 248),
-            "icon_muted": (156, 156, 156),
-            "normal": (248, 248, 248),
+            "bg": (43, 43, 43),          # #2B2B2B
+            "border": (61, 61, 61),      # #3D3D3D
+            "divider": (58, 58, 58),
+            "text": (255, 255, 255),     # #FFFFFF
+            "muted": (197, 197, 197),    # #C5C5C5
+            "icon": (255, 255, 255),
+            "icon_muted": (170, 170, 170),
+            "normal": (255, 255, 255),
             "charging": (111, 222, 151),
             "full": (111, 222, 151),
             "tier1": (255, 210, 101),
@@ -495,14 +495,14 @@ def _palette(is_dark: bool) -> dict[str, tuple[int, int, int]]:
             "scroll_thumb": (135, 135, 135),
         }
     return {
-        "bg": (249, 249, 249),
-        "border": (212, 212, 212),
-        "divider": (226, 226, 226),
-        "text": (30, 30, 30),
-        "muted": (91, 91, 91),
-        "icon": (30, 30, 30),
-        "icon_muted": (108, 108, 108),
-        "normal": (30, 30, 30),
+        "bg": (255, 255, 255),           # #FFFFFF
+        "border": (214, 216, 222),       # #D6D8DE
+        "divider": (235, 236, 240),
+        "text": (27, 27, 27),            # #1B1B1B
+        "muted": (96, 96, 96),           # #606060
+        "icon": (27, 27, 27),
+        "icon_muted": (110, 110, 110),
+        "normal": (27, 27, 27),
         "charging": (10, 110, 57),
         "full": (10, 110, 57),
         "tier1": (129, 84, 0),
@@ -837,6 +837,7 @@ class TrayHoverPopup:
             size=max(12, int(px)),
             is_dark=is_dark,
             color=(rgb[0], rgb[1], rgb[2], 255),
+            corner_radius=max(3.0, float(px) * 0.22),
         )
         buf = io.BytesIO()
         pil_img.save(buf, format="PNG")
@@ -1247,7 +1248,12 @@ def render_hover_popup_pil(
             draw.line([(name_x, ry), (right_edge, ry)], fill=(*pal["divider"], 255), width=1)
         ic_rgb = pal["icon_muted"] if is_inactive else pal["icon"]
         ic = render_custom_or_device_icon_pil(
-            row.kind, custom_icon=row.custom_icon, size=icon_px, is_dark=is_dark, color=(*ic_rgb, 255)
+            row.kind,
+            custom_icon=row.custom_icon,
+            size=icon_px,
+            is_dark=is_dark,
+            color=(*ic_rgb, 255),
+            corner_radius=5.0 * sc,
         )
         out.alpha_composite(ic, (pad_x, ry + (row_h - icon_px) // 2))
 

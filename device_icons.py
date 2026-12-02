@@ -20,7 +20,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from providers.base import (
     KIND_EARBUDS,
@@ -528,6 +528,26 @@ def get_custom_icon_data_url(
         return ""
 
 
+def _apply_rounded_corners_pil(rgba: Image.Image, radius_px: float) -> Image.Image:
+    """对 RGBA 图像执行 4x 超采样抗锯齿圆角蒙版裁切，保留原有透明通道。"""
+    w, h = rgba.size
+    r = max(0.0, min(float(radius_px), min(w, h) / 2.0))
+    if r <= 0.1 or w <= 2 or h <= 2:
+        return rgba
+    ss = 4
+    mask_hi = Image.new("L", (w * ss, h * ss), 0)
+    ImageDraw.Draw(mask_hi).rounded_rectangle(
+        [0, 0, w * ss - 1, h * ss - 1],
+        radius=int(round(r * ss)),
+        fill=255,
+    )
+    mask = mask_hi.resize((w, h), Image.Resampling.BOX)
+    out = rgba.copy()
+    alpha = out.getchannel("A")
+    out.putalpha(ImageChops.multiply(alpha, mask))
+    return out
+
+
 def render_custom_or_device_icon_pil(
     kind: str,
     custom_icon: str = "",
@@ -535,8 +555,9 @@ def render_custom_or_device_icon_pil(
     is_dark: bool = False,
     color: Optional[tuple[int, int, int, int]] = None,
     icons_dir: Optional[Path] = None,
+    corner_radius: float = 0.0,
 ) -> Image.Image:
-    """统一渲染设备图标：上传图片保持原色绝不反色，内置图标随主题单色渲染，缺失静默回退。"""
+    """统一渲染设备图标：上传图片保持原色绝不反色（可选平滑圆角裁切），内置图标随主题单色渲染，缺失静默回退。"""
     spec_type, spec_val = resolve_device_icon_spec(kind, custom_icon, icons_dir=icons_dir)
     target_px = max(12, int(size))
     if spec_type == "file":
@@ -545,6 +566,8 @@ def render_custom_or_device_icon_pil(
                 rgba = im.convert("RGBA")
             if rgba.size != (target_px, target_px):
                 rgba = rgba.resize((target_px, target_px), Image.Resampling.LANCZOS)
+            if corner_radius and corner_radius > 0.0:
+                rgba = _apply_rounded_corners_pil(rgba, float(corner_radius))
             return rgba
         except Exception:
             spec_val = canonical_device_icon_kind(kind)

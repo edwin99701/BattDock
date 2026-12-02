@@ -47,9 +47,9 @@ def resolve_winforms_font_family(*, numeric: bool = False) -> str:
     if cached:
         return cached
     candidates = (
-        ("Inter", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI")
+        ("Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI")
         if numeric
-        else ("Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI")
+        else ("Microsoft YaHei UI", "Segoe UI Variable Text", "Segoe UI")
     )
     chosen = "Microsoft YaHei UI"
     try:
@@ -966,17 +966,17 @@ class FloatingDeviceItem:
 
 
 def _floating_palette(is_dark: bool) -> dict[str, tuple[int, int, int]]:
-    """低对比中性色表面与高对比电量状态色。"""
+    """对齐 Windows Light / Dark 官方中性色表面与高对比电量状态色。"""
     if is_dark:
         return {
-            "bg": (37, 37, 37),
-            "border": (73, 73, 73),
-            "text": (248, 248, 248),
-            "muted": (181, 181, 181),
-            "icon": (248, 248, 248),
-            "icon_muted": (156, 156, 156),
-            "track": (74, 74, 74),
-            "normal_pct": (248, 248, 248),
+            "bg": (43, 43, 43),          # #2B2B2B
+            "border": (61, 61, 61),      # #3D3D3D
+            "text": (255, 255, 255),     # #FFFFFF
+            "muted": (197, 197, 197),    # #C5C5C5
+            "icon": (255, 255, 255),
+            "icon_muted": (170, 170, 170),
+            "track": (61, 61, 61),
+            "normal_pct": (255, 255, 255),
             "normal_bar": (87, 196, 128),
             "charging": (111, 222, 151),
             "charging_bar": (61, 210, 119),
@@ -988,14 +988,14 @@ def _floating_palette(is_dark: bool) -> dict[str, tuple[int, int, int]]:
             "bar_t3": (255, 114, 124),
         }
     return {
-        "bg": (249, 249, 249),
-        "border": (212, 212, 212),
-        "text": (30, 30, 30),
-        "muted": (91, 91, 91),
-        "icon": (30, 30, 30),
-        "icon_muted": (108, 108, 108),
-        "track": (222, 222, 222),
-        "normal_pct": (30, 30, 30),
+        "bg": (255, 255, 255),           # #FFFFFF
+        "border": (214, 216, 222),       # #D6D8DE
+        "text": (27, 27, 27),            # #1B1B1B
+        "muted": (96, 96, 96),           # #606060
+        "icon": (27, 27, 27),
+        "icon_muted": (110, 110, 110),
+        "track": (229, 229, 229),
+        "normal_pct": (27, 27, 27),
         "normal_bar": (23, 136, 75),
         "charging": (10, 110, 57),
         "charging_bar": (19, 154, 79),
@@ -2365,12 +2365,21 @@ class DesktopFloatingWidget:
         self._font_cache[key] = fnt
         return fnt
 
-    def _get_icon_ui(self, kind: str, px: int, is_dark: bool, muted: bool, custom_icon: str = ""):
+    def _get_icon_ui(
+        self,
+        kind: str,
+        px: int,
+        is_dark: bool,
+        muted: bool,
+        custom_icon: str = "",
+        corner_radius: float = 0.0,
+    ):
         from System.Drawing import Image as GdiImage
         from System.IO import MemoryStream
 
         canon = canonical_device_icon_kind(kind)
-        key = (canon, str(custom_icon or ""), int(px), bool(is_dark), bool(muted))
+        r_key = round(max(0.0, float(corner_radius)), 1)
+        key = (canon, str(custom_icon or ""), int(px), bool(is_dark), bool(muted), r_key)
         cached = self._icon_cache.get(key)
         if cached is not None:
             return cached
@@ -2382,6 +2391,7 @@ class DesktopFloatingWidget:
             size=max(12, int(px)),
             is_dark=is_dark,
             color=(*rgb, 255),
+            corner_radius=float(corner_radius),
         )
         buf = io.BytesIO()
         pil_ic.save(buf, format="PNG")
@@ -2409,15 +2419,13 @@ class DesktopFloatingWidget:
         """双缓冲单表面绘制统一风格的桌面悬浮窗（保留设备图标、名称、百分比、精致圆角进度条与充电闪电）。"""
         if self._edge_state == "collapsed":
             return
+        import System.Windows.Forms as WinForms
         from System.Drawing import (
             Color,
             PointF,
-            RectangleF,
+            Rectangle,
+            Size,
             SolidBrush,
-            StringAlignment,
-            StringFormat,
-            StringFormatFlags,
-            StringTrimming,
         )
         from System.Drawing.Drawing2D import GraphicsPath, InterpolationMode, SmoothingMode
         from System.Drawing.Text import TextRenderingHint
@@ -2429,7 +2437,8 @@ class DesktopFloatingWidget:
         g.InterpolationMode = InterpolationMode.HighQualityBicubic
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit
 
-        bg_b = SolidBrush(Color.FromArgb(*pal["bg"]))
+        bg_col = Color.FromArgb(*pal["bg"])
+        bg_b = SolidBrush(bg_col)
         try:
             g.FillRectangle(bg_b, 0, 0, width, height)
         finally:
@@ -2461,17 +2470,25 @@ class DesktopFloatingWidget:
         name_font = self._get_font_ui("name", int(round(m["name_px"] * sc)))
         pct_font = self._get_font_ui("pct", int(round(m["pct_px"] * sc)))
 
-        sf_left = StringFormat()
-        sf_left.Alignment = StringAlignment.Near
-        sf_left.LineAlignment = StringAlignment.Center
-        sf_left.Trimming = StringTrimming.EllipsisCharacter
-        sf_left.FormatFlags = StringFormatFlags.NoWrap
-
-        sf_right = StringFormat()
-        sf_right.Alignment = StringAlignment.Far
-        sf_right.LineAlignment = StringAlignment.Center
-        sf_right.Trimming = getattr(StringTrimming, "None")
-        sf_right.FormatFlags = StringFormatFlags.NoWrap
+        flags_left = (
+            WinForms.TextFormatFlags.SingleLine
+            | WinForms.TextFormatFlags.VerticalCenter
+            | WinForms.TextFormatFlags.EndEllipsis
+            | WinForms.TextFormatFlags.NoPrefix
+            | WinForms.TextFormatFlags.NoPadding
+        )
+        flags_right = (
+            WinForms.TextFormatFlags.SingleLine
+            | WinForms.TextFormatFlags.VerticalCenter
+            | WinForms.TextFormatFlags.Right
+            | WinForms.TextFormatFlags.NoPrefix
+            | WinForms.TextFormatFlags.NoPadding
+        )
+        flags_measure = (
+            WinForms.TextFormatFlags.SingleLine
+            | WinForms.TextFormatFlags.NoPrefix
+            | WinForms.TextFormatFlags.NoPadding
+        )
 
         val_col_w = int(round(44 * sc))
         right_edge = width - pad_x
@@ -2479,80 +2496,81 @@ class DesktopFloatingWidget:
         name_x = pad_x + icon_px + icon_gap
         name_w = max(1, val_x - bolt_slot - round(6 * sc) - name_x)
         bar_w = right_edge - name_x
+        avatar_radius = 5.0 * sc
 
-        try:
-            for idx, item in enumerate(items[:FLOATING_MAX_DEVICES]):
-                iy0 = pad_y + round(idx * (m["item_h"] + m["item_gap"]) * sc)
-                top_row_h = item_h - bar_h - round(5 * sc)
-                bar_y = iy0 + item_h - bar_h
+        for idx, item in enumerate(items[:FLOATING_MAX_DEVICES]):
+            iy0 = pad_y + round(idx * (m["item_h"] + m["item_gap"]) * sc)
+            top_row_h = item_h - bar_h - round(5 * sc)
+            bar_y = iy0 + item_h - bar_h
 
-                # 1. 统一黑白实心或用户自定义设备图标
-                gdi_ic = self._get_icon_ui(
-                    item.kind, icon_px, self._is_dark, item.is_inactive, custom_icon=item.custom_icon
-                )
-                g.DrawImage(gdi_ic, pad_x, iy0 + (top_row_h - icon_px) // 2, icon_px, icon_px)
+            # 1. 设备图标 / 圆角自定义头像（相对「设备名 + 进度条」整体区域严格垂直居中）
+            gdi_ic = self._get_icon_ui(
+                item.kind,
+                icon_px,
+                self._is_dark,
+                item.is_inactive,
+                custom_icon=item.custom_icon,
+                corner_radius=avatar_radius,
+            )
+            icon_y = iy0 + (item_h - icon_px) // 2
+            g.DrawImage(gdi_ic, pad_x, icon_y, icon_px, icon_px)
 
-                # 2. 设备名称
-                name_rgb = pal["muted"] if item.is_inactive else pal["text"]
-                nb = SolidBrush(Color.FromArgb(*name_rgb))
-                try:
-                    g.DrawString(item.label, name_font, nb, RectangleF(float(name_x), float(iy0), float(name_w), float(top_row_h)), sf_left)
-                finally:
-                    nb.Dispose()
+            # 2. 设备名称（使用 GDI TextRenderer.DrawText 确保 ClearType 清晰锐利，并与右侧基线对齐）
+            name_rgb = pal["muted"] if item.is_inactive else pal["text"]
+            name_rect = Rectangle(int(name_x), int(iy0), int(name_w), int(top_row_h))
+            WinForms.TextRenderer.DrawText(g, item.label, name_font, name_rect, Color.FromArgb(*name_rgb), bg_col, flags_left)
 
-                # 电量列保持右对齐，充电闪电显示在百分比左侧。
-                pct_rgb, bar_rgb = _floating_item_colors(item, pal)
-                v_font = pct_font if item.value_text.isascii() else name_font
+            # 3. 右侧百分比 / 状态文字（与设备名严格基线对齐）+ 充电闪电
+            pct_rgb, bar_rgb = _floating_item_colors(item, pal)
+            v_font = pct_font if item.value_text.isascii() else name_font
+            val_rect = Rectangle(int(val_x), int(iy0), int(val_col_w), int(top_row_h))
+            WinForms.TextRenderer.DrawText(g, item.value_text, v_font, val_rect, Color.FromArgb(*pct_rgb), bg_col, flags_right)
+            if item.show_bolt:
                 vb = SolidBrush(Color.FromArgb(*pct_rgb))
                 try:
-                    g.DrawString(item.value_text, v_font, vb, RectangleF(val_x, iy0, val_col_w, top_row_h), sf_right)
-                    if item.show_bolt:
-                        text_width = g.MeasureString(item.value_text, v_font).Width
-                        bcx = right_edge - text_width - bolt_slot * 0.45
-                        bcy = float(iy0) + float(top_row_h) * 0.5
-                        u = sc
-                        pts = [
-                            PointF(bcx + 1.1 * u, bcy - 4.8 * u),
-                            PointF(bcx - 2.6 * u, bcy + 0.6 * u),
-                            PointF(bcx - 0.1 * u, bcy + 0.6 * u),
-                            PointF(bcx - 1.1 * u, bcy + 4.8 * u),
-                            PointF(bcx + 2.6 * u, bcy - 0.6 * u),
-                            PointF(bcx + 0.1 * u, bcy - 0.6 * u),
-                        ]
-                        g.FillPolygon(vb, pts)
+                    text_width = float(WinForms.TextRenderer.MeasureText(g, item.value_text, v_font, Size(1000, int(top_row_h)), flags_measure).Width)
+                    bcx = right_edge - text_width - bolt_slot * 0.45
+                    bcy = float(iy0) + float(top_row_h) * 0.5
+                    u = sc
+                    pts = [
+                        PointF(bcx + 1.1 * u, bcy - 4.8 * u),
+                        PointF(bcx - 2.6 * u, bcy + 0.6 * u),
+                        PointF(bcx - 0.1 * u, bcy + 0.6 * u),
+                        PointF(bcx - 1.1 * u, bcy + 4.8 * u),
+                        PointF(bcx + 2.6 * u, bcy - 0.6 * u),
+                        PointF(bcx + 0.1 * u, bcy - 0.6 * u),
+                    ]
+                    g.FillPolygon(vb, pts)
                 finally:
                     vb.Dispose()
 
-                # 4. 精致胶囊圆角电量进度条（轨道 + 实心平滑填充）
-                radius_bar = float(bar_h) * 0.5
-                track_path = GraphicsPath()
-                track_b = SolidBrush(Color.FromArgb(*pal["track"]))
+            # 4. 精致胶囊圆角电量进度条（轨道 + 实心平滑填充）
+            radius_bar = float(bar_h) * 0.5
+            track_path = GraphicsPath()
+            track_b = SolidBrush(Color.FromArgb(*pal["track"]))
+            try:
+                self._add_rounded_rect_path(track_path, float(name_x), float(bar_y), float(bar_w), float(bar_h), radius_bar)
+                g.FillPath(track_b, track_path)
+            finally:
+                track_b.Dispose()
+                track_path.Dispose()
+
+            ratio = self._bar_ratios.get(item.device_id, 0.0 if item.is_inactive else max(0.0, min(1.0, float(item.percent or 0) / 100.0)))
+            if ratio > 0.005 and not item.is_inactive:
+                fill_w = max(1.0, bar_w * ratio)
+                fill_path = GraphicsPath()
+                fill_b = SolidBrush(Color.FromArgb(*bar_rgb))
                 try:
-                    self._add_rounded_rect_path(track_path, float(name_x), float(bar_y), float(bar_w), float(bar_h), radius_bar)
-                    g.FillPath(track_b, track_path)
+                    self._add_rounded_rect_path(fill_path, float(name_x), float(bar_y), fill_w, float(bar_h), min(radius_bar, fill_w / 2))
+                    g.FillPath(fill_b, fill_path)
                 finally:
-                    track_b.Dispose()
-                    track_path.Dispose()
+                    fill_b.Dispose()
+                    fill_path.Dispose()
 
-                ratio = self._bar_ratios.get(item.device_id, 0.0 if item.is_inactive else max(0.0, min(1.0, float(item.percent or 0) / 100.0)))
-                if ratio > 0.005 and not item.is_inactive:
-                    fill_w = max(1.0, bar_w * ratio)
-                    fill_path = GraphicsPath()
-                    fill_b = SolidBrush(Color.FromArgb(*bar_rgb))
-                    try:
-                        self._add_rounded_rect_path(fill_path, float(name_x), float(bar_y), fill_w, float(bar_h), min(radius_bar, fill_w / 2))
-                        g.FillPath(fill_b, fill_path)
-                    finally:
-                        fill_b.Dispose()
-                        fill_path.Dispose()
-
-            # 5. Win10 绘制 1px 抗锯齿圆角细边（Win11 由原生 DWMWA_BORDER_COLOR 负责）
-            if not is_windows_11():
-                bcol = Color.FromArgb(*pal["border"])
-                paint_winforms_rounded_border(g, width, height, float(FLOATING_RADIUS_DIP) * sc, bcol)
-        finally:
-            sf_left.Dispose()
-            sf_right.Dispose()
+        # 5. Win10 绘制 1px 抗锯齿圆角细边（Win11 由原生 DWMWA_BORDER_COLOR 负责）
+        if not is_windows_11():
+            bcol = Color.FromArgb(*pal["border"])
+            paint_winforms_rounded_border(g, width, height, float(FLOATING_RADIUS_DIP) * sc, bcol)
 
     def _animate_fade_in_ui(self, hwnd: int, target_opacity: float, duration_ms: int = 140) -> None:
         import System.Windows.Forms as WinForms
@@ -3058,9 +3076,14 @@ def render_floating_widget_pil(
 
         ic_rgb = pal["icon_muted"] if item.is_inactive else pal["icon"]
         ic = render_custom_or_device_icon_pil(
-            item.kind, custom_icon=item.custom_icon, size=icon_px, is_dark=is_dark, color=(*ic_rgb, 255)
+            item.kind,
+            custom_icon=item.custom_icon,
+            size=icon_px,
+            is_dark=is_dark,
+            color=(*ic_rgb, 255),
+            corner_radius=5.0 * sc,
         )
-        out.alpha_composite(ic, (pad_x, iy0 + (top_row_h - icon_px) // 2))
+        out.alpha_composite(ic, (pad_x, iy0 + (item_h - icon_px) // 2))
 
         v_font = pct_font if item.value_text.isascii() else name_font
         vb = draw.textbbox((0, 0), item.value_text, font=v_font)

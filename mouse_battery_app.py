@@ -2799,7 +2799,7 @@ class MouseBatteryApp:
         device_id: Optional[str] = None,
         full_device_name: str = "",
     ) -> None:
-        """原生 WinForms 紧凑自适应低电量迷你弹窗（统一黑白实心设备图标、完整标准设备名、三级动态着色、Win10/11 圆角）。"""
+        """原生 WinForms 紧凑自适应低电量迷你弹窗（直角细边框、最左侧 3px 三级色竖条、自定义圆角头像、不抢焦点）。"""
         self._close_alert_window(instant=True)
         pct = max(0, min(100, int(percent)))
         tier_lvl, tier_title = self._resolve_alert_tier(pct, device_id=device_id)
@@ -2820,7 +2820,7 @@ class MouseBatteryApp:
             try:
                 import io
                 import System.Windows.Forms as WinForms
-                from System.Drawing import Color, ContentAlignment, Font, FontStyle, Image as GdiImage, Point, Size
+                from System.Drawing import Color, Font, FontStyle, Image as GdiImage, Pen, Point, Rectangle, Size, SolidBrush
                 from System.Drawing.Drawing2D import GraphicsPath, SmoothingMode
                 from System.IO import MemoryStream
 
@@ -2831,26 +2831,42 @@ class MouseBatteryApp:
                 btn_font = Font(ui_font_fam, 8.2, FontStyle.Regular)
 
                 # 紧凑参考参数（按当前显示器 DPI 动态缩放）
+                stripe_w = max(3, int(round(3 * scale)))
                 pad_x = int(round(11 * scale))
                 icon_px = int(round(22 * scale))
                 gap_icon = int(round(9 * scale))
                 gap_btn = int(round(11 * scale))
-                btn_w = int(round(50 * scale))
-                btn_h = int(round(25 * scale))
+                btn_w = int(round(52 * scale))
+                btn_h = int(round(26 * scale))
                 ah = int(round(56 * scale))
-                min_aw = int(round(250 * scale))
-                max_aw = min(int(round(360 * scale)), work_w)
+                min_aw = int(round(256 * scale))
+                max_aw = min(int(round(364 * scale)), work_w)
 
                 # 按实际字体与文本宽度动态计算紧凑宽度（不因固定大宽造成留白，也不整体缩小字体）
                 t_flags = WinForms.TextFormatFlags.SingleLine | WinForms.TextFormatFlags.NoPadding
                 w_line1 = int(WinForms.TextRenderer.MeasureText(title_text, title_font, Size(1000, 40), t_flags).Width)
                 disp_name = device_label or full_name
                 w_line2 = int(WinForms.TextRenderer.MeasureText(disp_name, dev_font, Size(1000, 40), t_flags).Width)
-                chrome_w = pad_x + icon_px + gap_icon + gap_btn + btn_w + pad_x + int(round(6 * scale))
+                chrome_w = stripe_w + pad_x + icon_px + gap_icon + gap_btn + btn_w + pad_x + int(round(6 * scale))
                 aw = max(min_aw, min(max_aw, chrome_w + max(w_line1, w_line2)))
 
                 ax = max(left + margin, min(right - aw - margin, right - aw - margin))
                 ay = max(top + margin, min(bottom - ah - margin, bottom - ah - margin))
+
+                # 第一行与左侧 3px 警示竖条共用的三级预警色（黄 / 橙 / 红）
+                if tier_lvl == 3:
+                    t_col = Color.FromArgb(248, 113, 113) if is_dark else Color.FromArgb(220, 38, 38)
+                    stripe_col = Color.FromArgb(239, 68, 68)
+                elif tier_lvl == 2:
+                    t_col = Color.FromArgb(251, 146, 60) if is_dark else Color.FromArgb(234, 88, 12)
+                    stripe_col = Color.FromArgb(245, 158, 11)
+                else:
+                    t_col = Color.FromArgb(250, 204, 21) if is_dark else Color.FromArgb(180, 126, 0)
+                    stripe_col = Color.FromArgb(234, 179, 8)
+
+                surface_col = Color.FromArgb(43, 43, 43) if is_dark else Color.FromArgb(255, 255, 255)
+                border_col = Color.FromArgb(61, 61, 61) if is_dark else Color.FromArgb(214, 216, 222)
+                primary_txt_col = Color.FromArgb(255, 255, 255) if is_dark else Color.FromArgb(27, 27, 27)
 
                 form = WinForms.Form()
                 form.Owner = None  # 独立非模态顶层窗口，绝不连带主窗口/设置窗口改变 Z-order
@@ -2858,19 +2874,36 @@ class MouseBatteryApp:
                 form.FormBorderStyle = getattr(WinForms.FormBorderStyle, "None")
                 form.ShowInTaskbar = False
                 form.StartPosition = WinForms.FormStartPosition.Manual
-                form.BackColor = Color.FromArgb(24, 27, 35) if is_dark else Color.FromArgb(252, 253, 255)
+                form.BackColor = surface_col
                 form.Size = Size(aw, ah)
                 form.Location = Point(ax, ay)
 
-                # 1px 抗锯齿圆角外细边，确保 Win10/11 均精致清晰无毛刺
-                border_col = Color.FromArgb(46, 52, 68) if is_dark else Color.FromArgb(216, 222, 232)
+                # 利落直角 1px 细外边框 + 最左侧贴边 3px 三级预警色竖条
                 def _on_form_paint(_s, pe):
-                    paint_winforms_rounded_border(pe.Graphics, form.Width, form.Height, 8.0 * scale, border_col)
+                    g = pe.Graphics
+                    pen = Pen(border_col, 1.0)
+                    sb = SolidBrush(stripe_col)
+                    try:
+                        g.DrawRectangle(pen, 0, 0, form.Width - 1, form.Height - 1)
+                        g.FillRectangle(sb, 0, 0, stripe_w, form.Height)
+                    finally:
+                        pen.Dispose()
+                        sb.Dispose()
+
                 form.Paint += _on_form_paint
 
-                # 左侧：统一黑白实心或用户自定义设备图标
+                # 左侧：同步复用设备自定义圆角原色头像或内置单色图标
+                icon_x = stripe_w + pad_x
                 custom_ico = get_device_pref(self.cfg, device_id).custom_icon if device_id else ""
-                pil_ic = render_custom_or_device_icon_pil(kind, custom_icon=custom_ico, size=icon_px, is_dark=is_dark)
+                icon_rgba = (255, 255, 255, 255) if is_dark else (27, 27, 27, 255)
+                pil_ic = render_custom_or_device_icon_pil(
+                    kind,
+                    custom_icon=custom_ico,
+                    size=icon_px,
+                    is_dark=is_dark,
+                    color=icon_rgba,
+                    corner_radius=5.0 * scale,
+                )
                 buf = io.BytesIO()
                 pil_ic.save(buf, format="PNG")
                 ms = MemoryStream(buf.getvalue())
@@ -2879,40 +2912,65 @@ class MouseBatteryApp:
                 pic.SizeMode = WinForms.PictureBoxSizeMode.Zoom
                 pic.BackColor = Color.Transparent
                 pic.Size = Size(icon_px, icon_px)
-                pic.Location = Point(pad_x, (ah - icon_px) // 2)
+                pic.Location = Point(icon_x, (ah - icon_px) // 2)
                 form.Controls.Add(pic)
 
-                # 右侧：紧凑圆角「知道了」按钮（带轻量悬停底色反馈）
-                btn_bg_norm = Color.FromArgb(44, 49, 62) if is_dark else Color.FromArgb(236, 240, 246)
-                btn_bg_hover = Color.FromArgb(56, 63, 79) if is_dark else Color.FromArgb(224, 230, 240)
-                btn = WinForms.Label()
-                btn.Text = "知道了"
-                btn.TextAlign = ContentAlignment.MiddleCenter
-                btn.ForeColor = Color.FromArgb(235, 240, 248) if is_dark else Color.FromArgb(30, 41, 59)
-                btn.BackColor = btn_bg_norm
-                btn.Font = btn_font
+                # 右侧：Windows 原生轻量 4px 小圆角细边框「知道了」按钮（文字清晰居中）
+                btn_bg_norm = Color.FromArgb(50, 50, 50) if is_dark else Color.FromArgb(255, 255, 255)
+                btn_bg_hover = Color.FromArgb(62, 62, 62) if is_dark else Color.FromArgb(249, 249, 249)
+                btn_border_col = Color.FromArgb(61, 61, 61) if is_dark else Color.FromArgb(214, 216, 222)
+                btn_state = {"hover": False}
+                btn = WinForms.Panel()
+                btn.BackColor = surface_col
                 btn.Size = Size(btn_w, btn_h)
                 btn.Location = Point(aw - btn_w - pad_x, (ah - btn_h) // 2)
                 btn.Cursor = WinForms.Cursors.Hand
+
+                def _on_btn_paint(_s, pe):
+                    g = pe.Graphics
+                    g.SmoothingMode = SmoothingMode.AntiAlias
+                    bw = float(btn.Width - 1)
+                    bh = float(btn.Height - 1)
+                    r = min(4.0 * scale, bh * 0.45)
+                    d = r * 2.0
+                    path = GraphicsPath()
+                    path.AddArc(0.5, 0.5, d, d, 180.0, 90.0)
+                    path.AddArc(bw - d - 0.5, 0.5, d, d, 270.0, 90.0)
+                    path.AddArc(bw - d - 0.5, bh - d - 0.5, d, d, 0.0, 90.0)
+                    path.AddArc(0.5, bh - d - 0.5, d, d, 90.0, 90.0)
+                    path.CloseFigure()
+                    bg_now = btn_bg_hover if btn_state["hover"] else btn_bg_norm
+                    fb = SolidBrush(bg_now)
+                    bp = Pen(btn_border_col, 1.0)
+                    try:
+                        g.FillPath(fb, path)
+                        g.DrawPath(bp, path)
+                    finally:
+                        fb.Dispose()
+                        bp.Dispose()
+                        path.Dispose()
+                    btn_flags = (
+                        WinForms.TextFormatFlags.SingleLine
+                        | WinForms.TextFormatFlags.HorizontalCenter
+                        | WinForms.TextFormatFlags.VerticalCenter
+                        | WinForms.TextFormatFlags.NoPrefix
+                    )
+                    WinForms.TextRenderer.DrawText(
+                        g, "知道了", btn_font, Rectangle(0, 0, btn.Width, btn.Height), primary_txt_col, bg_now, btn_flags
+                    )
+
+                def _set_btn_hover(hovered: bool) -> None:
+                    btn_state["hover"] = hovered
+                    btn.Invalidate()
+
+                btn.Paint += _on_btn_paint
                 btn.Click += lambda _s, _e: self._close_alert_window()
-                btn.MouseEnter += lambda _s, _e: setattr(btn, "BackColor", btn_bg_hover)
-                btn.MouseLeave += lambda _s, _e: setattr(btn, "BackColor", btn_bg_norm)
+                btn.MouseEnter += lambda _s, _e: _set_btn_hover(True)
+                btn.MouseLeave += lambda _s, _e: _set_btn_hover(False)
                 form.Controls.Add(btn)
-                try:
-                    apply_window_rounded_corners(int(btn.Handle.ToInt64()), radius_dip=6, scale=scale, force_region=True)
-                except Exception:
-                    pass
 
-                text_x = pad_x + icon_px + gap_icon
+                text_x = icon_x + icon_px + gap_icon
                 text_w = max(80, aw - text_x - btn_w - gap_btn - pad_x)
-
-                # 第一行：三级提醒文案与状态色（浅色使用高对比清晰黄/橙/红，深色柔和明亮）
-                if tier_lvl == 3:
-                    t_col = Color.FromArgb(248, 113, 113) if is_dark else Color.FromArgb(220, 38, 38)
-                elif tier_lvl == 2:
-                    t_col = Color.FromArgb(251, 146, 60) if is_dark else Color.FromArgb(234, 88, 12)
-                else:
-                    t_col = Color.FromArgb(250, 204, 21) if is_dark else Color.FromArgb(180, 126, 0)
 
                 line1_h = int(round(19 * scale))
                 line2_h = int(round(18 * scale))
@@ -2932,7 +2990,7 @@ class MouseBatteryApp:
                 # 第二行：完整标准设备名称（正常文字颜色；仅极端超长时优雅省略并支持悬停查看完整名）
                 dev_lbl = WinForms.Label()
                 dev_lbl.Text = disp_name
-                dev_lbl.ForeColor = Color.FromArgb(232, 237, 245) if is_dark else Color.FromArgb(30, 41, 59)
+                dev_lbl.ForeColor = primary_txt_col
                 dev_lbl.BackColor = Color.Transparent
                 dev_lbl.Font = dev_font
                 dev_lbl.AutoEllipsis = True
@@ -2953,7 +3011,7 @@ class MouseBatteryApp:
                 # 使用原生 Win32 扩展样式 + SetLayeredWindowAttributes 控制透明度，
                 # 彻底避免 WinForms Form.Opacity / TopMost 触发 UpdateStyles() 抹除 WS_EX_NOACTIVATE 与 WS_EX_TOOLWINDOW
                 apply_non_activating_tool_style(hwnd, layered=True)
-                apply_window_rounded_corners(hwnd, radius_dip=8, scale=scale)
+                _apply_window_chrome(hwnd, is_dark)
 
                 slide_offset = int(round(10 * scale)) if anim_on else 0
                 start_y = ay + slide_offset

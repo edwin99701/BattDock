@@ -184,14 +184,25 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         app.cfg.width, app.cfg.height = 960, 640
         self.assertEqual(app._resolve_main_logical_size(), (960, 640))
 
-        # 2. Win10/11 原生 Fluent 视觉令牌与控件规格（46×32 零圆角控制区、#C42B1C 红底、40×20 胶囊开关、5px 细滚动条）
+        # 2. Win10/11 官方标准 Fluent 视觉令牌与控件规格
         common_css = (ROOT / "ui" / "common.css").read_text(encoding="utf-8")
         for token in (
+            '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif',
             "--bg-app: #F3F3F3;",
+            "--bg-card: #FFFFFF;",
+            "--bg-card-hover: #F9F9F9;",
+            "--border-window: #D6D8DE;",
+            "--text-primary: #1B1B1B;",
+            "--text-secondary: #606060;",
+            "--brand: #005FB8;",
             "--bg-app: #202020;",
             "--bg-card: #2B2B2B;",
-            "--brand: #0067C0;",
-            "--brand: #4CC2FF;",
+            "--bg-card-hover: #323232;",
+            "--border-window: #3D3D3D;",
+            "--text-primary: #FFFFFF;",
+            "--text-secondary: #C5C5C5;",
+            "--brand: #60CDFF;",
+            "--brand-on: #000000;",
             "width: 46px;",
             "height: 32px;",
             "background: #C42B1C;",
@@ -202,7 +213,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         ):
             self.assertIn(token, common_css, f"common.css 缺少 Fluent 令牌: {token}")
 
-        # 3. 逐页精简核验（去冗长 page-desc 副标题，各核心页精简项数精确匹配）
+        # 3. 逐页精简核验（去冗长 page-desc 副标题，外观页隐藏配色方案精简至 4 项）
         index_html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('class="page-desc"', index_html)
 
@@ -221,10 +232,10 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             self.assertNotIn(hidden_id, alerts)
 
         appearance = _sec("page-appearance")
-        self.assertEqual(appearance.count('class="setting-card'), 5)
-        for keep_id in ("seg-theme", "seg-trayStyle", "sw-trayHover", "cs-colors", "cs-scale"):
+        self.assertEqual(appearance.count('class="setting-card'), 4)
+        for keep_id in ("seg-theme", "seg-trayStyle", "sw-trayHover", "cs-scale"):
             self.assertIn(keep_id, appearance)
-        for hidden_id in ("sw-anim", "seg-density", "sw-showBar", "sw-showIcon"):
+        for hidden_id in ("sw-anim", "seg-density", "sw-showBar", "sw-showIcon", "cs-colors"):
             self.assertNotIn(hidden_id, appearance)
 
         floating = _sec("page-floating")
@@ -243,6 +254,73 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         # 设备管理卡片移除重复的「启用电量监控」且单设备默认折叠
         self.assertNotIn("启用电量监控", index_html)
         self.assertNotIn("allDevices.length === 1", index_html)
+
+    def test_final_ui_polish_connected_pill_empty_state_floating_and_alert(self):
+        """验证 WinUI 3 弹性指示条、极简空状态、悬浮窗圆角头像/ClearType 绘制与低电量直角弹窗精修。"""
+        import tempfile
+        from PIL import Image
+        import device_icons as di
+        import floating_widget as fw
+
+        index_html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        # 1. WinUI 3 Connected Pill 弹性蓝色指示条
+        for tok in (
+            'id="navIndicator"',
+            "function _moveNavIndicator",
+            "cubic-bezier(0.2, 0.9, 0.2, 1)",
+            "110ms",
+            "130ms",
+            "_reducedMotionOn",
+        ):
+            self.assertIn(tok, index_html)
+        self.assertNotIn(".nav-item::before", index_html)
+
+        # 2. 极简无虚线框空状态
+        empty_css = index_html.split(".empty-state {", 1)[1].split("}", 1)[0]
+        self.assertNotIn("dashed", empty_css)
+        self.assertIn("background: transparent;", empty_css)
+        for tok in ("暂未检测到无线外设", "重新扫描", "手动识别", "openManualRecognizeFromMain"):
+            self.assertIn(tok, index_html)
+
+        # 3. 悬浮窗官方浅/深配色、垂直居中与 TextRenderer ClearType 绘制
+        pal_light = fw._floating_palette(False)
+        pal_dark = fw._floating_palette(True)
+        self.assertEqual(pal_light["bg"], (255, 255, 255))
+        self.assertEqual(pal_light["border"], (214, 216, 222))
+        self.assertEqual(pal_light["text"], (27, 27, 27))
+        self.assertEqual(pal_dark["bg"], (43, 43, 43))
+        self.assertEqual(pal_dark["border"], (61, 61, 61))
+        self.assertEqual(pal_dark["text"], (255, 255, 255))
+        fw_src = (ROOT / "floating_widget.py").read_text(encoding="utf-8")
+        self.assertIn("WinForms.TextRenderer.DrawText", fw_src)
+        self.assertIn("iy0 + (item_h - icon_px) // 2", fw_src)
+        self.assertIn("corner_radius=avatar_radius", fw_src)
+
+        # 4. 自定义上传头像平滑圆角裁切（四角透明、中心保持原色不反色）
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            src = tdir / "avatar.png"
+            Image.new("RGBA", (64, 64), (220, 40, 60, 255)).save(src)
+            saved = di.save_custom_icon_image(str(src), icons_dir=tdir)
+            rounded = di.render_custom_or_device_icon_pil(
+                "mouse", custom_icon=saved, size=24, is_dark=True, icons_dir=tdir, corner_radius=5.0
+            )
+            self.assertEqual(rounded.getpixel((0, 0))[3], 0)
+            self.assertEqual(rounded.getpixel((23, 23))[3], 0)
+            cr, cg, cb, ca = rounded.getpixel((12, 12))
+            self.assertEqual(ca, 255)
+            self.assertGreater(cr, 200)
+            self.assertLess(cg, 60)
+
+        # 5. 低电量提醒弹窗：利落直角外框、3px 左侧预警竖条、自定义圆角头像、4px 细边框「知道了」按钮与防抢焦点
+        app_src = (ROOT / "mouse_battery_app.py").read_text(encoding="utf-8")
+        alert_fn = app_src.split("def _show_mini_alert(", 1)[1].split("def _notify_windows(", 1)[0]
+        self.assertIn("stripe_w = max(3, int(round(3 * scale)))", alert_fn)
+        self.assertIn("g.FillRectangle(sb, 0, 0, stripe_w, form.Height)", alert_fn)
+        self.assertIn("corner_radius=5.0 * scale", alert_fn)
+        self.assertIn("apply_non_activating_tool_style(hwnd, layered=True)", alert_fn)
+        self.assertIn("_apply_window_chrome(hwnd, is_dark)", alert_fn)
+        self.assertNotIn("apply_window_rounded_corners(", alert_fn)
 
 
 if __name__ == "__main__":

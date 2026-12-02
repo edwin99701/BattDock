@@ -539,7 +539,7 @@ class TestFloatingAutoHide(unittest.TestCase):
             try:
                 widget._form.DrawToBitmap(bmp, widget._form.ClientRectangle)
                 c = bmp.GetPixel(widget._form.Width // 2, widget._form.Height // 2)
-                self.assertEqual((c.R, c.G, c.B), (37, 37, 37))
+                self.assertEqual((c.R, c.G, c.B), (43, 43, 43))
             finally:
                 bmp.Dispose()
         finally:

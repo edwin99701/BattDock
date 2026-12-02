@@ -204,7 +204,7 @@
 
   .dev-pct {
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
     color: var(--text-primary);
@@ -276,7 +276,7 @@
     align-items: center;
     gap: 3px;
     font-size: 14.5px;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--text-primary);
   }
@@ -287,44 +287,74 @@
     color: var(--text-muted);
   }
 
-  /* 空状态 */
+  .device-list.is-empty {
+    flex: 1;
+    display: flex;
+  }
+
+  /* 极简画布居中空状态（无外层虚线白框） */
   .empty-state {
     flex: 1;
-    min-height: 240px;
+    min-height: 260px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     text-align: center;
-    background: var(--bg-card);
-    border: 1px dashed var(--border-input);
-    border-radius: 12px;
-    padding: 28px 20px;
+    background: transparent;
+    border: none;
+    padding: 24px 20px;
     color: var(--text-secondary);
   }
 
   .empty-ico {
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
-    background: var(--bg-icon-box);
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--bg-hover);
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--text-muted);
+    color: var(--text-secondary);
+    margin-bottom: 4px;
   }
 
   .empty-title {
     font-size: 15px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-primary);
+    line-height: 1.4;
   }
 
   .empty-desc {
     font-size: 12.5px;
-    max-width: 340px;
     color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .empty-actions {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .empty-link-btn {
+    border: none;
+    background: transparent;
+    color: var(--brand-text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 4px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 110ms var(--ease-out);
+  }
+
+  .empty-link-btn:hover {
+    background: var(--bg-hover);
   }
 
   /* ================= 单窗口双视图容器与按需提示条 ================= */
@@ -450,8 +480,9 @@
     overflow: hidden;
   }
 
-  /* 左侧导航栏（Win10/11 原生 Fluent 侧栏） */
+  /* 左侧导航栏（WinUI 3 原生 Connected Pill 弹性蓝色指示条） */
   .sidebar {
+    position: relative;
     width: 168px;
     flex-shrink: 0;
     background: var(--bg-sidebar);
@@ -460,6 +491,19 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .nav-indicator {
+    position: absolute;
+    left: 8px;
+    top: 19px;
+    width: 3px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--brand);
+    pointer-events: none;
+    opacity: 0;
+    will-change: top, height;
   }
 
   .nav-item {
@@ -472,7 +516,7 @@
     color: var(--text-primary);
     font-family: inherit;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -491,31 +535,12 @@
   .nav-item:active { background: var(--bg-active); }
 
   .nav-item.active {
-    background: var(--bg-hover);
+    background: var(--nav-active-bg);
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .nav-item.active svg { color: var(--brand); }
-
-  .nav-item::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 8px;
-    bottom: 8px;
-    width: 3px;
-    border-radius: 999px;
-    background: var(--brand);
-    opacity: 0;
-    transform: scaleY(0.4);
-    transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
-  }
-
-  .nav-item.active::before {
-    opacity: 1;
-    transform: scaleY(1);
-  }
 
   /* 右侧内容区（800×520 单屏适配，宽屏/最大化自动延展居中） */
   .content-pane {
@@ -636,6 +661,10 @@
     justify-content: space-between;
     gap: 14px;
     transition: background-color 110ms var(--ease-out), border-color 110ms var(--ease-out);
+  }
+
+  .setting-card:hover {
+    background: var(--bg-card-hover);
   }
 
   .setting-card.compact {
@@ -1266,7 +1295,7 @@
   }
   .about-meta { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
   .about-name-row { display: flex; align-items: baseline; gap: 8px; }
-  .about-name { font-size: 15.5px; font-weight: 700; line-height: 1.25; color: var(--text-primary); letter-spacing: -0.01em; }
+  .about-name { font-size: 15.5px; font-weight: 600; line-height: 1.3; color: var(--text-primary); letter-spacing: -0.01em; }
   .about-ver { font-size: 12px; line-height: 1.25; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .about-ver #aboutVer { font-family: var(--font-mono); font-size: 12px; }
   .about-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -1923,7 +1952,8 @@
     <!-- 视图二：内置设置视图（与主视图共用同一窗口，零第二 WebView2 进程） -->
     <div id="viewSettings" class="app-view">
     <div class="settings-layout">
-      <aside class="sidebar">
+      <aside id="settingsSidebar" class="sidebar">
+        <div id="navIndicator" class="nav-indicator" aria-hidden="true"></div>
         <button class="nav-item active" data-sec="general" onclick="switchSection('general')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>常规设置</span>
@@ -2120,7 +2150,7 @@
           </div>
         </section>
 
-        <!-- 4. 外观设置（精简至 5 项，一屏展示） -->
+        <!-- 4. 外观设置（精简至 4 项，一屏展示） -->
         <section id="page-appearance" class="page">
           <div class="page-header">
             <div class="page-title">外观设置</div>
@@ -2146,10 +2176,6 @@
             <div class="setting-card">
               <div class="row-text"><span class="row-label">托盘悬停显示电量</span></div>
               <button id="sw-trayHover" class="toggle" onclick="toggleBool('tray_hover_popup_enabled')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="setting-card">
-              <div class="row-text"><span class="row-label">电量配色方案</span></div>
-              <div id="cs-colors" class="cselect"></div>
             </div>
             <div class="setting-card">
               <div class="row-text"><span class="row-label">界面缩放</span></div>
@@ -3349,18 +3375,24 @@
     shell.classList.add("density-standard");
 
     const devs = state.devices || [];
+    const metaEl = document.querySelector(".section-meta");
+    if (metaEl) metaEl.style.display = devs.length === 0 ? "none" : "";
     document.getElementById("deviceCountText").textContent = `已连接设备 · ${devs.length} 个`;
 
     const listEl = document.getElementById("deviceList");
+    listEl.classList.toggle("is-empty", devs.length === 0);
     if (devs.length === 0) {
       cardRegistry.clear();
       if (!listEl.querySelector(".empty-state")) {
         listEl.innerHTML = `
           <div class="empty-state">
             <div class="empty-ico">${ICONS.mouse}</div>
-            <div class="empty-title">暂未检测到已连接的无线外设</div>
-            <div class="empty-desc">请确认 2.4GHz 接收器已插入或蓝牙外设已连接，也可以点击下方按钮手动重新扫描。</div>
-            <button class="btn btn-primary" onclick="refreshNow()">立即扫描设备</button>
+            <div class="empty-title">暂未检测到无线外设</div>
+            <div class="empty-desc">请确认 2.4GHz 接收器已插入或蓝牙外设已连接</div>
+            <div class="empty-actions">
+              <button class="btn" onclick="refreshNow()">重新扫描</button>
+              <button type="button" class="empty-link-btn" onclick="openManualRecognizeFromMain()">手动识别</button>
+            </div>
           </div>`;
       }
     } else {
@@ -3487,6 +3519,10 @@
   function openUpdateSettings() {
     enterSettingsView("about", false);
   }
+  function openManualRecognizeFromMain() {
+    enterSettingsView("devices", false);
+    openManualRecognizePanel();
+  }
 
   // ================= 统一状态入口 =================
   function applyState(state) {
@@ -3498,7 +3534,7 @@
     const zoomVal = (cfg.ui_scale || 100) / 100;
     document.documentElement.dataset.theme = state.effective_theme || "light";
     document.documentElement.dataset.os = state.is_win11 === false ? "win10" : "win11";
-    document.documentElement.dataset.colors = cfg.color_scheme || "standard";
+    document.documentElement.dataset.colors = "standard";
     document.documentElement.dataset.anim = state.effective_animations === false ? "off" : "on";
     document.documentElement.style.setProperty("--ui-zoom", String(zoomVal));
     document.body.style.zoom = `${zoomVal}`;
@@ -3612,9 +3648,67 @@
     document.getElementById("contentPane").scrollTop = 0;
   }
 
+  // WinUI 3 同款 Connected Pill 弹性蓝色指示条（拉伸 110ms → 尾部回缩 130ms，遵循减弱动画偏好）
+  const _NAV_IND_H = 16;
+  let _navIndTimer = null;
+  let _navIndTop = null;
+
+  function _reducedMotionOn() {
+    if (document.documentElement.dataset.anim === "off") return true;
+    try {
+      return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function _moveNavIndicator(sec, instant = false) {
+    const ind = document.getElementById("navIndicator");
+    const btn = document.querySelector(`.nav-item[data-sec="${sec}"]`);
+    if (!ind || !btn) return;
+    const targetTop = btn.offsetTop + Math.round((btn.offsetHeight - _NAV_IND_H) / 2);
+    if (targetTop <= 0 && btn.offsetHeight === 0) return;
+    clearTimeout(_navIndTimer);
+    _navIndTimer = null;
+
+    const shouldSnap = instant || _navIndTop === null || _navIndTop === targetTop || _reducedMotionOn();
+    if (shouldSnap) {
+      ind.style.transition = "none";
+      ind.style.top = `${targetTop}px`;
+      ind.style.height = `${_NAV_IND_H}px`;
+      ind.style.opacity = "1";
+      _navIndTop = targetTop;
+      return;
+    }
+
+    const fromTop = _navIndTop;
+    const stretchTop = Math.min(fromTop, targetTop);
+    const stretchHeight = Math.max(fromTop + _NAV_IND_H, targetTop + _NAV_IND_H) - stretchTop;
+    const ease = "cubic-bezier(0.2, 0.9, 0.2, 1)";
+    ind.style.opacity = "1";
+    ind.style.transition = `top 110ms ${ease}, height 110ms ${ease}`;
+    ind.style.top = `${stretchTop}px`;
+    ind.style.height = `${stretchHeight}px`;
+
+    _navIndTimer = setTimeout(() => {
+      ind.style.transition = `top 130ms ${ease}, height 130ms ${ease}`;
+      ind.style.top = `${targetTop}px`;
+      ind.style.height = `${_NAV_IND_H}px`;
+      _navIndTop = targetTop;
+      _navIndTimer = null;
+    }, 110);
+  }
+
+  window.addEventListener("resize", () => {
+    if (activeView !== "settings") return;
+    const activeBtn = document.querySelector(".nav-item.active");
+    if (activeBtn) _moveNavIndicator(activeBtn.dataset.sec || "general", true);
+  });
+
   function switchSection(sec, suppressAnim = false) {
     const safeSec = ["general", "devices", "alerts", "appearance", "floating", "about"].includes(sec) ? sec : "general";
     document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.sec === safeSec));
+    requestAnimationFrame(() => _moveNavIndicator(safeSec, suppressAnim));
     const pageId = `page-${safeSec}`;
     if (pageId === currentPageId && suppressAnim) return;
     activatePage(pageId, suppressAnim ? "" : "anim-tab");
@@ -3631,6 +3725,7 @@
   // 进入/返回支持设备清单子页面（220ms 横向短距离滑动 + 淡入）
   function openSupportedSubpage() {
     document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.sec === "about"));
+    requestAnimationFrame(() => _moveNavIndicator("about", true));
     supKind = "all";
     expandedBrands.clear();
     document.getElementById("supSearch").value = "";
@@ -3642,6 +3737,7 @@
 
   function backFromSupported() {
     document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.sec === "about"));
+    requestAnimationFrame(() => _moveNavIndicator("about", true));
     activatePage("page-about", "anim-slide-back");
   }
 
@@ -4096,7 +4192,7 @@
 
     document.documentElement.dataset.theme = state.effective_theme || "light";
     document.documentElement.dataset.os = state.is_win11 === false ? "win10" : "win11";
-    document.documentElement.dataset.colors = cfg.color_scheme || "standard";
+    document.documentElement.dataset.colors = "standard";
     document.documentElement.dataset.anim = state.effective_animations === false ? "off" : "on";
     document.documentElement.style.setProperty("--ui-zoom", String(zoomVal));
     document.body.style.zoom = `${zoomVal}`;
@@ -4140,7 +4236,6 @@
     // 外观
     setSeg("seg-theme", cfg.theme || "system");
     setCustomSelectValue("cs-scale", String(cfg.ui_scale || 100));
-    setCustomSelectValue("cs-colors", cfg.color_scheme || "standard");
     setSw("sw-trayHover", cfg.tray_hover_popup_enabled !== false);
     setSeg("seg-trayStyle", cfg.tray_icon_style || "horizontal");
 
@@ -4290,11 +4385,6 @@
     { value: "110", label: "110%" },
     { value: "125", label: "125%" },
   ], (v) => patchSettings({ ui_scale: Number(v) }));
-  initCustomSelect("cs-colors", [
-    { value: "standard", label: "标准清新" },
-    { value: "high_contrast", label: "高对比度" },
-    { value: "soft", label: "柔和护眼" },
-  ], (v) => patchSettings({ color_scheme: v }));
   initCustomSelect("cs-fltDev", [{ value: "auto", label: "自动（全部已连接设备）" }], (v) => patchFloating({ device_id: v }));
 
   function resetFloatingPosition() {

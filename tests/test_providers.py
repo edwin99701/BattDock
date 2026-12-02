@@ -2691,7 +2691,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         common_css = (root / "ui" / "common.css").read_text(encoding="utf-8")
         index_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
 
-        self.assertIn('Inter, "Segoe UI Variable", "Noto Sans SC", "Microsoft YaHei UI"', common_css)
+        self.assertIn('"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif', common_css)
         self.assertIn('"Cascadia Code", "JetBrains Mono", Consolas, monospace', common_css)
         self.assertIn("tabular-nums", index_html)
         self.assertIn("var(--font-mono)", index_html)

@@ -1,45 +1,48 @@
 /* BattDock — Win10 / Win11 通用中性 Fluent 设计令牌与基础控件样式 */
 
 :root {
-  --font-sans: Inter, "Segoe UI Variable", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
 
   /* 统一自然缓动曲线（禁止夸张弹簧回弹） */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-fluent: cubic-bezier(0.2, 0.9, 0.2, 1);
 
-  /* 浅色主题（Win10/11 微软「设置」中性 Fluent 色阶） */
+  /* 浅色主题（Windows Light 官方标准中性 Fluent 色阶） */
   --bg-app: #F3F3F3;
   --bg-titlebar: #F3F3F3;
   --bg-sidebar: #F3F3F3;
   --bg-card: #FFFFFF;
+  --bg-card-hover: #F9F9F9;
   --bg-subpanel: #F9F9F9;
   --bg-subtle: #F7F7F7;
   --bg-icon-box: #F3F3F3;
-  --bg-hover: rgba(0, 0, 0, 0.042);
-  --bg-active: rgba(0, 0, 0, 0.072);
+  --bg-hover: rgba(0, 0, 0, 0.04);
+  --bg-active: rgba(0, 0, 0, 0.07);
+  --nav-active-bg: rgba(0, 0, 0, 0.04);
   --bg-input: #FFFFFF;
-  --win-cap-hover: rgba(0, 0, 0, 0.06);
-  --win-cap-active: rgba(0, 0, 0, 0.10);
+  --win-cap-hover: rgba(0, 0, 0, 0.055);
+  --win-cap-active: rgba(0, 0, 0, 0.095);
 
-  --border-window: #CCCCCC;
-  --border-card: rgba(0, 0, 0, 0.075);
+  --border-window: #D6D8DE;
+  --border-card: rgba(0, 0, 0, 0.06);
   --border-hairline: rgba(0, 0, 0, 0.06);
-  --border-subtle: rgba(0, 0, 0, 0.075);
-  --border-input: rgba(0, 0, 0, 0.15);
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-input: #D6D8DE;
 
-  --text-primary: #1A1A1A;
-  --text-secondary: #5C5C5C;
-  --text-muted: #767676;
+  --text-primary: #1B1B1B;
+  --text-secondary: #606060;
+  --text-muted: #7A7A7A;
 
-  --brand: #0067C0;
-  --brand-hover: #005A9E;
-  --brand-soft: rgba(0, 103, 192, 0.10);
+  --brand: #005FB8;
+  --brand-hover: #0052A3;
+  --brand-soft: rgba(0, 95, 184, 0.10);
   --brand-text: #005FB8;
   --brand-on: #FFFFFF;
 
   --track-bg: #E5E5E5;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.028);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.024);
   --shadow-popover: 0 8px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
 
   /* 标准电量状态色 */
@@ -69,42 +72,45 @@
   /* Windows 原生 40x20 胶囊开关令牌 */
   --toggle-off: transparent;
   --toggle-off-border: #6E6E6E;
-  --toggle-off-knob: #5E5E5E;
-  --toggle-on: #0067C0;
+  --toggle-off-knob: #606060;
+  --toggle-on: #005FB8;
   --toggle-on-knob: #FFFFFF;
 }
 
 :root[data-theme="dark"] {
+  /* 深色主题（Windows Dark 纯正中性炭黑，严禁发蓝发紫） */
   --bg-app: #202020;
   --bg-titlebar: #202020;
   --bg-sidebar: #202020;
   --bg-card: #2B2B2B;
-  --bg-subpanel: #252525;
+  --bg-card-hover: #323232;
+  --bg-subpanel: #262626;
   --bg-subtle: #272727;
   --bg-icon-box: #333333;
   --bg-hover: rgba(255, 255, 255, 0.06);
   --bg-active: rgba(255, 255, 255, 0.10);
-  --bg-input: #2D2D2D;
+  --nav-active-bg: rgba(255, 255, 255, 0.06);
+  --bg-input: #2B2B2B;
   --win-cap-hover: rgba(255, 255, 255, 0.08);
   --win-cap-active: rgba(255, 255, 255, 0.13);
 
-  --border-window: #3A3A3A;
-  --border-card: rgba(255, 255, 255, 0.075);
-  --border-hairline: rgba(255, 255, 255, 0.06);
-  --border-subtle: rgba(255, 255, 255, 0.075);
-  --border-input: rgba(255, 255, 255, 0.15);
+  --border-window: #3D3D3D;
+  --border-card: rgba(255, 255, 255, 0.07);
+  --border-hairline: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-input: #3D3D3D;
 
-  --text-primary: #F3F3F3;
-  --text-secondary: #A6A6A6;
-  --text-muted: #808080;
+  --text-primary: #FFFFFF;
+  --text-secondary: #C5C5C5;
+  --text-muted: #8E8E8E;
 
-  --brand: #4CC2FF;
-  --brand-hover: #60CDFF;
-  --brand-soft: rgba(76, 194, 255, 0.14);
+  --brand: #60CDFF;
+  --brand-hover: #75D4FF;
+  --brand-soft: rgba(96, 205, 255, 0.14);
   --brand-text: #60CDFF;
-  --brand-on: #111111;
+  --brand-on: #000000;
 
-  --track-bg: #3A3A3A;
+  --track-bg: #3D3D3D;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.18);
   --shadow-popover: 0 10px 24px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.28);
 
@@ -131,9 +137,9 @@
 
   --toggle-off: transparent;
   --toggle-off-border: #9E9E9E;
-  --toggle-off-knob: #C8C8C8;
-  --toggle-on: #4CC2FF;
-  --toggle-on-knob: #111111;
+  --toggle-off-knob: #C5C5C5;
+  --toggle-on: #60CDFF;
+  --toggle-on-knob: #000000;
 }
 
 /* 配色方案扩展 */
@@ -237,7 +243,7 @@ html, body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 13.5px;
-  line-height: 1.45;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -322,9 +328,9 @@ input, select, textarea {
 
 .app-title {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-primary);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
 }
 
 .titlebar-controls {
@@ -420,7 +426,7 @@ input, select, textarea {
 }
 
 .btn:hover {
-  background: var(--bg-hover);
+  background: var(--bg-card-hover);
 }
 
 .btn:active {
