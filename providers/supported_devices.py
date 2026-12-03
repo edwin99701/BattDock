@@ -73,6 +73,8 @@ def device_entries() -> list[Entry]:
             "Rapoo", "mouse", _transport(pid in rapoo.WIRED_PIDS), "须接收有效被动电量报告")
     for identity, model in queries.CATALOG_MODELS:
         condition = f"限定产品串 `{model.product}`" if model.product else ""
+        if model is queries.RK_R98_MODEL:
+            condition = "共用接收器，须读到 R98Pro V2 身份回包"
         if model is queries.AJAZZ_AK820_MAX:
             condition += "，接口 3"
         if model.protocol == "aula-f87-c":

@@ -392,6 +392,10 @@ class ExtraBrandsProvider(BatteryProvider):
         self._passive_reader = PassiveHidReader()
         self._battery_queries = BatteryQueryReader()
 
+    @property
+    def disconnected_device_ids(self) -> set[str]:
+        return self._battery_queries.disconnected_device_ids
+
     def stop(self) -> None:
         self._passive_reader.close()
         self._battery_queries.clear()

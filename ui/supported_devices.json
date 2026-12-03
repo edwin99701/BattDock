@@ -825,6 +825,16 @@
     ]
   },
   {
+    "brand": "CROCIRIS",
+    "items": [
+      {
+        "name": "CROCIRIS X7",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
     "brand": "DAREU",
     "items": [
       {
@@ -836,6 +846,16 @@
         "name": "DAREU A950 Wing",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Darmoshark",
+    "items": [
+      {
+        "name": "Darmoshark N5",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
       }
     ]
   },
@@ -1635,10 +1655,25 @@
     ]
   },
   {
+    "brand": "Motospeed",
+    "items": [
+      {
+        "name": "Motospeed X6",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
     "brand": "Ninjutso",
     "items": [
       {
         "name": "Ninjutso Sora V2",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Ninjutso Sora V3",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
       }
@@ -2020,6 +2055,21 @@
     ]
   },
   {
+    "brand": "Royal Kludge",
+    "items": [
+      {
+        "name": "Royal Kludge MG6 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Royal Kludge R98Pro V2",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
     "brand": "Scyrox",
     "items": [
       {
@@ -2260,6 +2310,26 @@
     ]
   },
   {
+    "brand": "Vancer",
+    "items": [
+      {
+        "name": "Vancer Akitsu",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Vancer Akitsu 3950",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "Vancer Akitsu Medium 3950",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
     "brand": "Veekos",
     "items": [
       {
@@ -2481,6 +2551,16 @@
         "name": "VXE V87",
         "kind": "keyboard",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Waizowl",
+    "items": [
+      {
+        "name": "Waizowl OGM 8K",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
       }
     ]
   },

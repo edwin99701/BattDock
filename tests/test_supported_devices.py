@@ -154,11 +154,16 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
 
         # Keep routing independent of the mock device's battery protocol parser.
         # Real framing and sample validation are exercised in test_deep_battery_queries.
-        feature_reports = {"page": (0, 65), "sora": (5, 32), "g930": (0xFF, 64), "nari": (0xFF, 64)}
+        feature_reports = {
+            "page": (0, 65), "akitsu-page": (0, 65), "sora": (5, 32), "sora-v3": (6, 16),
+            "g930": (0xFF, 64), "nari": (0xFF, 64),
+        }
         io_reports = {
             "atk": (0x55, 64), "xiberia": (0x55, 64), "compx": (8, 17),
             "chroma": (2, 64), "astro-gen3": (2, 64), "astro-gen4": (2, 64),
             "kone": (0, 65), "syn-max": (0, 65), "ajazz": (0, 65),
+            "rk-r98": (0x13, 20), "rk-mg6-pro": (0, 65), "crociris-x7": (0, 65),
+            "nordic-mouse-usb": (0, 65), "nordic-mouse-rf": (0, 65),
             "atk-hfd": (0, 33), "nuphy-wh80": (0, 65), "gravastar-k98": (7, 64),
             "akko-evision": (4, 64), "vgn-ldms": (0xA0, 33), "g325": (0x50, 64),
             "beitong-kp20": (2, 64), "dareu-air": (8, 17), "ajazz-ak820-max": (0, 33),
@@ -169,6 +174,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
         with patch.object(queries, "get_hid_report_lengths") as caps, \
                 patch.object(queries.hid, "device") as hid, \
                 patch.object(queries, "_query_feature", return_value=queries.Sample(73, True)) as get_feature, \
+                patch.object(queries, "_rk_r98_reply", return_value=bytes.fromhex("0A 00 00 00 00 46")), \
                 patch.object(queries, "_query_output", return_value=queries.Sample(73, True)) as get_output, \
                 patch("providers.logitech_hidpp.get_hid_report_lengths", return_value=(0, 0, 0)), \
                 patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(0, 0, 0)), \
@@ -213,15 +219,15 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                     self.assertEqual(manager.poll([]), [])
 
     def test_market_models_have_pinned_sources_and_inventory_entries(self):
-        from providers.battery_queries import AJAZZ_AK820_MAX, MARKET_MODELS
+        from providers import battery_queries as queries
         from providers.supported_devices import device_entries
 
         notes = (Path(__file__).resolve().parents[1] / "SUPPORTED_DEVICES.md").read_text(encoding="utf-8")
-        section = notes.split("### 13. ", 1)[1].split("#### 待真机抓包", 1)[0]
+        sections = [notes.split(f"### {n}. ", 1)[1].split("#### 待真机抓包", 1)[0] for n in (13, 14)]
         pinned = set(re.findall(r"^\[([^\]]+)\]: https://github\.com/[^/]+/[^/]+/blob/[a-f0-9]{40}/\S+$",
                                 notes, flags=re.MULTILINE))
         documented = {}
-        for row in section.splitlines():
+        for row in "\n".join(sections).splitlines():
             if not row.startswith("| ") or not (identities := re.findall(r"`([0-9A-F]{4}:[0-9A-F]{4})`", row)):
                 continue
             names, _, _, sources = row.strip("|").split("|")
@@ -230,7 +236,10 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
             self.assertLessEqual(references, pinned)
             documented.update((identity, names) for identity in identities)
         entries = {(entry.identifier, entry.name) for entry in device_entries() if entry.adapter == "battery_queries"}
-        for (vid, pid), model in (*MARKET_MODELS.items(), ((0x05AC, 0x024F), AJAZZ_AK820_MAX)):
+        scoped_models = (*queries.MARKET_MODELS.items(), *queries.FOLLOWUP_MODELS.items(),
+                         ((0x05AC, 0x024F), queries.AJAZZ_AK820_MAX))
+        scoped_models += tuple((identity, queries.RK_R98_MODEL) for identity in queries.RK_R98_IDS)
+        for (vid, pid), model in scoped_models:
             identity = f"{vid:04X}:{pid:04X}"
             with self.subTest(model=model.name, identity=identity):
                 self.assertIn((identity, model.name), entries)

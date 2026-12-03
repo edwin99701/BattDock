@@ -104,7 +104,43 @@ def _gamesir_sapjoy(frame: bytes) -> Sample | None:
     return Sample(level) if level is not None and 1 <= level <= 100 else None
 
 
+def build_compx_kb_request(command: int) -> list[int]:
+    packet = [0x13, command & 0xFF, 1] + [0] * 17
+    packet[-1] = sum(packet[:-1]) & 0xFF
+    return packet
+
+
+def _crociris_x7(frame: bytes) -> Sample | None:
+    if frame[:2] == b"\x55\x12" and frame[7] & 0x0F == 1 and 1 <= frame[5] <= 100:
+        return Sample(frame[5], frame[4] == 1)
+    return None
+
+
+def _nordic_mouse(frame: bytes) -> Sample | None:
+    if frame[0] & 0x3F != 1 or frame[3] != 1 or sum(frame) & 255 != 0xA1:
+        return None
+    percent = frame[11] if frame[6:8] == b"\x15\x19" else frame[6]
+    return Sample(percent) if 1 <= percent <= 100 else None
+
+
+def _nordic_query(target: int) -> bytes:
+    payload = bytes((target, 0, 0x81, 1)).ljust(63, b"\x00")
+    return b"\x00" + payload + bytes(((0xA1 - sum(payload)) & 255,))
+
+
+def _rk_mg6_pro(frame: bytes) -> Sample | None:
+    if frame[0] & 0x1F != 1 or frame[1] & 0x0F != 1 or frame[2] != 2 or not frame[3] & 0x10:
+        return None
+    percent = int.from_bytes(frame[6:8], "little")
+    # 字节 10 表示 USB 供电，不能据此判断电池仍在充电。
+    return Sample(percent) if percent <= 100 else None
+
+
 STATUS_REPORTS = {
+    "crociris-x7": StatusReport(bytes.fromhex("00 AA 12"), 0, 65, 400, _crociris_x7),
+    "nordic-mouse-usb": StatusReport(_nordic_query(1), 0, 65, 500, _nordic_mouse),
+    "nordic-mouse-rf": StatusReport(_nordic_query(0x41), 0, 65, 500, _nordic_mouse),
+    "rk-mg6-pro": StatusReport(bytes.fromhex("00 01 01 02 01"), 0, 65, 600, _rk_mg6_pro),
     "atk-hfd": StatusReport(bytes.fromhex("00 02 96 24"), 0, 33, 1000, _atk_keyboard),
     "nuphy-wh80": StatusReport(bytes.fromhex("00 55 05 00 21 01 20"), 0, 65, 400, _nuphy_wh80),
     "akko-evision": StatusReport(bytes.fromhex("04 72 00 1A 03 00 00 55"), 4, 64, 500, _akko_mouse),

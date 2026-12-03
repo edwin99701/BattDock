@@ -64,6 +64,8 @@ BattDock 依据公开硬件标识、报表长度与方向、只读请求和电�
 | LANMIN-X/Jingzao-JZM5-Battery | `790cc19742fdfa63b1106d5e6a834e97796b2c55` | MIT |
 | HeyOkay/HaloBattery | `0a0fb7a2c324c8e8e3e044da44acb9f942bd4317` | MIT |
 
+第二批沿用上表的 BrimDeck、OpenMouse 与 Wireless-Device-Battery-Monitor 固定修订，并核对 MyFinder 的 `a7c332e1b850f3aad911886204615d6979bf7817`（AGPL-3.0）。BattDock 仅使用公开的硬件身份、报文和校验事实，独立实现设备识别与电量查询。 [第二批固定文件](SUPPORTED_DEVICES.md#14-v310-基线后的第二批市售外设)
+
 ### MIT 参考项目版权声明
 
 以下 MIT 协议项目为本项目整理硬件只读报文格式提供了重要参考，特此保留其 MIT 许可证声明：

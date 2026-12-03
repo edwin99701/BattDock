@@ -236,9 +236,11 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | Corsair | Corsair Virtuoso RGB Wireless XT | 耳机 | 2.4GHz 无线连接 | `1B1C:0A42` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
 | Corsair | Corsair Void / HS70 Wireless | 耳机 | 对应 HID 接口 | `1B1C:0A14`、`1B1C:0A16`、`1B1C:0A17`、`1B1C:0A1A`、`1B1C:0A1D`、`1B1C:0A2B`、`1B1C:0A38`、`1B1C:0A4F`、`1B1C:0A51`、`1B1C:0A52`、`1B1C:0A55`、`1B1C:0A56`、`1B1C:0A75`、`1B1C:1B1C`、`1B1C:1B23`、`1B1C:1B27`、`1B1C:1B29`、`1B1C:1B2A` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
 | Corsair | Corsair Void / Virtuoso / HS80 MAX Wireless | 耳机 | 对应 HID 接口 | `1B1C:2A02`、`1B1C:2A03`、`1B1C:2A05`、`1B1C:2A08`、`1B1C:2A0C`、`1B1C:2A0F`、`1B1C:2A12` | `corsair_hid.py` | 协议已实现，待真机验证 | — |
+| CROCIRIS | CROCIRIS X7 | 鼠标 | 2.4GHz 无线连接 | `36F9:AA20` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | DAREU | DAREU A950 Air | 鼠标 | 2.4GHz 无线连接 | `260D:1175` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `DAREU Receiver` |
 | DAREU | DAREU A950 Wing | 鼠标 | 2.4GHz 无线连接 | `260D:1154` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | DAREU | DAREU A950 Wing | 鼠标 | USB 有线连接 | `260D:1196` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Darmoshark | Darmoshark N5 | 鼠标 | USB 有线连接 | `1915:073C` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Edifier | Edifier Halo Space | 耳机 | 对应 HID 接口 | `2D99:E049` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
 | EPOS | EPOS H3PRO Hybrid | 耳机 | 对应 HID 接口 | `1395:0101`、`1395:0303` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
 | EWEADN | EWEADN X23 Pro | 鼠标 | 2.4GHz 无线连接 | `04F3:026F` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `X23 Pro Receiver` |
@@ -408,8 +410,11 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | MCHOSE | MCHOSE 无线键盘 | 键盘 | 2.4GHz 无线连接 | `41E4:2001` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
 | MCHOSE / AULA | 无线键盘 | 键盘 | 2.4GHz 无线连接 | `05AC:024F` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
 | MOONDROP | MOONDROP GM01 Pro | 耳机 | 对应 HID 接口 | `35D8:0133` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
+| Motospeed | Motospeed X6 | 鼠标 | 2.4GHz 无线连接 | `0BDA:FFE0` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Ninjutso | Ninjutso Sora V2 | 鼠标 | USB 有线连接 | `1915:AE11` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Ninjutso | Ninjutso Sora V2 | 鼠标 | 2.4GHz 无线连接 | `1915:AE1C` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Ninjutso | Ninjutso Sora V3 | 鼠标 | USB 有线连接 | `093A:E010` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Ninjutso | Ninjutso Sora V3 | 鼠标 | 2.4GHz 无线连接 | `093A:EB02` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | NuPhy | NuPhy WH80 | 键盘 | USB 有线连接 | `19F5:A011` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Poly | Poly Voyager (BT600) | 耳机 | 对应 HID 接口 | `047F:02EE`、`047F:02F7` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
 | Poly | Poly Voyager Focus 2 / BT700 | 耳机 | 对应 HID 接口 | `047F:02E6` | `wireless_headsets.py` | 协议已实现，待真机验证 | — |
@@ -519,6 +524,9 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | ROCCAT | ROCCAT Kone Pro Air | 鼠标 | 2.4GHz 无线连接 | `1E7D:2C8E` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | ROCCAT | ROCCAT Syn Max Air | 耳机 | 2.4GHz 无线连接 | `1E7D:3A3F` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Rongyuan | Rongyuan 2.4G 无线键盘 | 键盘 | 2.4GHz 无线连接 | `0DB0:197E`、`0DB0:8E9A`、`145F:0376`、`145F:038D`、`14A5:C045`、`25AA:2008`、`25AA:4008`、`25AA:4018`、`3151:4011`、`3151:4014`、`3151:4017`、`3151:4021`、`3151:4027`、`3151:402D`、`3151:4038`、`3151:5006`、`3151:5007`、`3151:5008`、`3151:5020`、`3151:5026`、`3151:502B`、`3151:5031`、`3151:5037`、`3151:5038`、`3151:503D`、`3151:503F`、`3151:5040`、`3151:5042`、`3151:5045`、`3151:504B`、`3151:504E`、`3151:5050`、`3151:5052`、`3151:5055`、`3151:505A`、`342D:E3E0`、`342D:E3E1`、`342D:E3E2`、`342D:E3E6`、`342D:E3E7`、`342D:E3E8`、`342D:E3F5`、`342D:E3F6`、`342D:E3F7`、`342D:E3FB`、`342D:E3FC`、`342D:E3FD`、`347A:A302`、`347A:A305`、`374A:A205`、`374A:A217`、`374A:A220`、`374A:A223`、`374A:A226`、`374A:A229`、`374A:A234`、`374A:A237`、`374A:A251`、`374A:A263`、`374A:A268`、`374A:A311`、`374A:A314`、`374A:A319`、`374A:A322`、`374A:A329`、`374A:A355`、`379A:1804`、`379A:1807`、`38A9:0002`、`38EE:0000`、`38EE:0002`、`38EE:0004`、`38EE:0039`、`391D:1A04`、`391D:1A08`、`391D:1A0E`、`391D:1A13`、`391D:1A25`、`391D:1A2B`、`391D:1A34`、`391D:2017`、`391D:2A05`、`39AB:7000`、`39AB:7003`、`39AB:7006`、`39AB:7007`、`39AB:7008`、`39AB:7009` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 型号取自产品串，须匹配协议集合与有效报告 |
+| Royal Kludge | Royal Kludge MG6 Pro | 鼠标 | USB 有线连接 | `2E3C:00A5`、`2E3C:00E5` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Royal Kludge | Royal Kludge MG6 Pro | 鼠标 | 2.4GHz 无线连接 | `2E3C:00A6`、`2E3C:00E6` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Royal Kludge | Royal Kludge R98Pro V2 | 键盘 | 2.4GHz 无线连接 | `258A:01BB`、`258A:0233` | `battery_queries.py` | 协议已实现，待真机验证 | 共用接收器，须读到 R98Pro V2 身份回包 |
 | Scyrox | Scyrox V8 | 鼠标 | USB 有线连接 | `3554:F5F6` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | Scyrox | Scyrox V8 | 鼠标 | 2.4GHz 无线连接 | `3554:F5F7` | `vgn_provider.py` | 协议已实现，待真机验证 | — |
 | Scyrox | Scyrox V8S | 鼠标 | USB 有线连接 | `3554:F515` | `battery_queries.py` | 协议已实现，待真机验证 | — |
@@ -571,6 +579,12 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | SteelSeries | SteelSeries Rival 650 Wireless | 鼠标 | 2.4GHz 无线连接 | `1038:1726` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
 | SteelSeries | SteelSeries Rival 650 Wireless | 鼠标 | USB 有线连接 | `1038:172B` | `steelseries_hid.py` | 协议已实现，待真机验证 | — |
 | URX | URX Core75 | 键盘 | 2.4GHz 无线连接 | `36B0:3002` | `wireless_keyboards.py` | 协议已实现，待真机验证 | — |
+| Vancer | Vancer Akitsu | 鼠标 | USB 有线连接 | `373E:0009` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Vancer | Vancer Akitsu | 鼠标 | 2.4GHz 无线连接 | `373E:000A` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Vancer | Vancer Akitsu 3950 | 鼠标 | USB 有线连接 | `373E:0038` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Vancer | Vancer Akitsu 3950 | 鼠标 | 2.4GHz 无线连接 | `373E:0039` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Vancer | Vancer Akitsu Medium 3950 | 鼠标 | USB 有线连接 | `373E:0066` | `battery_queries.py` | 协议已实现，待真机验证 | — |
+| Vancer | Vancer Akitsu Medium 3950 | 鼠标 | 2.4GHz 无线连接 | `373E:0067` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | Veekos | Veekos Shine 60 | 键盘 | 2.4GHz 无线连接 | `3151:5026` | `passive_hid.py` | 协议已实现，待真机验证 | 须接收有效电量报告，限定产品串 `Veekos 2.4G Wireless Keyboard` |
 | VGN | VGN Dragonfly 3 Master | 鼠标 | 2.4GHz 无线连接 | `3554:FB58`、`391D:1A05` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | VGN | VGN Dragonfly 3 Mini SE+ | 鼠标 | 2.4GHz 无线连接 | `391D:1039` | `battery_queries.py` | 协议已实现，待真机验证 | — |
@@ -646,6 +660,7 @@ VID:PID 为枚举身份。箭头表示从接收器读取的子设备身份，Com
 | VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 2.4g dongle` |
 | VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87 rgb` |
 | VXE | VXE V87 | 键盘 | 2.4GHz 无线连接 | `320F:5088` | `wireless_keyboards.py` | 协议已实现，待真机验证 | 限定产品串 `vxe v87` |
+| Waizowl | Waizowl OGM 8K | 鼠标 | 2.4GHz 无线连接 | `1915:0728` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | WEIKAV | WEIKAV NUT75 | 键盘 | 2.4GHz 无线连接 | `0C45:FEF9` | `battery_queries.py` | 协议已实现，待真机验证 | 限定产品串 `NUT75 2.4G` |
 | WLMOUSE | WLMOUSE 1K 接收器 | 鼠标 | 2.4GHz 无线连接 | `36A7:A882` | `battery_queries.py` | 协议已实现，待真机验证 | — |
 | WLMOUSE | WLMOUSE Beast G | 鼠标 | 2.4GHz 无线连接 | `36A7:A860` | `battery_queries.py` | 协议已实现，待真机验证 | — |
@@ -1085,7 +1100,7 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 | 候选与连接 | 尚需核实的事实 | 固定公开出处 |
 | :--- | :--- | :--- |
 | NuPhy Kick75（2.4G） | `19F5:3247` 的厂商集合与 WH80 不同。需接收器的完整描述符和实际电量回包 | [MyFinder · batch2-protocols.md][market-kick75] |
-| Royal Kludge R98Pro V2、GANSS GS3104T-Pro（2.4G） | RK 已有只读身份和电量查询，仍需验证共享接收器换配后身份及时刷新。GANSS 需确认共享 VID:PID 下的精确产品串 | [BrimDeck · RkKeyboard.cs][market-rk] · [vigil-watt · ganss.md][market-ganss] |
+| GANSS GS3104T-Pro（2.4G） | 需确认共用 VID:PID 下的精确产品串 | [vigil-watt · ganss.md][market-ganss] |
 | ATK YOGO 75 / 75 Pro、PMO Wave75（2.4G / USB） | 公开流程包含电量查询前的启动命令。需验证默认模式下能否单独读取电量 | [BrimDeck · AtkOfficial.cs][market-brim-atk] · [MyFinder · pmo_keyboard.py][market-pmo] |
 | GravaStar Mercury K98 Pro、VGN V98 Pro V4 的额外接收器（2.4G） | 公开实现含分帧及 ACK。需核对各无线变体的默认描述符和单帧查询能力 | [BrimDeck · GravaStar.cs][market-gravastar] · [MyFinder · vgn_v4_keyboard.py][market-vgn-kb] |
 | Keychron Link-KM / Ultra-Link 8K（2.4G） | 接收器可服务多个型号。需确认默认查询的回包可区分当前连接的外设 | [BrimDeck · Keychron.cs][market-keychron] |
@@ -1117,7 +1132,6 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 [market-beitong]: https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/src/drivers/beitong.cpp
 [market-sapjoy]: https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/docs/gamesir_sapjoy.md
 [market-kick75]: https://github.com/wushuai0802/myfinder-device-battery/blob/c49f4db99e732eecf3f38d0e92ab73572e904aea/engine/research/batch2-protocols.md
-[market-rk]: https://github.com/MoFeng2223/BrimDeck/blob/d3215210e2f337c93784e862bea9830754030819/src/BrimDeck.Core/Brands/RkKeyboard.cs
 [market-ganss]: https://github.com/evren-oct/vigil-watt/blob/c97adc389b60b0e945a62cddacbaaace39887723/docs/hardware/brands/ganss.md
 [market-pmo]: https://github.com/wushuai0802/myfinder-device-battery/blob/c49f4db99e732eecf3f38d0e92ab73572e904aea/engine/providers/pmo_keyboard.py
 [market-ckb]: https://github.com/ckb-next/ckb-next/blob/e22eaf2fba7f93764b4c6d4413bb83eeca75d10a/src/daemon/usb.h
@@ -1130,6 +1144,45 @@ Windows 蓝牙按地址归组 HFP、A2DP、AVRCP 和 GATT 节点。归组时优�
 [market-solaar]: https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/descriptors.py
 [market-ratbag]: https://github.com/libratbag/libratbag/blob/1aec93b2f81036014063fb8a9ac194a1c71bdec8/src/driver-hidpp20.c
 [market-batterytray]: https://github.com/qu1ncky/BatteryTray/tree/860ddd1e761551779ff215344a5b4158fb2b1096/src/providers/devices
+
+### 14. v3.1.0 基线后的第二批市售外设
+
+本节新增 10 个型号、18 个独立 VID:PID。所有新增设备均为**协议已实现，待真机验证**。USB 与 2.4G 分别以表中所列枚举标识及 HID 报告方向、长度和编号为准。
+
+| 型号 | VID:PID 与连接 | 只读范围 | 固定公开出处 |
+| :--- | :--- | :--- | :--- |
+| 键盘 · Royal Kludge R98Pro V2 | `258A:01BB`、`258A:0233`（2.4G，共用接收器） | `FF02:0002` 的 20B 报告 `13`。每轮先读硬件身份并校验和，只有 R98Pro V2 的回包才允许查询电量。其他键盘的有效身份会清除旧记录 | [BrimDeck · RkKeyboard.cs][followup-rk] |
+| 鼠标 · Royal Kludge MG6 Pro | `2E3C:00A5`、`2E3C:00E5`（USB）；`2E3C:00A6`、`2E3C:00E6`（2.4G） | 65B 未编号，USB 为 `FFF2:0001`，接收器为 `FF00:0001`。仅在读取成功位有效时取电量，USB 供电位单独不能证明充电 | [Wireless-Device-Battery-Monitor · royal_kludge.cpp][followup-rk-mg6] |
+| 鼠标 · Ninjutso Sora V3 | `093A:E010`（USB）、`093A:EB02`（2.4G） | `FF01:0001`，16B Feature `06`，只查询电量 | [MyFinder · ninjutso_sora_v3.json][followup-sora] · [OpenMouse · src/ninjutso/index.ts][followup-ninjutso] |
+| 鼠标 · CROCIRIS X7 | `36F9:AA20`（2.4G 8K） | `FF0A:0001`，65B 未编号。联网位有效才显示电量和充电位 | [MyFinder · crociris_x7.json][followup-crociris] |
+| 鼠标 · Darmoshark N5 | `1915:073C`（USB） | `FF0A:0001`，65B 未编号，校验和及两种回包电量偏移。仅有线型号 | [MyFinder · darmoshark_n5_wired.json][followup-n5] |
+| 鼠标 · Waizowl OGM 8K | `1915:0728`（2.4G） | 与 N5 共用 Nordic 回包校验，接收器使用对应无线查询目标 | [MyFinder · waizowl_ogm_8k.json][followup-waizowl] |
+| 鼠标 · Motospeed X6 | `0BDA:FFE0`（2.4G 8K） | `FFC1:0001`，64B Output `B3` / Input `B4`。只从当前状态回包读取电量与充电位 | [OpenMouse · src/motospeed/index.ts][followup-motospeed] · [BrimDeck · Keychron.cs][market-keychron] |
+| 鼠标 · Vancer Akitsu | `373E:0009`（USB）、`373E:000A`（2.4G） | `FFFF:0000`，65B Feature `00`，CompX 电量页 `83`。VID/PID 来自 Arbiter Web HUB 型号表 | [Wireless-Device-Battery-Monitor · arbiter.cpp][followup-akitsu] |
+| 鼠标 · Vancer Akitsu 3950 | `373E:0038`（USB）、`373E:0039`（2.4G） | 同系列的专用电量页 | [Wireless-Device-Battery-Monitor · arbiter.cpp][followup-akitsu] |
+| 鼠标 · Vancer Akitsu Medium 3950 | `373E:0066`（USB）、`373E:0067`（2.4G） | 上游提供有线与接收器的实测回应 | [Wireless-Device-Battery-Monitor · arbiter.cpp][followup-akitsu] · [OpenMouse · vancer-akitsu.md][followup-akitsu-medium] |
+
+#### 待真机抓包与复核
+
+| 候选与连接 | 尚需核实的事实 | 固定公开出处 |
+| :--- | :--- | :--- |
+| DARKRIM SHADOW（2.4G） | 原厂应用与第三方查询会争用单一应答流。需验证安全避让及同时使用时接收器连接稳定性 | [MyFinder · darkrim_headset.py][followup-darkrim] · [BrimDeck · Darkrim.cs][followup-darkrim-brim] |
+| EPOMAKER P75、Galaxy100，NuPhy Air75 V2（2.4G） | 上游收录 SONiX 候选标识，需确认对应型号实际电量回包，尤其是各零售批次的接口 | [Wireless-Device-Battery-Monitor · sonix.cpp][market-sonix] |
+| Darmoshark N5 的 `1915:0723` 变体（2.4G） | 该标识也用于其他 Nordic 鼠标，需配对设备身份或精确产品串 | [MyFinder · waizowl_ogm_8k.json][followup-waizowl] |
+| Motospeed X6 的 `0BDA:FFF1` 变体（USB） | 已知有线回包电量字段不稳定，需要可复现的实际电量数据 | [OpenMouse · src/motospeed/index.ts][followup-motospeed] |
+
+[followup-rk]: https://github.com/MoFeng2223/BrimDeck/blob/d3215210e2f337c93784e862bea9830754030819/src/BrimDeck.Core/Brands/RkKeyboard.cs
+[followup-rk-mg6]: https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/src/drivers/royal_kludge.cpp
+[followup-sora]: https://github.com/wushuai0802/myfinder-device-battery/blob/a7c332e1b850f3aad911886204615d6979bf7817/engine/families/builtin/ninjutso_sora_v3.json
+[followup-ninjutso]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/src/ninjutso/index.ts
+[followup-crociris]: https://github.com/wushuai0802/myfinder-device-battery/blob/a7c332e1b850f3aad911886204615d6979bf7817/engine/families/builtin/crociris_x7.json
+[followup-n5]: https://github.com/wushuai0802/myfinder-device-battery/blob/a7c332e1b850f3aad911886204615d6979bf7817/engine/families/builtin/darmoshark_n5_wired.json
+[followup-waizowl]: https://github.com/wushuai0802/myfinder-device-battery/blob/a7c332e1b850f3aad911886204615d6979bf7817/engine/families/builtin/waizowl_ogm_8k.json
+[followup-motospeed]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/src/motospeed/index.ts
+[followup-akitsu]: https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/src/drivers/arbiter.cpp
+[followup-akitsu-medium]: https://github.com/OpenMouse-Project/mouse-protocol/blob/088b7dd644663602c53ca92027bb995fb3e65d79/docs/vancer-akitsu.md
+[followup-darkrim]: https://github.com/wushuai0802/myfinder-device-battery/blob/a7c332e1b850f3aad911886204615d6979bf7817/engine/providers/darkrim_headset.py
+[followup-darkrim-brim]: https://github.com/MoFeng2223/BrimDeck/blob/d3215210e2f337c93784e862bea9830754030819/src/BrimDeck.Core/Brands/Darkrim.cs
 
 ## 三、已知协议但尚未实现（或需额外运行环境）
 

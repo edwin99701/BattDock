@@ -32,6 +32,7 @@ from .device_naming import normalize_device_display_name
 from .battery_queries import (
     AJAZZ_AK820_MAX_RECEIVER, AJAZZ_RECEIVER_NAME, AULA_F87_C_PREFIX, AULA_F99_RECEIVER_NAME,
 )
+from .battery_status_reports import build_compx_kb_request
 from .passive_hid import is_veekos_shine60
 
 # ================= 1. CompX BY 2.4G 无线键盘 (Report ID 0x13, 20B, FF02:0002) =================
@@ -72,12 +73,6 @@ COMPX_KB_MODEL_CODES: dict[bytes, tuple[str, str]] = {
     bytes([0x03, 0x00, 0x00, 0x00, 0x00, 0x6A]): ("Redragon Horus Pro", "Redragon"),
     bytes([0x03, 0x00, 0x00, 0x00, 0x03, 0xDA]): ("Redragon Horus Pro V2", "Redragon"),
 }
-
-
-def build_compx_kb_request(cmd: int) -> list[int]:
-    frame = [0x13, cmd & 0xFF, 0x01] + [0x00] * 17
-    frame[19] = sum(frame[:19]) & 0xFF
-    return frame
 
 
 def parse_compx_kb_battery(raw: list[int] | bytes) -> Optional[tuple[int, bool]]:

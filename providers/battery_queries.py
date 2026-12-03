@@ -14,7 +14,7 @@ from .base import (
     DeviceBattery, KIND_GAMEPAD, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, get_hid_report_lengths,
     has_constant_hid_output, hid_descriptor_report_lengths, hid_drain, interpolate_voltage, make_cached_device, pad_report,
 )
-from .battery_status_reports import STATUS_REPORTS, Sample, StatusReport
+from .battery_status_reports import STATUS_REPORTS, Sample, StatusReport, build_compx_kb_request
 from .hid_topology import hid_physical_groups, is_bluetooth_hid
 
 
@@ -191,6 +191,32 @@ MARKET_MODELS = {
 }
 MODELS.update(MARKET_MODELS)
 
+# 本轮新增硬件身份与连接方式见 SUPPORTED_DEVICES.md 第 14 节。
+FOLLOWUP_MODELS = {
+    (0x0BDA, 0xFFE0): Model("Motospeed", "Motospeed X6", "keychron-status", (0xFFC1, 1)),
+    (0x093A, 0xEB02): Model("Ninjutso", "Ninjutso Sora V3", "sora-v3", (0xFF01, 1)),
+    (0x093A, 0xE010): Model("Ninjutso", "Ninjutso Sora V3", "sora-v3", (0xFF01, 1), wired=True),
+    (0x1915, 0x073C): Model("Darmoshark", "Darmoshark N5", "nordic-mouse-usb", (0xFF0A, 1), wired=True),
+    (0x1915, 0x0728): Model("Waizowl", "Waizowl OGM 8K", "nordic-mouse-rf", (0xFF0A, 1)),
+    (0x2E3C, 0x00A5): Model("Royal Kludge", "Royal Kludge MG6 Pro", "rk-mg6-pro", (0xFFF2, 1), wired=True),
+    (0x2E3C, 0x00E5): Model("Royal Kludge", "Royal Kludge MG6 Pro", "rk-mg6-pro", (0xFFF2, 1), wired=True),
+    (0x2E3C, 0x00A6): Model("Royal Kludge", "Royal Kludge MG6 Pro", "rk-mg6-pro", (0xFF00, 1)),
+    (0x2E3C, 0x00E6): Model("Royal Kludge", "Royal Kludge MG6 Pro", "rk-mg6-pro", (0xFF00, 1)),
+    (0x36F9, 0xAA20): Model("CROCIRIS", "CROCIRIS X7", "crociris-x7", (0xFF0A, 1)),
+}
+for name, cable, receiver in (
+    ("Akitsu", 0x0009, 0x000A), ("Akitsu 3950", 0x0038, 0x0039), ("Akitsu Medium 3950", 0x0066, 0x0067),
+):
+    for pid in (cable, receiver):
+        FOLLOWUP_MODELS[0x373E, pid] = Model("Vancer", f"Vancer {name}", "akitsu-page", (0xFFFF, 0),
+                                           wired=pid == cable)
+
+# 共用 PID 只用于寻找接收器集合。设备型号由每轮的有效身份回包确认。
+RK_R98_IDS = frozenset(((0x258A, 0x01BB), (0x258A, 0x0233)))
+RK_R98_MODEL = Model("Royal Kludge", "Royal Kludge R98Pro V2", "rk-r98", (0xFF02, 2), KIND_KEYBOARD)
+MODELS.update(FOLLOWUP_MODELS)
+MODELS.update(dict.fromkeys(RK_R98_IDS, RK_R98_MODEL))
+
 AJAZZ_AK820_MAX_RECEIVER = "AJAZZ AK820 MAX 2.4G"
 AJAZZ_AK820_MAX = Model("AJAZZ", "AJAZZ AK820 MAX", "ajazz-ak820-max", (0xFF60, 0x61),
                        KIND_KEYBOARD, interface=3, product=AJAZZ_AK820_MAX_RECEIVER)
@@ -205,7 +231,7 @@ BYTECH_PROTOCOLS = {"vgn-v4", "gravastar-k98"}
 USB_PATH_PROTOCOLS = BYTECH_PROTOCOLS | {"aula-f87-c", "aula-f99", "nut75", "vgn-y2", "mchose-g3", "lofree-flow"}
 
 DEDICATED_COMPX_IDS = {identity for identity, model in MODELS.items() if model.protocol in ("compx", "vgn-y2", "dareu-air")}
-FEATURE_PROTOCOLS = {"page", "sora", "g930", "nari"}
+FEATURE_PROTOCOLS = {"page", "akitsu-page", "sora", "sora-v3", "g930", "nari"}
 
 
 def _fits_caps(model: Model, caps: tuple[int, int, int]) -> bool:
@@ -222,8 +248,12 @@ def _fits_caps(model: Model, caps: tuple[int, int, int]) -> bool:
         return input_len == output_len == 65
     if protocol in BYTECH_PROTOCOLS:
         return input_len == output_len == 64
-    if protocol == "page":
+    if protocol == "rk-r98":
+        return input_len == output_len == 20
+    if protocol in ("page", "akitsu-page"):
         return feature_len == 65
+    if protocol == "sora-v3":
+        return feature_len == 16
     if protocol == "sora":
         return 32 <= feature_len <= 705
     if protocol in ("g930", "nari"):
@@ -245,7 +275,10 @@ def _proves_reports(raw: bytes, path: bytes, model: Model, caps: tuple[int, int,
     protocol = model.protocol
     if protocol in FEATURE_PROTOCOLS:
         features = hid_descriptor_report_lengths(raw, feature=True)
-        identifier, length = {"page": (0, 65), "g930": (0xFF, 64), "nari": (0xFF, 64), "sora": (5, 32)}[protocol]
+        identifier, length = {
+            "page": (0, 65), "akitsu-page": (0, 65), "g930": (0xFF, 64), "nari": (0xFF, 64),
+            "sora": (5, 32), "sora-v3": (6, 16),
+        }[protocol]
         return features.get(identifier) == length
 
     inputs = hid_descriptor_report_lengths(raw)
@@ -263,7 +296,7 @@ def _proves_reports(raw: bytes, path: bytes, model: Model, caps: tuple[int, int,
     if protocol.startswith("astro-"):
         return (len(inputs) == 1 and inputs == outputs and
                 ((caps[1] == 64 and inputs == {2: 64}) or (caps[1] == 65 and inputs == {0: 65})))
-    identifier = {"compx": 8, "dareu-air": 8, "atk": 0x55, "xiberia": 0x55, "kone": 0, "syn-max": 0, "ajazz": 0, "chroma": 2}[protocol]
+    identifier = {"rk-r98": 0x13, "compx": 8, "dareu-air": 8, "atk": 0x55, "xiberia": 0x55, "kone": 0, "syn-max": 0, "ajazz": 0, "chroma": 2}[protocol]
     if inputs.get(identifier) != caps[0]:
         return False
     if outputs.get(identifier) == caps[1]:
@@ -345,6 +378,18 @@ def _query_compx(device, wired) -> Sample | None:
 
 
 def _query_feature(device, protocol, model, length) -> Sample | None:
+    if protocol == "sora-v3":
+        request = pad_report(16, [6, 0x12, 0, 0, 1])
+        if device.send_feature_report(request) != len(request):
+            return None
+        for _ in range(4):
+            sleep(0.03)
+            raw = device.get_feature_report(6, length)
+            if not raw:
+                break
+            if len(raw) == 16 and raw[:2] == [6, 0x12] and 1 <= raw[8] <= 100:
+                return Sample(raw[8])
+        return None
     if protocol == "nari":
         # USBPcap 中的状态页请求。充电时电量字段不是可用档位。
         packet = pad_report(64, [0xFF, 0x0A, 0, 0xFD, 4, 0x12, 0xF1, 2, 5])
@@ -393,14 +438,23 @@ def _query_feature(device, protocol, model, length) -> Sample | None:
     request = pad_report(65, [0, 0, 0, 2, 2, 0, 0x83])
     if device.send_feature_report(request) <= 0:
         return None
-    for _ in range(5):
-        sleep(0.06)
+    akitsu = protocol == "akitsu-page"
+    for attempt in range(5):
+        sleep(0.1 if akitsu and attempt == 0 else 0.06)
         raw = device.get_feature_report(0, length)
+        if akitsu and len(raw) == 64:
+            raw = [0, *raw]
         if not raw:
             break
         if len(raw) != 65 or raw[0] or raw[2:7] != request[2:7]:
             continue
         status, charge, percent = raw[1], raw[7], raw[8]
+        if akitsu:
+            if status == 0xA0:
+                return None
+            if status in (0xA1, 0xA2) and charge in (0, 1) and 1 <= percent <= 100:
+                return Sample(percent, charge == 1)
+            continue
         if status == 0xA4:
             break
         if status == 0xA1 and charge in (0, 1, 2) and percent <= 100 and (percent or charge == 1):
@@ -483,8 +537,19 @@ def _query_keyboard_status(device, model, length, report_id=0) -> Sample | None:
     return Sample(frame[25], frame[26] == 1) if continuation else None
 
 
+def _rk_r98_reply(device, command: int, payload_size: int) -> bytes | None:
+    prefix = [0x13, command, 1, 0, payload_size]
+    raw = _write_and_receive(device, build_compx_kb_request(command), 20,
+                             lambda raw: len(raw) == 20 and raw[:5] == prefix
+                             and raw[-1] == sum(raw[:-1]) & 255, timeout_ms=1000)
+    return bytes(raw[5:5 + payload_size]) if raw is not None else None
+
+
 def _query_output(device, model, input_len, output_len, *, report_id=0) -> Sample | None:
     protocol = model.protocol
+    if protocol == "rk-r98":
+        battery = _rk_r98_reply(device, 0x4A, 2)
+        return Sample(battery[0]) if battery and 1 <= battery[0] <= 100 else None
     if spec := STATUS_REPORTS.get(protocol):
         return _query_fixed_status(device, spec)
     if protocol == "dareu-air":
@@ -574,11 +639,14 @@ class BatteryQueryReader:
 
     def __init__(self) -> None:
         self._cache: dict[str, DeviceBattery] = {}
+        self.disconnected_device_ids: set[str] = set()
 
     def clear(self) -> None:
         self._cache.clear()
+        self.disconnected_device_ids.clear()
 
     def poll(self, snapshot: list[dict], provider_name: str) -> list[DeviceBattery]:
+        self.disconnected_device_ids.clear()
         eligible = []
         for row in snapshot:
             identity = (row.get("vendor_id"), row.get("product_id"))
@@ -590,7 +658,9 @@ class BatteryQueryReader:
             path = row.get("path")
             if model is None or not isinstance(path, bytes) or not path:
                 continue
-            if (identity in MARKET_MODELS or model is AJAZZ_AK820_MAX) and is_bluetooth_hid(row):
+            usb_only = (identity in MARKET_MODELS or identity in FOLLOWUP_MODELS
+                        or model in (AJAZZ_AK820_MAX, RK_R98_MODEL))
+            if usb_only and is_bluetooth_hid(row):
                 continue
             page, usage = model.usage
             actual_page = row.get("usage_page")
@@ -632,12 +702,13 @@ class BatteryQueryReader:
             row = rows[0]
             model = row["query_model"]
             device_id = f"battery-query:{vid:04x}:{pid:04x}:{physical}"
-            if model.protocol in ("lofree-flow", "ajazz-ak820-max"):
+            if model.protocol in ("lofree-flow", "ajazz-ak820-max", "rk-r98"):
                 device_id += f":{model.protocol}"
             path, caps = row["path"], row["report_caps"]
             previous = self._cache.get(device_id)
             device = hid.device()
             sample = None
+            confirmed = False
             try:
                 device.open_path(path)
                 get_descriptor = getattr(device, "get_report_descriptor", None)
@@ -646,9 +717,15 @@ class BatteryQueryReader:
                 descriptor = bytes(get_descriptor())
                 if not _proves_reports(descriptor, path, model, caps):
                     continue
+                if model is RK_R98_MODEL:
+                    identity_reply = _rk_r98_reply(device, 5, 6)
+                    if identity_reply is not None and identity_reply != bytes.fromhex("0A 00 00 00 00 46"):
+                        self.disconnected_device_ids.add(device_id)
+                        continue
+                    confirmed = identity_reply is not None
                 if model.protocol in FEATURE_PROTOCOLS:
                     sample = _query_feature(device, model.protocol, model, caps[2])
-                else:
+                elif model is not RK_R98_MODEL or confirmed:
                     report_id = 0
                     if model.protocol in BYTECH_PROTOCOLS:
                         report_id, = hid_descriptor_report_lengths(descriptor, output=True)
@@ -661,6 +738,8 @@ class BatteryQueryReader:
                 except OSError:
                     pass
 
+            if model is RK_R98_MODEL and not confirmed and previous is None:
+                continue
             if sample is None and previous is not None:
                 item = make_cached_device(previous, preserve_charging=False, status_detail="未收到有效电量回复")
                 item.hid_path = path
@@ -677,6 +756,7 @@ class BatteryQueryReader:
                 )
                 if sample is not None:
                     item.last_success_ts = item.timestamp
+                if sample is not None or confirmed:
                     cache[device_id] = item
             readings.append(item)
         self._cache = cache
