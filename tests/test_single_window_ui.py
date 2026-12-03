@@ -232,10 +232,10 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             self.assertNotIn(hidden_id, alerts)
 
         appearance = _sec("page-appearance")
-        self.assertEqual(appearance.count('class="setting-card'), 5)
-        for keep_id in ("seg-theme", "seg-trayStyle", "sw-trayHover", "sw-taskbarStrip", "cs-scale"):
+        self.assertEqual(appearance.count('class="setting-card'), 4)
+        for keep_id in ("seg-theme", "seg-trayStyle", "sw-taskbarStrip", "cs-scale"):
             self.assertIn(keep_id, appearance)
-        for hidden_id in ("sw-anim", "seg-density", "sw-showBar", "sw-showIcon", "cs-colors"):
+        for hidden_id in ("sw-trayHover", "sw-anim", "seg-density", "sw-showBar", "sw-showIcon", "cs-colors"):
             self.assertNotIn(hidden_id, appearance)
 
         floating = _sec("page-floating")
@@ -401,6 +401,55 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         self.assertIn("柔和提示音", html)
         self.assertIn("警示提示音", html)
         self.assertNotIn("var(--font-mono)", html)
+
+    def test_tray_context_menu_three_groups_and_unified_update_ui(self):
+        """验证托盘/任务栏右键 3 组菜单排版、统一更新图标风格、浏览器下载与发版文案规范。"""
+        with patch.object(mba, "load_config", return_value=AppConfig()):
+            app = mba.MouseBatteryApp(start_hidden=True)
+
+        # 1) 正式版右键菜单：精准 3 组 + 2 条分割线，绝不含测试项
+        with patch.object(mba, "IS_FROZEN", True), patch.object(mba, "APP_VERSION", "3.1.1"):
+            entries = app._build_tray_menu_entries()
+        groups: list[list] = [[]]
+        for e in entries:
+            if e.separator:
+                groups.append([])
+            else:
+                groups[-1].append(e)
+        self.assertEqual(len(groups), 3)
+        self.assertEqual([e.label for e in groups[0]], ["打开 BattDock", "显示桌面悬浮窗", "任务栏常显电量条"])
+        self.assertTrue(groups[0][0].default)
+        self.assertIsNotNone(groups[0][1].checked)
+        self.assertIsNotNone(groups[0][2].checked)
+        self.assertEqual([e.label for e in groups[1]], ["立即刷新电量", "设置", "检查更新", "导出诊断报告"])
+        self.assertEqual([e.label for e in groups[2]], ["退出 BattDock"])
+
+        # 2) 测试版/源码模式在第二组保留测试低电量弹窗
+        with patch.object(mba, "IS_FROZEN", True), patch.object(mba, "APP_VERSION", "3.1.1-test.1"):
+            test_entries = app._build_tray_menu_entries()
+        self.assertIn("测试低电量弹窗", [e.label for e in test_entries if not e.separator])
+
+        # 3) 托盘快捷切换任务栏常显电量条同步持久化
+        with patch.object(mba, "save_config"):
+            self.assertFalse(app._is_taskbar_strip_enabled())
+            self.assertTrue(app.toggle_taskbar_strip())
+            self.assertTrue(app._is_taskbar_strip_enabled())
+            self.assertFalse(app.toggle_taskbar_strip())
+
+        # 4) 前端统一更新图标、浏览器下载、瞬时取消与剔除废话文案
+        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("个人配置完整保留", html)
+        self.assertNotIn("配置完整保留", html)
+        self.assertIn('id="btnBrowserDownload"', html)
+        self.assertIn("浏览器下载", html)
+        self.assertIn("正在取消…", html)
+        self.assertIn('stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/>', html)
+
+        # 5) 发版规范文档明确写入禁废话要求
+        agents_md = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        checklist_md = (ROOT / "RELEASE_CHECKLIST.md").read_text(encoding="utf-8")
+        self.assertIn("完整保留个人配置", agents_md)
+        self.assertIn("完整保留个人配置", checklist_md)
 
 
 if __name__ == "__main__":

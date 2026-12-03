@@ -1379,6 +1379,7 @@ class MouseBatteryApp:
         # 软件在线更新状态（线程安全，推送给主窗口与设置窗口）
         self._update_lock = threading.Lock()
         self._update_cancel = threading.Event()
+        self._update_abort_cb: Optional[Callable[[], None]] = None
         self._startup_cleanup_timer: Optional[threading.Timer] = None
         self._last_update_check_mono: float = 0.0
         self._last_tray_icon_key: Optional[tuple[Any, ...]] = None
@@ -1391,6 +1392,7 @@ class MouseBatteryApp:
             "latest_version": "",
             "has_update": False,
             "dismissed": False,
+            "cancelling": False,
             "release_url": RELEASES_PAGE_URL,
             "release_notes": "",
             "summary_items": [],
@@ -2482,6 +2484,9 @@ class MouseBatteryApp:
     def _is_floating_enabled(self) -> bool:
         return bool(get_floating_config(self.cfg).enabled)
 
+    def _is_taskbar_strip_enabled(self) -> bool:
+        return bool(getattr(self.cfg, "taskbar_strip_enabled", False))
+
     def _refresh_tray_menu(self) -> None:
         """刷新系统托盘原生菜单勾选状态（使设置页与托盘右键菜单保持双向同步）。"""
         tray = self._tray
@@ -2495,6 +2500,12 @@ class MouseBatteryApp:
         """切换桌面悬浮窗显隐，持久化配置并双向同步设置页与托盘勾选状态。"""
         next_enabled = not self._is_floating_enabled()
         self.update_settings({"floating": {"enabled": next_enabled}})
+        return next_enabled
+
+    def toggle_taskbar_strip(self) -> bool:
+        """切换任务栏常显电量条开关，持久化配置并双向同步设置页与托盘/任务栏右键菜单勾选状态。"""
+        next_enabled = not self._is_taskbar_strip_enabled()
+        self.update_settings({"taskbar_strip_enabled": next_enabled})
         return next_enabled
 
     def _cleanup_unused_custom_icons(self) -> None:
@@ -3023,19 +3034,22 @@ class MouseBatteryApp:
             if asset_url and IS_FROZEN:
                 # 检查状态和占用更新入口必须在同一把锁内完成。
                 self._update_cancel.clear()
+                self._update_abort_cb = None
                 self._update_state.update(
                     status="downloading",
                     dismissed=False,
+                    cancelling=False,
                     progress=0,
                     downloaded_mb=0.0,
                     total_mb=round(asset_size / (1024 * 1024), 2) if asset_size else 0.0,
-                    message="正在下载更新…",
+                    message="正在连接下载节点…",
                 )
 
         if not asset_url:
             return self._set_update_state(
                 skip_if_installing=True,
                 status="error",
+                cancelling=False,
                 progress=0,
                 message="未找到可用的 Windows 更新包，请前往下载页手动更新",
             )
@@ -3044,6 +3058,7 @@ class MouseBatteryApp:
             self.open_external_url(release_url)
             return self._set_update_state(
                 status="available",
+                cancelling=False,
                 message="当前为源码开发模式，已在浏览器打开 Release 页面",
             )
 
@@ -3053,29 +3068,37 @@ class MouseBatteryApp:
             work_root = Path(tempfile.gettempdir()) / f"BattDockUpdate_{os.getpid()}"
             zip_path = work_root / asset_name
             extract_dir = work_root / "extracted"
-            last_push = [0.0, -1]
-            speed_state = [time.monotonic(), 0, ""]
+            last_push = [0.0, -1, 0]  # [ts, pct, done_bytes]
+            speed_state = [time.monotonic(), 0]  # [ts, bytes]
+
+            def _register_abort(cb: Optional[Callable[[], None]]) -> None:
+                with self._update_lock:
+                    self._update_abort_cb = cb
+                if cb is not None and self._update_cancel.is_set():
+                    try:
+                        cb()
+                    except Exception:
+                        pass
 
             def _on_source(_label: str) -> None:
+                # 跨节点断点续传切源时严禁归零 progress，仅重置当前速率采样基线
                 speed_state[0] = time.monotonic()
-                speed_state[1] = 0
-                speed_state[2] = ""
-                self._set_update_state(
-                    status="downloading",
-                    progress=0,
-                    message="正在下载更新…",
-                )
+                speed_state[1] = last_push[2]
 
             def _on_prog(done: int, total: int) -> None:
+                if self._update_cancel.is_set():
+                    return
                 now = time.monotonic()
                 pct = int(min(99, round(done * 100 / total))) if total > 0 else 0
                 dt = now - speed_state[0]
-                if pct != last_push[1] and (now - last_push[0] >= 0.25 or pct >= 99):
-                    speed_bps = (done - speed_state[1]) / max(dt, 0.05) if dt > 0.05 else 0.0
+                if (now - last_push[0] >= 0.25 and (done != last_push[2] or pct != last_push[1])) or pct >= 99:
+                    delta_b = max(0, done - speed_state[1])
+                    speed_bps = delta_b / max(dt, 0.05) if dt > 0.05 else 0.0
                     speed_state[0] = now
                     speed_state[1] = done
                     last_push[0] = now
                     last_push[1] = pct
+                    last_push[2] = done
                     done_mb = round(done / (1024 * 1024), 1)
                     tot_mb = round(total / (1024 * 1024), 1) if total > 0 else 0.0
                     if speed_bps >= 1024 * 1024:
@@ -3084,9 +3107,10 @@ class MouseBatteryApp:
                         spd = f" · {speed_bps / 1024:.0f} KB/s"
                     else:
                         spd = ""
-                    msg = f"正在下载更新… {pct}%（{done_mb:.1f} / {tot_mb:.1f} MB{spd}）" if tot_mb > 0 else f"正在下载更新…（{done_mb:.1f} MB{spd}）"
+                    msg = f"{pct}%{spd}（{done_mb:.1f} / {tot_mb:.1f} MB）" if tot_mb > 0 else f"{done_mb:.1f} MB{spd}"
                     self._set_update_state(
                         status="downloading",
+                        cancelling=False,
                         progress=pct,
                         downloaded_mb=done_mb,
                         total_mb=tot_mb,
@@ -3095,7 +3119,7 @@ class MouseBatteryApp:
 
             try:
                 cleanup_update_work_dir(work_root)
-                # 后台默认国内高速通道优先、并发择优并静默兜底 GitHub 官方
+                # 后台默认国内高速节点与 GitHub 官方平等竞速，支持跨节点单流断点续传
                 upd_src = "auto"
                 upd_mirror = ""
                 download_update_asset(
@@ -3107,8 +3131,9 @@ class MouseBatteryApp:
                     update_source=upd_src,
                     custom_mirror=upd_mirror,
                     on_source_change=_on_source,
+                    on_register_abort=_register_abort,
                 )
-                self._set_update_state(status="verifying", progress=100, message="正在校验文件完整性…")
+                self._set_update_state(status="verifying", cancelling=False, progress=100, message="正在校验文件完整性…")
                 if sha256_url:
                     sha_ok = verify_downloaded_sha256(
                         zip_path,
@@ -3119,9 +3144,9 @@ class MouseBatteryApp:
                     )
                     if sha_ok is False:
                         raise ValueError("安装包 SHA-256 校验失败，已中止更新")
-                self._set_update_state(status="preparing", progress=100, message="正在准备安装…")
+                self._set_update_state(status="preparing", cancelling=False, progress=100, message="正在准备安装…")
                 staged_dir = extract_and_verify_update(zip_path, extract_dir)
-                self._set_update_state(status="restarting", progress=100, message="正在重启软件…")
+                self._set_update_state(status="restarting", cancelling=False, progress=100, message="正在重启软件…")
                 launch_windows_updater(
                     staged_dir=staged_dir,
                     target_dir=APP_DIR,
@@ -3137,16 +3162,34 @@ class MouseBatteryApp:
                 cancelled = self._update_cancel.is_set()
                 self._set_update_state(
                     status="available" if cancelled else "error",
+                    cancelling=False,
                     progress=0,
                     message="已取消下载更新" if cancelled else f"更新失败，请重试（{e}）",
                 )
+            finally:
+                with self._update_lock:
+                    self._update_abort_cb = None
 
         threading.Thread(target=_worker, daemon=True).start()
         with self._update_lock:
             return dict(self._update_state)
 
-    def cancel_update_download(self) -> None:
+    def cancel_update_download(self) -> dict[str, Any]:
+        """立即置位取消并强关所有活动中的 HTTP response / socket，确保 1 秒内瞬时中止下载。"""
         self._update_cancel.set()
+        with self._update_lock:
+            abort_cb = self._update_abort_cb
+            if self._update_state.get("status") == "downloading":
+                self._update_state["cancelling"] = True
+                self._update_state["message"] = "正在取消…"
+            st = dict(self._update_state)
+        if abort_cb is not None:
+            try:
+                abort_cb()
+            except Exception:
+                pass
+        self._push_state_to_ui()
+        return st
 
     def refresh_now(self) -> None:
         """手动刷新电量：防连点防并发重复请求，并与自动轮询串行执行。"""
@@ -4326,36 +4369,50 @@ class MouseBatteryApp:
             except Exception:
                 pass
 
+    def _build_tray_menu_entries(self) -> list[TrayMenuEntry]:
+        """构建托盘与任务栏电量条共用的三组有序右键菜单（原生分割线分组、默认项加粗、正式版隐藏测试项）。"""
+        entries: list[TrayMenuEntry] = [
+            # 第一组：窗口与桌面常显入口
+            TrayMenuEntry(f"打开 {APP_NAME}", action=self.show_main_window, default=True),
+            TrayMenuEntry(
+                "显示桌面悬浮窗",
+                action=self.toggle_floating_widget,
+                checked=self._is_floating_enabled,
+            ),
+            TrayMenuEntry(
+                "任务栏常显电量条",
+                action=self.toggle_taskbar_strip,
+                checked=self._is_taskbar_strip_enabled,
+            ),
+            TrayMenuEntry(separator=True),
+            # 第二组：常用操作与工具
+            TrayMenuEntry("立即刷新电量", action=self.refresh_now),
+            TrayMenuEntry("设置", action=lambda: self.open_settings_window("general")),
+            TrayMenuEntry(
+                "检查更新",
+                action=lambda: (self.open_settings_window("about"), self.check_updates(silent=False)),
+            ),
+            TrayMenuEntry(
+                "导出诊断报告",
+                action=lambda: threading.Thread(target=self.export_diagnostics, daemon=True).start(),
+            ),
+        ]
+        if self._is_test_alert_allowed():
+            entries.append(TrayMenuEntry("测试低电量弹窗", action=self.test_low_battery))
+        entries.extend([
+            TrayMenuEntry(separator=True),
+            # 第三组：退出
+            TrayMenuEntry(f"退出 {APP_NAME}", action=self.quit_app),
+        ])
+        return entries
+
     def _start_tray(self) -> None:
         """幂等启动原生 Win32 动态电池托盘图标（避免重复创建，并与主窗口生命周期解耦）。"""
         with self._tray_lock:
             if self._tray is not None and self._tray.get_health_snapshot().get("running"):
                 self._tray.ensure_visible()
                 return
-            entries = [
-                TrayMenuEntry(f"打开 {APP_NAME}", action=self.show_main_window, default=True),
-                TrayMenuEntry(
-                    "显示桌面悬浮窗",
-                    action=self.toggle_floating_widget,
-                    checked=self._is_floating_enabled,
-                ),
-                TrayMenuEntry("立即刷新电量", action=self.refresh_now),
-                TrayMenuEntry("设置", action=lambda: self.open_settings_window("general")),
-                TrayMenuEntry(
-                    "检查更新",
-                    action=lambda: (self.open_settings_window("about"), self.check_updates(silent=False)),
-                ),
-            ]
-            if self._is_test_alert_allowed():
-                entries.append(TrayMenuEntry("测试低电量弹窗", action=self.test_low_battery))
-            entries.extend([
-                TrayMenuEntry(
-                    "导出设备诊断报告",
-                    action=lambda: threading.Thread(target=self.export_diagnostics, daemon=True).start(),
-                ),
-                TrayMenuEntry(separator=True),
-                TrayMenuEntry("退出程序", action=self.quit_app),
-            ])
+            entries = self._build_tray_menu_entries()
             tray = TrayIconController(
                 name=APP_TRAY_NAME,
                 initial_icon=draw_battery_icon(

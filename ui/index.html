@@ -1335,11 +1335,9 @@
     min-width: 0;
   }
   .update-ico-badge {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: var(--brand-soft);
-    color: var(--brand);
+    width: 20px;
+    height: 20px;
+    color: var(--text-secondary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1428,8 +1426,15 @@
     background: var(--brand);
     transition: width 200ms var(--ease-out);
   }
+  .update-prog-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
   .update-prog-text {
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
   }
   .update-footer {
@@ -1914,7 +1919,7 @@
         <div id="noticeStrip" class="notice-strip">
           <div id="updateNoticeBar" class="notice-bar notice-update">
             <span class="notice-bar-main" onclick="openUpdateSettings()">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="15.5 11.5 12 8 8.5 11.5"/><line x1="12" y1="16" x2="12" y2="8"/></svg>
               <span id="updateNoticeText">发现新版本</span>
             </span>
             <span class="notice-bar-actions">
@@ -2146,10 +2151,6 @@
               </div>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">托盘悬停显示电量</span></div>
-              <button id="sw-trayHover" class="toggle" onclick="toggleBool('tray_hover_popup_enabled')"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="setting-card">
               <div class="row-text"><span class="row-label">任务栏常显电量条</span></div>
               <button id="sw-taskbarStrip" class="toggle" onclick="toggleBool('taskbar_strip_enabled')"><span class="toggle-knob"></span></button>
             </div>
@@ -2233,7 +2234,7 @@
             <div class="update-banner-head">
               <div class="update-head-left">
                 <span class="update-ico-badge" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="15.5 11.5 12 8 8.5 11.5"/><line x1="12" y1="16" x2="12" y2="8"/></svg>
                 </span>
                 <div class="update-title-wrap">
                   <span id="updateVerTag" class="update-ver-tag">发现新版本</span>
@@ -2249,13 +2250,16 @@
             <div id="updateNoticeBox" class="update-notice-box"></div>
             <div id="updateProgWrap" class="update-prog-wrap">
               <div class="update-prog-track"><div id="updateProgFill" class="update-prog-fill"></div></div>
-              <div id="updateProgText" class="update-prog-text">正在下载更新…</div>
+              <div class="update-prog-meta">
+                <div id="updateProgText" class="update-prog-text">正在下载更新…</div>
+                <button id="btnBrowserDownload" type="button" class="update-link-btn" onclick="openBrowserDownload()">浏览器下载</button>
+              </div>
             </div>
             <div class="update-footer">
-              <span id="updateRestartHint" class="update-restart-hint">更新完成后将自动重启，配置完整保留</span>
+              <span id="updateRestartHint" class="update-restart-hint"></span>
               <div class="about-actions">
                 <button id="btnLaterUpdate" class="btn btn-sm" onclick="doDismissUpdate()">稍后更新</button>
-                <button id="btnFallbackDownload" class="btn btn-sm" style="display:none;" onclick="openReleaseUrl()">手动下载</button>
+                <button id="btnFallbackDownload" class="btn btn-sm" style="display:none;" onclick="openBrowserDownload()">浏览器下载</button>
                 <button id="btnInstallUpdate" class="btn btn-primary btn-sm" onclick="doInstallUpdate()">立即更新</button>
               </div>
             </div>
@@ -3565,7 +3569,6 @@
     // 外观
     setSeg("seg-theme", cfg.theme || "system");
     setCustomSelectValue("cs-scale", String(cfg.ui_scale || 100));
-    setSw("sw-trayHover", cfg.tray_hover_popup_enabled !== false);
     setSw("sw-taskbarStrip", Boolean(cfg.taskbar_strip_enabled));
     setSeg("seg-trayStyle", cfg.tray_icon_style || "horizontal");
 
@@ -3625,6 +3628,7 @@
     const btnInstall = document.getElementById("btnInstallUpdate");
 
     const busy = status === "downloading" || status === "verifying" || status === "preparing" || status === "restarting";
+    const cancelling = Boolean(upd.cancelling);
 
     if (status === "checking") {
       hint.textContent = "正在检查更新…";
@@ -3632,10 +3636,14 @@
       btnCheck.disabled = true;
       btnCheck.textContent = "检查中…";
       btnCancel.style.display = "none";
+      btnCancel.disabled = false;
+      btnCancel.textContent = "取消下载";
     } else if (busy) {
       hint.textContent = upd.message || "正在处理更新…";
       btnCheck.style.display = "none";
       btnCancel.style.display = status === "downloading" ? "inline-flex" : "none";
+      btnCancel.disabled = cancelling;
+      btnCancel.textContent = cancelling ? "正在取消…" : "取消下载";
     } else if (status === "available") {
       const sizeMb = upd.asset_size ? ` · ${(upd.asset_size / (1024 * 1024)).toFixed(1)} MB` : "";
       hint.textContent = `发现新版本 v${upd.latest_version}${sizeMb}`;
@@ -3643,24 +3651,32 @@
       btnCheck.disabled = false;
       btnCheck.textContent = "重新检查";
       btnCancel.style.display = "none";
+      btnCancel.disabled = false;
+      btnCancel.textContent = "取消下载";
     } else if (status === "up_to_date") {
       hint.textContent = "已是最新版本";
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = false;
       btnCheck.textContent = "检查更新";
       btnCancel.style.display = "none";
+      btnCancel.disabled = false;
+      btnCancel.textContent = "取消下载";
     } else if (status === "error") {
       hint.textContent = upd.message || "更新失败，请重试";
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = false;
       btnCheck.textContent = "重试检查";
       btnCancel.style.display = "none";
+      btnCancel.disabled = false;
+      btnCancel.textContent = "取消下载";
     } else {
       hint.textContent = "检查最新稳定版本";
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = false;
       btnCheck.textContent = "检查更新";
       btnCancel.style.display = "none";
+      btnCancel.disabled = false;
+      btnCancel.textContent = "取消下载";
     }
 
     const showBanner = ((!upd.dismissed && status === "available") || busy || (status === "error" && upd.has_update));
@@ -3684,11 +3700,13 @@
       if (busy) {
         progFill.style.width = `${Math.max(0, Math.min(100, Number(upd.progress || 0)))}%`;
         progText.textContent = upd.message || "正在下载更新…";
+        const btnBrowser = document.getElementById("btnBrowserDownload");
+        if (btnBrowser) btnBrowser.style.display = status === "downloading" ? "inline-flex" : "none";
       }
 
       restartHint.textContent = status === "error"
-        ? (upd.message || "更新失败，可点击重试或手动下载")
-        : "更新完成后将自动重启软件，个人配置完整保留";
+        ? (upd.message || "更新失败，可点击重试或使用浏览器下载")
+        : "";
       btnLater.style.display = busy ? "none" : "inline-flex";
       btnFallback.style.display = status === "error" ? "inline-flex" : "none";
       btnInstall.style.display = busy ? "none" : "inline-flex";
@@ -4219,10 +4237,25 @@
   function doCheckUpdates() { window.pywebview?.api?.check_updates(false); }
   function doDismissUpdate() { window.pywebview?.api?.dismiss_update_notice().then(() => { if (appState?.update_state) { appState.update_state.dismissed = true; renderUpdateSection(appState.update_state); renderMainView(appState); } }); }
   function doInstallUpdate() { window.pywebview?.api?.download_and_install_update(); }
-  function doCancelUpdate() { window.pywebview?.api?.cancel_update_download(); }
+  function doCancelUpdate() {
+    const btn = document.getElementById("btnCancelUpdate");
+    if (btn) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = "正在取消…";
+    }
+    const progText = document.getElementById("updateProgText");
+    if (progText) progText.textContent = "正在取消…";
+    window.pywebview?.api?.cancel_update_download();
+  }
 
   function openRepoUrl() { window.pywebview?.api?.open_external_url(appState?.github_repo_url || ""); }
   function openReleaseUrl() { window.pywebview?.api?.open_external_url(appState?.update_state?.release_url || appState?.releases_page_url || ""); }
+  function openBrowserDownload() {
+    const upd = appState?.update_state || {};
+    const url = upd.asset_url || upd.release_url || appState?.releases_page_url || "";
+    if (url) window.pywebview?.api?.open_external_url(url);
+  }
   function minimizeWin() { resetInteractionState(true); window.pywebview?.api?.minimize_window(); }
   function toggleMax() { window.pywebview?.api?.toggle_maximize(); }
   function closeWin() { resetInteractionState(true); window.pywebview?.api?.close_window(); }

@@ -65,11 +65,34 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
                 def open_url(req, timeout):
                     first = req.full_url == self.nodes[0][1]
                     self.advance(0.01 if first else 0.05)
-                    if req.get_method() == "HEAD" or req.has_header("Range"):
+                    rng = req.get_header("Range") or ""
+                    if req.get_method() == "HEAD" or rng == f"bytes=0-{updater.DOWNLOAD_PROBE_BYTES - 1}":
                         return self.response(self.package, 0.02 if first else 0.04)
                     attempts.append(req.full_url)
                     if not first and backup_fails:
                         raise OSError("备用节点下载失败")
+                    if rng.startswith("bytes=") and rng.endswith("-"):
+                        start = int(rng[6:-1])
+                        sub = self.package[start:]
+                        advance = self.advance
+                        sec = 12 if first else 0.02
+
+                        class ResumeResp(io.BytesIO):
+                            status = 206
+                            headers = {
+                                "Content-Range": f"bytes {start}-{len(self.package) - 1}/{len(self.package)}",
+                                "Content-Length": str(len(sub)),
+                            }
+
+                            def read(self_r, size=-1):
+                                chunk = super().read(size)
+                                if chunk:
+                                    advance(sec)
+                                return chunk
+
+                            read1 = read
+
+                        return ResumeResp(sub)
                     return self.response(self.package, 12 if first else 0.02)
 
                 target = Path(tmp) / "update.zip"
@@ -77,7 +100,9 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
                      patch("updater.urllib.request.urlopen", side_effect=open_url), \
                      patch("updater.time.perf_counter", side_effect=self.now), \
                      patch("updater.time.monotonic", side_effect=self.now):
-                    updater.download_update_asset(self.nodes[0][1], target, len(self.package))
+                    updater.download_update_asset(
+                        self.nodes[0][1], target, len(self.package), read_stall_timeout=60.0
+                    )
                 expected = [self.nodes[0][1], self.nodes[1][1]]
                 if backup_fails:
                     expected.append(self.nodes[0][1])
@@ -85,43 +110,52 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), self.package)
                 self.assertFalse(target.with_suffix(".zip.part").exists())
 
-    def test_multipart_four_thread_range_download_and_sha256_integrity(self):
+    def test_cross_node_resume_preserves_part_and_never_resets_progress(self):
         import hashlib
         import re
 
-        # 构造带唯一字节模式的非整数倍（600KB + 137B）ZIP 负载，验证 4 分片含尾片不对齐拼接与 SHA-256 完整性
+        # 构造非整数倍（600KB + 137B）ZIP 负载：节点 1 下到 50% 断流，节点 2 携带 Range 从 50% 无缝续传，绝不归零重下
         payload = b"PK\x03\x04" + bytes((i * 31 + (i >> 8)) & 0xFF for i in range(600 * 1024 + 137 - 4))
         expected_sha = hashlib.sha256(payload).hexdigest().lower()
-        seen_ranges = []
-        range_lock = threading.Lock()
+        split_at = len(payload) // 2
+        seen_requests = []
         progress_points = []
 
         def open_url(req, timeout):
             rng = req.get_header("Range")
-            if rng:
-                m = re.match(r"bytes=(\d+)-(\d+)", rng)
-                self.assertIsNotNone(m)
-                start, end = int(m.group(1)), int(m.group(2))
-                end = min(end, len(payload) - 1)
-                sub = payload[start : end + 1]
-                with range_lock:
-                    seen_ranges.append((start, end))
-
-                class PartialResp(io.BytesIO):
-                    status = 206
-                    headers = {
-                        "Accept-Ranges": "bytes",
-                        "Content-Range": f"bytes {start}-{end}/{len(payload)}",
-                        "Content-Length": str(len(sub)),
-                    }
+            url = req.full_url
+            seen_requests.append((url, rng))
+            if url == self.nodes[0][1]:
+                # 节点 1 下完前半部分后模拟断连，必须保留 .part
+                class HalfResp(io.BytesIO):
+                    status = 200
+                    headers = {"Content-Length": str(len(payload))}
                     read1 = io.BytesIO.read
 
-                return PartialResp(sub)
-            raise AssertionError("支持 Range 时不应退回整包单流请求")
+                return HalfResp(payload[:split_at])
+
+            # 节点 2 必须收到 Range: bytes=<split_at>- 并返回 206 续传后半部分
+            self.assertIsNotNone(rng)
+            m = re.match(r"bytes=(\d+)-$", rng)
+            self.assertIsNotNone(m, f"期望开放式断点续传 Range 头，实际为 {rng!r}")
+            start = int(m.group(1))
+            self.assertEqual(start, split_at)
+            sub = payload[start:]
+
+            class ResumeResp(io.BytesIO):
+                status = 206
+                headers = {
+                    "Accept-Ranges": "bytes",
+                    "Content-Range": f"bytes {start}-{len(payload) - 1}/{len(payload)}",
+                    "Content-Length": str(len(sub)),
+                }
+                read1 = io.BytesIO.read
+
+            return ResumeResp(sub)
 
         with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "BattDock-test.zip"
-            with patch("updater.build_candidate_urls", return_value=[self.nodes[0]]), \
+            target = Path(tmp) / "BattDock-resume.zip"
+            with patch("updater.build_candidate_urls", return_value=self.nodes), \
                  patch("updater.urllib.request.urlopen", side_effect=open_url):
                 updater.download_update_asset(
                     self.nodes[0][1],
@@ -130,28 +164,52 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
                     on_progress=lambda d, t: progress_points.append((d, t)),
                     probe_mirrors=False,
                 )
-            # 1 次 0-0 探针 + 4 个并发分片
-            seg_ranges = sorted(r for r in seen_ranges if r != (0, 0))
-            self.assertEqual(len(seg_ranges), updater.MULTIPART_WORKERS)
-            self.assertEqual(seg_ranges[0][0], 0)
-            self.assertEqual(seg_ranges[-1][1], len(payload) - 1)
-            for i in range(len(seg_ranges) - 1):
-                self.assertEqual(seg_ranges[i][1] + 1, seg_ranges[i + 1][0])
             self.assertEqual(updater.compute_file_sha256(target), expected_sha)
-            # 进度单调不倒退且无残留 .seg* 临时分片
+            self.assertEqual(len(seen_requests), 2)
+            self.assertEqual(seen_requests[1], (self.nodes[1][1], f"bytes={split_at}-"))
             dones = [d for d, _ in progress_points]
             self.assertEqual(dones, sorted(dones))
             self.assertEqual(dones[-1], len(payload))
-            self.assertEqual(list(Path(tmp).glob("*.seg*")), [])
+            self.assertFalse(target.with_suffix(".zip.part").exists())
+
+    def test_probe_total_timeout_capped_at_2_5s_and_github_direct_races_equally(self):
+        import time as real_time
+
+        gh_url = "https://github.com/edwin99701/BattDock/releases/download/v3.1.1/BattDock-v3.1.1-Windows-x64-Portable.zip"
+        cands = updater.build_candidate_urls(gh_url, update_source=updater.UPDATE_SOURCE_AUTO)
+        self.assertIn(("GitHub 官方", gh_url), cands)
+
+        hang_closed = threading.Event()
+
+        class HungProbeResp:
+            status = 206
+            headers = {"Content-Range": f"bytes 0-131071/{len(self.package)}"}
+
+            def read1(self_r, _n=-1):
+                hang_closed.wait(5.0)
+                return b""
+
+            def close(self_r):
+                hang_closed.set()
+
+        def open_url(req, timeout):
+            if req.full_url == gh_url:
+                return self.response(self.package[: updater.DOWNLOAD_PROBE_BYTES], 0.0)
+            return HungProbeResp()
+
+        t0 = real_time.monotonic()
+        with patch("updater.urllib.request.urlopen", side_effect=open_url):
+            ranked = updater.rank_candidate_urls(cands, probe_timeout=0.35)
+        elapsed = real_time.monotonic() - t0
+        self.assertLess(elapsed, 1.2, "测速必须按封顶时间返回，不得被挂死镜像拖慢")
+        self.assertEqual(updater.PROBE_TOTAL_TIMEOUT_SEC, 2.5)
+        self.assertEqual(ranked[0], ("GitHub 官方", gh_url))
 
     def test_range_unsupported_falls_back_cleanly_to_single_stream(self):
         payload = b"PK\x03\x04" + b"S" * (384 * 1024 - 4)
         stream_calls = []
 
         def open_url(req, timeout):
-            if req.has_header("Range"):
-                # 服务端返回 200 且不含 Accept-Ranges: bytes，表示不支持分片
-                return self.response(payload, 0.0)
             stream_calls.append(req.full_url)
             return self.response(payload, 0.0)
 
@@ -163,46 +221,53 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
             self.assertEqual(stream_calls, [self.nodes[0][1]])
             self.assertEqual(target.read_bytes(), payload)
 
-    def test_five_second_150kbps_circuit_breaker_switches_source_with_monotonic_progress(self):
-        payload = b"PK\x03\x04" + b"Z" * (512 * 1024 - 4)
+    def test_six_second_80kbps_and_four_second_stall_seamless_switch(self):
+        # 1) 进度 < 85% 且连续 6s 低于 80 KB/s -> 无感切源并携带 Range 续传
+        payload = b"PK\x03\x04" + b"Z" * (640 * 1024 - 4)
         sources = []
         progress = []
+        resume_ranges = []
         clock_val = [0.0]
 
         def fake_monotonic():
             return clock_val[0]
 
-        def open_url(req, timeout):
+        def open_url_slow(req, timeout):
             url = req.full_url
             is_slow = url == self.nodes[0][1]
-            if req.has_header("Range"):
-                # 测速与分片探测阶段均返回 200（走单流以便精确控制虚拟时钟），且 slow 在测速时略快从而先被选中
-                if is_slow:
-                    clock_val[0] += 0.02
-                else:
-                    clock_val[0] += 0.05
-                return self.response(payload, 0.0)
+            rng = req.get_header("Range")
+            if is_slow:
+                class SlowResp(io.BytesIO):
+                    status = 200
+                    headers = {"Content-Length": str(len(payload))}
 
-            class TimedResp(io.BytesIO):
-                status = 200
-                headers = {"Content-Length": str(len(payload))}
+                    def read1(self_r, size=-1):
+                        # 每 64KB 耗时 1.6s -> 40 KB/s (< 80 KB/s)，6s 后在第 4 块（~256KB=40% < 85%）触发切源
+                        chunk = super().read(size)
+                        if chunk:
+                            clock_val[0] += 1.6
+                        return chunk
 
-                def read(self_r, size=-1):
-                    chunk = super().read(size)
-                    if chunk:
-                        # slow 节点每 64KB 耗时 1.0s（64 KB/s < 150 KB/s），5 秒内触发熔断切源
-                        clock_val[0] += 1.0 if is_slow else 0.05
-                    return chunk
+                return SlowResp(payload)
 
-                read1 = read
+            resume_ranges.append(rng)
+            start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+            sub = payload[start:]
 
-            return TimedResp(payload)
+            class FastResumeResp(io.BytesIO):
+                status = 206 if rng else 200
+                headers = {
+                    "Content-Range": f"bytes {start}-{len(payload) - 1}/{len(payload)}",
+                    "Content-Length": str(len(sub)),
+                }
+                read1 = io.BytesIO.read
+
+            return FastResumeResp(sub)
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "switched.zip"
             with patch("updater.build_candidate_urls", return_value=self.nodes), \
-                 patch("updater.urllib.request.urlopen", side_effect=open_url), \
-                 patch("updater.time.perf_counter", side_effect=fake_monotonic), \
+                 patch("updater.urllib.request.urlopen", side_effect=open_url_slow), \
                  patch("updater.time.monotonic", side_effect=fake_monotonic):
                 updater.download_update_asset(
                     self.nodes[0][1],
@@ -210,12 +275,178 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
                     len(payload),
                     on_progress=lambda d, t: progress.append((d, t)),
                     on_source_change=sources.append,
+                    probe_mirrors=False,
+                    read_stall_timeout=30.0,
                 )
             self.assertEqual(sources, [self.nodes[0][0], self.nodes[1][0]])
             self.assertEqual(target.read_bytes(), payload)
+            self.assertTrue(resume_ranges and resume_ranges[0].startswith("bytes=") and not resume_ranges[0].startswith("bytes=0-"))
             dones = [d for d, _ in progress]
             self.assertEqual(dones, sorted(dones))
             self.assertEqual(dones[-1], len(payload))
+
+        # 2) 单节点读取卡死 4s 无新字节 -> 强关 socket 并无缝续传到备用节点
+        stall_closed = threading.Event()
+        stall_resume_ranges = []
+
+        def open_url_stall(req, timeout):
+            url = req.full_url
+            rng = req.get_header("Range")
+            if url == self.nodes[0][1]:
+                sent = [False]
+
+                class StallResp:
+                    status = 200
+                    headers = {"Content-Length": str(len(payload))}
+
+                    def read1(self_r, size=-1):
+                        if not sent[0]:
+                            sent[0] = True
+                            return payload[:65536]
+                        stall_closed.wait(5.0)
+                        raise OSError("socket closed by stall watchdog")
+
+                    def close(self_r):
+                        stall_closed.set()
+
+                return StallResp()
+
+            stall_resume_ranges.append(rng)
+            start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+            sub = payload[start:]
+
+            class FastResp(io.BytesIO):
+                status = 206
+                headers = {
+                    "Content-Range": f"bytes {start}-{len(payload) - 1}/{len(payload)}",
+                    "Content-Length": str(len(sub)),
+                }
+                read1 = io.BytesIO.read
+
+            return FastResp(sub)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target2 = Path(tmp) / "stall_resume.zip"
+            with patch("updater.build_candidate_urls", return_value=self.nodes), \
+                 patch("updater.urllib.request.urlopen", side_effect=open_url_stall):
+                updater.download_update_asset(
+                    self.nodes[0][1],
+                    target2,
+                    len(payload),
+                    probe_mirrors=False,
+                    read_stall_timeout=0.25,
+                )
+            self.assertTrue(stall_closed.is_set())
+            self.assertEqual(stall_resume_ranges, ["bytes=65536-"])
+            self.assertEqual(target2.read_bytes(), payload)
+
+    def test_progress_above_85_percent_never_triggers_low_speed_switch(self):
+        payload = b"PK\x03\x04" + b"Q" * (640 * 1024 - 4)  # 10 chunks of 64KB
+        sources = []
+        clock_val = [0.0]
+
+        def fake_monotonic():
+            return clock_val[0]
+
+        def open_url(req, timeout):
+            chunks_read = [0]
+
+            class SlowNearEndResp(io.BytesIO):
+                status = 200
+                headers = {"Content-Length": str(len(payload))}
+
+                def read1(self_r, size=-1):
+                    chunk = super().read(size)
+                    if chunk:
+                        chunks_read[0] += 1
+                        # 前 9 块极快到达 90%（>=85%），最后一块即使耗时 20s 低速也不得触发切源
+                        clock_val[0] += 0.01 if chunks_read[0] <= 8 else 10.0
+                    return chunk
+
+            return SlowNearEndResp(payload)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "near_end.zip"
+            with patch("updater.build_candidate_urls", return_value=self.nodes), \
+                 patch("updater.urllib.request.urlopen", side_effect=open_url), \
+                 patch("updater.time.monotonic", side_effect=fake_monotonic):
+                updater.download_update_asset(
+                    self.nodes[0][1],
+                    target,
+                    len(payload),
+                    on_source_change=sources.append,
+                    probe_mirrors=False,
+                    read_stall_timeout=60.0,
+                )
+            # 仅在首个节点完成，绝不因 >=85% 低速切源
+            self.assertEqual(sources, [self.nodes[0][0]])
+            self.assertEqual(target.read_bytes(), payload)
+
+    def test_cancel_download_force_closes_active_socket_within_one_second(self):
+        import time as real_time
+
+        in_read = threading.Event()
+        sock_closed = threading.Event()
+
+        class FakeSock:
+            def settimeout(self_s, _t):
+                pass
+
+            def shutdown(self_s, _how):
+                sock_closed.set()
+
+            def close(self_s):
+                sock_closed.set()
+
+        class BlockingResp:
+            status = 200
+            headers = {"Content-Length": str(len(self.package))}
+
+            def __init__(self_r):
+                self_r._sock = FakeSock()
+
+            def read1(self_r, _n=-1):
+                in_read.set()
+                sock_closed.wait(5.0)
+                raise OSError("aborted by cancel")
+
+            def close(self_r):
+                sock_closed.set()
+
+        cancel_ev = threading.Event()
+        abort_holder = [None]
+        err_holder = []
+
+        def worker():
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    target = Path(tmp) / "cancel.zip"
+                    with patch("updater.build_candidate_urls", return_value=[self.nodes[0]]), \
+                         patch("updater.urllib.request.urlopen", return_value=BlockingResp()):
+                        updater.download_update_asset(
+                            self.nodes[0][1],
+                            target,
+                            len(self.package),
+                            cancel_event=cancel_ev,
+                            probe_mirrors=False,
+                            on_register_abort=lambda cb: abort_holder.__setitem__(0, cb),
+                        )
+            except Exception as exc:
+                err_holder.append(exc)
+
+        th = threading.Thread(target=worker, daemon=True)
+        th.start()
+        self.assertTrue(in_read.wait(timeout=2.0))
+        t0 = real_time.monotonic()
+        cancel_ev.set()
+        if abort_holder[0] is not None:
+            abort_holder[0]()
+        th.join(timeout=1.0)
+        elapsed = real_time.monotonic() - t0
+        self.assertFalse(th.is_alive(), "取消下载必须在 1 秒内终止")
+        self.assertLess(elapsed, 1.0)
+        self.assertTrue(sock_closed.is_set())
+        self.assertTrue(err_holder and "取消" in str(err_holder[0]))
 
 
 class TestUpdateInstallationGate(unittest.TestCase):

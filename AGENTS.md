@@ -115,8 +115,8 @@
    - 软件内摘要：`update-summary.json`
    - 旧版迁移桥接包（仅供 `v2.2.0` 旧版平滑升级）：`VGNMouseBattery-v<版本号>-win64-UpgradeBridge.zip`
 3. **两套更新说明规范**：
-   - **`update-summary.json`**：3–5 条面向普通用户的简明中文条目（每条尽量 `<= 25` 字，零 Markdown/源码名/提交号/HTML 标签），重大提醒写入 `important_notice`。
-   - **GitHub Release 正文**：清爽纯文本排版，严禁使用 `•`、`###`/`####`、`-`/`*`、`**`、反引号及顶部的 `<!-- BATTDOCK_SUMMARY_START -->` HTML 注释，统一使用简洁中文小节标题、自然数字编号与干净段落。
+   - **`update-summary.json`**：3–5 条面向普通用户的简明中文条目（每条尽量 `<= 25` 字，零 Markdown/源码名/提交号/HTML 标签），重大提醒写入 `important_notice`；**只列出本次重大功能与核心修复，严禁出现“完整保留个人配置”等默认理应具备的废话**，保持言简意赅。
+   - **GitHub Release 正文**：清爽纯文本排版，严禁使用 `•`、`###`/`####`、`-`/`*`、`**`、反引号及顶部的 `<!-- BATTDOCK_SUMMARY_START -->` HTML 注释，统一使用简洁中文小节标题、自然数字编号与干净段落；**仅陈述本次重大功能与核心修复，严禁填充“完整保留个人配置”等理所当然的冗余套话**。
 4. **发布门禁**：每次正式发布前必须逐项核对 `RELEASE_CHECKLIST.md`，完成全量单元测试、隐私/敏感信息扫描（零本机路径、零密钥/Token、不提交参考 PNG 原图），采用 `Draft Release → 核验全部资产 → 正式发布为 Latest → 线上验证更新接口与直链 HTTP 200` 流程。
 5. **安全边界与开源合规**：严禁修改项目目录外个人文件或系统核心设置；严禁从 GPL-3.0 或无 LICENSE 仓库复制代码，所有合规参考记录于 `THIRD_PARTY_LICENSES.md`。
 

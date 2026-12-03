@@ -3273,10 +3273,11 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertEqual(rows[0].name, "VGN F2 Pro Max")
         app.manager.poll.assert_not_called()
 
-        # 设置视图外观设置含「托盘悬停显示电量」开关
+        # 外观设置已精简隐藏「托盘悬停显示电量」开关（默认始终开启），但后端字段向后兼容保留
         settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("托盘悬停显示电量", settings_html)
-        self.assertIn("tray_hover_popup_enabled", settings_html)
+        self.assertNotIn("托盘悬停显示电量", settings_html)
+        from app_config import AppConfig as _AppCfg
+        self.assertTrue(_AppCfg().tray_hover_popup_enabled)
 
     def test_v277_unified_floating_widget_multi_device_snap_and_popup_specs(self):
         from app_config import FloatingWidgetConfig

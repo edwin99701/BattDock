@@ -60,7 +60,7 @@ python -m unittest discover -s tests -v
 ## 四、在线更新
 
 - [ ] GitHub Release 正常（正式版标记为 `Latest`，非草稿/非预发布，全部 5 个资产上传完整且直链 HTTP 200）。
-- [ ] 软件内更新摘要简洁（`update-summary.json` 含 3–5 条简明中文要点，零 Markdown/源码名/HTML 噪音）。
+- [ ] 软件内更新摘要简洁（`update-summary.json` 含 3–5 条简明中文要点，零 Markdown/源码名/HTML 噪音；**只列出本次重大功能与核心修复，严禁出现“完整保留个人配置”等默认理应具备的废话**）。
 - [ ] 下载文件完整性校验正常（仅 HTTPS 下载，`SHA256SUMS.txt` 校验通过，防 Zip Slip 校验通过）。
 - [ ] 下载选路按更新包样本吞吐排序。持续低速且备用线路预计更快时切换，备用线路失败时仍可完成下载。
 - [ ] 同时触发在线更新只启动一个安装任务。后台检查结果返回时，正在进行的下载和安装继续运行。
@@ -93,7 +93,7 @@ python -m unittest discover -s tests -v
 - [ ] `README.md` / `README_EN.md` 下载链接与功能描述已同步更新。
 - [ ] 发布文件正确（本地 `SHA256SUMS.txt` 与上传资产哈希一一对应）。
 - [ ] 无密钥及个人隐私泄露（零本机路径、零 Token/密钥、不误提交未跟踪参考原图 `极简白色电脑图标组.png` / `黑底白色外设图标目录.png`）。
-- [ ] GitHub Release 说明与实际功能一致（纯文本排版，无 `•` / Markdown 杂乱符号 / 顶部 HTML 注释）。
+- [ ] GitHub Release 说明与实际功能一致（纯文本排版，无 `•` / Markdown 杂乱符号 / 顶部 HTML 注释；**只列出本次重大功能与核心修复，严禁出现“完整保留个人配置”等冗余废话**，言简意赅）。
 
 ---
 
