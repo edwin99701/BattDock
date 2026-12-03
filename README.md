@@ -4,9 +4,9 @@ Windows 10/11 上轻量、免驱、只读的无线外设电量监控工具，主
 
 [下载最新版](https://github.com/edwin99701/BattDock/releases/latest) · [查看支持设备](SUPPORTED_DEVICES.md) · [English](README_EN.md)
 
-![浅色主窗口和 Windows 任务栏常显电量条](docs/screenshots/v3.1.1/hero-light-taskbar.png)
+![深色主窗口与 Windows 任务栏常显电量条](docs/screenshots/v3.1.1/hero-dark-taskbar.png)
 
-*BattDock v3.1.1 · Windows 11 25H2 · 浅色主窗口与任务栏电量条*
+*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
 
 ## 核心体验
 
@@ -27,12 +27,12 @@ Windows 10/11 上轻量、免驱、只读的无线外设电量监控工具，主
 
 ## 实机图集
 
-![深色模式主窗口](docs/screenshots/v3.1.1/dark-mode.png)
+![浅色主窗口、桌面悬浮窗与任务栏电量条](docs/screenshots/v3.1.1/light-main-floating.png)
 
-*BattDock v3.1.1 · Windows 11 25H2 · 深色主窗口*
+*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
 
-![显示鼠标休眠状态的桌面悬浮窗](docs/screenshots/v3.1.1/floating-widget.png)
+![深色设置页、紧凑托盘悬停浮层与任务栏电量条](docs/screenshots/v3.1.1/dark-settings-hover.png)
 
-*BattDock v3.1.1 · Windows 11 25H2 · 桌面悬浮窗*
+*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
 
 [更多 v3.1.1 实机截图](docs/screenshots/v3.1.1/) · [更新日志](CHANGELOG.md) · [维护文档](docs/PROJECT_CONTEXT.md) · [MIT 许可证](LICENSE) · [第三方许可](THIRD_PARTY_LICENSES.md)

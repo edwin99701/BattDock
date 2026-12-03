@@ -4,9 +4,9 @@ A lightweight, driver-free, read-only battery monitor for wireless peripherals o
 
 [Download latest release](https://github.com/edwin99701/BattDock/releases/latest) · [Supported devices](SUPPORTED_DEVICES.md) · [中文](README.md)
 
-![Light main window and always-visible Windows taskbar battery strip](docs/screenshots/v3.1.1/hero-light-taskbar.png)
+![Dark main window and always-visible Windows taskbar battery strip](docs/screenshots/v3.1.1/hero-dark-taskbar.png)
 
-*BattDock v3.1.1 · Windows 11 25H2 · Light main window and taskbar battery strip*
+*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
 
 ## Battery at a glance
 
@@ -27,12 +27,12 @@ BattDock covers **478 device models and 789 unique VID/PID pairs**, plus generic
 
 ## Screenshots
 
-![Main window in dark mode](docs/screenshots/v3.1.1/dark-mode.png)
+![Light main window and floating desktop widget with the taskbar battery strip](docs/screenshots/v3.1.1/light-main-floating.png)
 
-*BattDock v3.1.1 · Windows 11 25H2 · Dark main window*
+*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
 
-![Floating desktop widget showing the mouse asleep](docs/screenshots/v3.1.1/floating-widget.png)
+![Dark settings, compact tray hover popup, and taskbar battery strip](docs/screenshots/v3.1.1/dark-settings-hover.png)
 
-*BattDock v3.1.1 · Windows 11 25H2 · Floating desktop widget*
+*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
 
 [More v3.1.1 screenshots](docs/screenshots/v3.1.1/) · [Changelog](CHANGELOG.md) · [Maintenance docs](docs/PROJECT_CONTEXT.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_LICENSES.md)

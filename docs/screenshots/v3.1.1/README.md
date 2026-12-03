@@ -1,9 +1,10 @@
 # BattDock v3.1.1 实机截图
 
-拍摄于 Windows 11 25H2（x64，Build 26200）。设备为通过 2.4 GHz 接收器连接的 VGN Dragonfly F2 Pro Max。拍摄时鼠标处于休眠状态，本次运行尚未读到有效电量，界面以 `—` 显示。
+*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
 
-- [浅色主窗口与任务栏常显电量条](hero-light-taskbar.png)
-- [深色主窗口](dark-mode.png)
-- [桌面悬浮窗](floating-widget.png)
-- [左侧贴边电量胶囊](edge-capsule-left.png)
-- [右侧贴边电量胶囊](edge-capsule-right.png)
+- [深色主窗口与任务栏常显电量条](hero-dark-taskbar.png)
+- [深色设置页的设备管理](dark-settings-devices.png)
+- [深色设置页、紧凑托盘悬停浮层与任务栏电量条](dark-settings-hover.png)
+- [深色桌面悬浮窗与任务栏电量条](dark-floating-widget.png)
+- [浅色主窗口、桌面悬浮窗与任务栏电量条](light-main-floating.png)
+- [浅色设置页的设备管理](light-settings-devices.png)
