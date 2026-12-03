@@ -159,6 +159,9 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
             "atk": (0x55, 64), "xiberia": (0x55, 64), "compx": (8, 17),
             "chroma": (2, 64), "astro-gen3": (2, 64), "astro-gen4": (2, 64),
             "kone": (0, 65), "syn-max": (0, 65), "ajazz": (0, 65),
+            "atk-hfd": (0, 33), "nuphy-wh80": (0, 65), "gravastar-k98": (7, 64),
+            "akko-evision": (4, 64), "vgn-ldms": (0xA0, 33), "g325": (0x50, 64),
+            "beitong-kp20": (2, 64), "dareu-air": (8, 17), "ajazz-ak820-max": (0, 33),
             "mchose-g3": (0, 65), "nut75": (0, 65), "aula-f99": (0, 33), "vgn-v4": (7, 64), "vgn-y2": (8, 17), "lofree-flow": (8, 17),
         }
         manager = DeviceManager()
@@ -170,7 +173,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                 patch("providers.logitech_hidpp.get_hid_report_lengths", return_value=(0, 0, 0)), \
                 patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(0, 0, 0)), \
                 patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0)):
-            for (vid, pid), model in (*queries.MODELS.items(), *queries.ADDITIONAL_MODELS.items()):
+            for (vid, pid), model in queries.CATALOG_MODELS:
                 with self.subTest(vid=f"{vid:04X}", pid=f"{pid:04X}"):
                     shared_aula = (vid, pid) == (0x3554, 0xF5D5)
                     row = collection(vid, pid, model.usage[0], model.usage[1] or 0,
@@ -188,6 +191,12 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                         rid, length = feature_reports[model.protocol]
                         caps.return_value = (0, 0, length)
                         reports = ((0xB1, rid, length),)
+                    elif model.protocol == "keychron-status":
+                        caps.return_value = (64, 64, 0)
+                        reports = ((0x81, 0xB4, 64), (0x91, 0xB3, 64))
+                    elif model.protocol == "gamesir-sapjoy":
+                        caps.return_value = (64, 32, 0)
+                        reports = ((0x81, 6, 64), (0x91, 7, 32))
                     else:
                         if model.protocol == "aula-f87-c":
                             rid, length = 0, 65 if model.wired else 33
@@ -202,6 +211,30 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                     self.assertEqual((reading.percent, reading.charging), (73, True))
                     self.assertEqual(get_feature.call_count + get_output.call_count, 1)
                     self.assertEqual(manager.poll([]), [])
+
+    def test_market_models_have_pinned_sources_and_inventory_entries(self):
+        from providers.battery_queries import AJAZZ_AK820_MAX, MARKET_MODELS
+        from providers.supported_devices import device_entries
+
+        notes = (Path(__file__).resolve().parents[1] / "SUPPORTED_DEVICES.md").read_text(encoding="utf-8")
+        section = notes.split("### 13. ", 1)[1].split("#### 待真机抓包", 1)[0]
+        pinned = set(re.findall(r"^\[([^\]]+)\]: https://github\.com/[^/]+/[^/]+/blob/[a-f0-9]{40}/\S+$",
+                                notes, flags=re.MULTILINE))
+        documented = {}
+        for row in section.splitlines():
+            if not row.startswith("| ") or not (identities := re.findall(r"`([0-9A-F]{4}:[0-9A-F]{4})`", row)):
+                continue
+            names, _, _, sources = row.strip("|").split("|")
+            references = set(re.findall(r"\]\[([^\]]+)\]", sources))
+            self.assertTrue(references)
+            self.assertLessEqual(references, pinned)
+            documented.update((identity, names) for identity in identities)
+        entries = {(entry.identifier, entry.name) for entry in device_entries() if entry.adapter == "battery_queries"}
+        for (vid, pid), model in (*MARKET_MODELS.items(), ((0x05AC, 0x024F), AJAZZ_AK820_MAX)):
+            identity = f"{vid:04X}:{pid:04X}"
+            with self.subTest(model=model.name, identity=identity):
+                self.assertIn((identity, model.name), entries)
+                self.assertIn(model.name.split(maxsplit=1)[-1], documented[identity])
 
     def test_supported_devices_five_categories_and_filter_counts(self):
         """验证支持设备清单完整覆盖 5 大品类（鼠标/键盘/耳机/游戏手柄/蓝牙音箱），筛选无遗漏且计数精确。"""

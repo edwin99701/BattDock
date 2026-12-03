@@ -451,6 +451,9 @@ class StandardHidBatteryProvider(BatteryProvider):
             existing_devices=bt_devices,
             include_wired=include_unsupported,
         )
+        # XInput 的 IG 集合和专用电量集合可能属于同一个物理接收器。
+        claimed_paths = {row["path"] for key in claimed for row in groups.get(key, ())}
+        xinput_devices = [device for device in xinput_devices if device.hid_path not in claimed_paths]
         if xinput_devices:
             out.extend(xinput_devices)
             xinput_paths = {d.hid_path for d in xinput_devices if d.hid_path}

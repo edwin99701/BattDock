@@ -484,7 +484,8 @@ class LogitechHidppProvider(BatteryProvider):
             if d.get("vendor_id") != LOGITECH_VID:
                 continue
             pid = d.get("product_id", 0)
-            if 0x0800 <= pid <= 0x09FF or pid in LOGITECH_HEADSETS:
+            # G325 的厂商集合由 battery_queries 读取，其余集合不是 HID++ 电量通道。
+            if 0x0800 <= pid <= 0x09FF or pid == 0x0B21 or pid in LOGITECH_HEADSETS:
                 continue
             path = d.get("path")
             if not path:

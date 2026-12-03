@@ -12,6 +12,7 @@ from zlib import crc32
 import hid
 
 from .base import DeviceBattery, KIND_GAMEPAD, get_hid_report_lengths, pad_report
+from .battery_status_reports import sapjoy_battery_level
 from .device_naming import normalize_device_display_name
 
 
@@ -107,9 +108,8 @@ def _parse_usb_reply(vp: tuple[int, int], report: bytes) -> tuple[Battery, str |
     mode = None
     if vid == 0x3537:
         if pid == 0x103E:
-            if len(report) != 64 or report[0] != 6 or report[2:4] != b"\x0A\x01" or not 14 <= report[1] < 64:
-                return None
-            sample = _gamesir_level(report[13])
+            level = sapjoy_battery_level(report)
+            sample = _gamesir_level(level) if level is not None else None
         else:
             if report.startswith(b"\x00"):
                 report = report[1:]

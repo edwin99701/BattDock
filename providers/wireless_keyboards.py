@@ -29,7 +29,9 @@ from .base import (
     pad_report,
 )
 from .device_naming import normalize_device_display_name
-from .battery_queries import AJAZZ_RECEIVER_NAME, AULA_F87_C_PREFIX, AULA_F99_RECEIVER_NAME
+from .battery_queries import (
+    AJAZZ_AK820_MAX_RECEIVER, AJAZZ_RECEIVER_NAME, AULA_F87_C_PREFIX, AULA_F99_RECEIVER_NAME,
+)
 from .passive_hid import is_veekos_shine60
 
 # ================= 1. CompX BY 2.4G 无线键盘 (Report ID 0x13, 20B, FF02:0002) =================
@@ -514,6 +516,8 @@ class WirelessKeyboardsProvider(BatteryProvider):
             pid = int(d.get("product_id", 0))
             if (vid, pid) not in COMPX_KB_RECEIVERS:
                 continue
+            if (vid, pid) == (0x05AC, 0x024F) and d.get("product_string") == AJAZZ_AK820_MAX_RECEIVER:
+                continue
             if int(d.get("usage_page", 0)) != 0xFF02 or int(d.get("usage", 0)) != 0x0002:
                 continue
             path = d.get("path")
@@ -633,7 +637,7 @@ class WirelessKeyboardsProvider(BatteryProvider):
             if (vid, pid) == (0x0C45, 0xFEFE) and d.get("product_string") == AJAZZ_RECEIVER_NAME:
                 continue
             product = str(d.get("product_string") or "").strip()
-            if ((vid, pid) == (0x05AC, 0x024F) and product == AULA_F99_RECEIVER_NAME
+            if ((vid, pid) == (0x05AC, 0x024F) and product in (AULA_F99_RECEIVER_NAME, AJAZZ_AK820_MAX_RECEIVER)
                     or (vid, pid) == (0x0C45, 0xFEFC) and product.casefold().startswith(AULA_F87_C_PREFIX)):
                 continue
             req_up, req_u, shared = SONIX_DONGLES[(vid, pid)]

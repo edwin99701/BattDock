@@ -50,6 +50,20 @@
 | notjiccu/wireless-device-battery-monitor（Windows 实现） | `79705baa15412ad1f96bd7c9d3798b5d981c0d2a` | GPL-3.0 |
 | Modzeleczek/RazerNariBatteryLevel | `0540d423cddae3f2cd01297754670b6aea9206f9` | 无明确许可证。仅引用公开 USBPcap 中的设备协议事实 |
 
+### v3.1.0 基线后的外设增补
+
+BattDock 依据公开硬件标识、报表长度与方向、只读请求和电量字段独立实现。 [型号级固定文件及待抓包候选](SUPPORTED_DEVICES.md#13-v310-基线后的市售外设增补)
+
+| 参考项目 | 固定修订 | 仓库许可证 |
+| :--- | :--- | :--- |
+| wushuai0802/myfinder-device-battery | `c49f4db99e732eecf3f38d0e92ab73572e904aea` | AGPL-3.0 |
+| maoleng/Wireless-Device-Battery-Monitor | `22e3e8528f8415e656d4ef7830213a7c4ec0b594` | GPL-3.0 |
+| MoFeng2223/BrimDeck | `d3215210e2f337c93784e862bea9830754030819` | Apache-2.0 |
+| battery-hub/battery-hub | `577c5991101add85d162b24fa1b899510589fc6e` | MIT |
+| OpenMouse-Project/mouse-protocol | `088b7dd644663602c53ca92027bb995fb3e65d79` | AGPL-3.0 |
+| LANMIN-X/Jingzao-JZM5-Battery | `790cc19742fdfa63b1106d5e6a834e97796b2c55` | MIT |
+| HeyOkay/HaloBattery | `0a0fb7a2c324c8e8e3e044da44acb9f942bd4317` | MIT |
+
 ### MIT 参考项目版权声明
 
 以下 MIT 协议项目为本项目整理硬件只读报文格式提供了重要参考，特此保留其 MIT 许可证声明：

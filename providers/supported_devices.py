@@ -71,8 +71,10 @@ def device_entries() -> list[Entry]:
     for pid in rapoo.LEGACY_PIDS | rapoo.NORDIC_CABLE_PIDS.keys():
         add("rapoo_hid", (rapoo.RAPOO_VID, pid), VID_PID_OFFICIAL_NAMES[rapoo.RAPOO_VID, pid][0],
             "Rapoo", "mouse", _transport(pid in rapoo.WIRED_PIDS), "须接收有效被动电量报告")
-    for identity, model in (*queries.MODELS.items(), *queries.ADDITIONAL_MODELS.items()):
+    for identity, model in queries.CATALOG_MODELS:
         condition = f"限定产品串 `{model.product}`" if model.product else ""
+        if model is queries.AJAZZ_AK820_MAX:
+            condition += "，接口 3"
         if model.protocol == "aula-f87-c":
             condition = "限定 F87 Pro V2 C 产品串与接口 2"
         if model.protocol == "mchose-g3":

@@ -5,16 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import reduce
 from operator import xor
-from time import sleep
+from time import monotonic, sleep
 import re
 
 import hid
 
 from .base import (
-    DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, get_hid_report_lengths,
+    DeviceBattery, KIND_GAMEPAD, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, get_hid_report_lengths,
     has_constant_hid_output, hid_descriptor_report_lengths, hid_drain, interpolate_voltage, make_cached_device, pad_report,
 )
-from .hid_topology import hid_physical_groups
+from .battery_status_reports import STATUS_REPORTS, Sample, StatusReport
+from .hid_topology import hid_physical_groups, is_bluetooth_hid
 
 
 @dataclass(frozen=True)
@@ -154,34 +155,72 @@ VGN_Y2_RECEIVERS = {
 }
 MODELS.update({key: Model("VGN", name, "vgn-y2", (0xFF02, 2), interface=1)
                for key, name in VGN_Y2_RECEIVERS.items()})
+# 固定型号与传输出处见 SUPPORTED_DEVICES.md 的 v3.1.0 增补。
+MARKET_MODELS = {
+    (0x373B, 0x111F): Model("ATK", "ATK A87 Pro", "atk-hfd", (0xFF60, 0x61), KIND_KEYBOARD),
+    (0x373B, 0x114E): Model("ATK", "ATK A98", "atk-hfd", (0xFF60, 0x61), KIND_KEYBOARD),
+    (0x19F5, 0xA011): Model("NuPhy", "NuPhy WH80", "nuphy-wh80", (1, 0), KIND_KEYBOARD,
+                           wired=True, interface=1),
+    (0x391D, 0x200B): Model("VGN", "VGN V98 Pro V4", "vgn-v4", (0xFF60, 0x61), KIND_KEYBOARD, wired=True),
+    (0x391D, 0x200C): Model("VGN", "VGN V98 Pro V4", "vgn-v4", (0xFF60, 0x61), KIND_KEYBOARD, wired=True),
+    (0x391D, 0x201C): Model("VGN", "VGN V98 Pro V4 TIMI", "vgn-v4", (0xFF60, 0x61), KIND_KEYBOARD, wired=True),
+    (0x372E, 0x10E5): Model("GravaStar", "GravaStar Mercury K98 Pro", "gravastar-k98", (0xFF60, 0x61),
+                           KIND_KEYBOARD, wired=True),
+    (0x372E, 0x10FE): Model("GravaStar", "GravaStar Mercury K98 Pro", "gravastar-k98", (0xFF60, 0x61),
+                           KIND_KEYBOARD, wired=True),
+    (0x38EE, 0x000C): Model("Akko", "Akko V9 Dash Pro", "akko-evision", (0xFF1C, 0x92)),
+    (0x38EE, 0x000F): Model("Akko", "Akko Dash V9 Ultra", "akko-evision", (0xFF1C, 0x92)),
+    (0x391D, 0x101B): Model("VGN", "VGN Dragonfly F1 V2 Extreme", "vgn-ldms", (0xFFA0, 2), wired=True),
+    (0x391D, 0x1A18): Model("VGN", "VGN Dragonfly F1 V2 Extreme", "vgn-ldms", (0xFFA0, 2)),
+    (0x391D, 0x102E): Model("VGN", "VGN Falcon 3 Extreme", "vgn-ldms", (0xFFA0, 2), wired=True),
+    (0x391D, 0x1A2A): Model("VGN", "VGN Falcon 3 Extreme", "vgn-ldms", (0xFFA0, 2)),
+    (0x391D, 0x1037): Model("VGN", "VGN Falcon 3 Extreme+", "vgn-ldms", (0xFFA0, 2), wired=True),
+    (0x391D, 0x1A29): Model("VGN", "VGN Falcon 3 Extreme+", "vgn-ldms", (0xFFA0, 2)),
+    (0x046D, 0x0B21): Model("Logitech", "Logitech G325 LIGHTSPEED", "g325", (0xFFA0, 1), KIND_HEADSET,
+                           interface=3),
+    (0x3434, 0xD060): Model("Keychron", "Keychron M6", "keychron-status", (0xFFC1, 1), wired=True),
+    (0x3434, 0xD048): Model("Keychron", "Keychron M5 8K", "keychron-status", (0xFFC1, 1), wired=True),
+    (0x362D, 0xD107): Model("京东京造", "京东京造 JZM5", "keychron-status", (0xFFC1, 1)),
+    (0x3537, 0x100E): Model("GameSir", "GameSir Super Nova", "gamesir-sapjoy", (0xFFA0, None),
+                           KIND_GAMEPAD, wired=True),
+    (0x3537, 0x1050): Model("GameSir", "GameSir Tarantula Pro", "gamesir-sapjoy", (0xFFA0, None),
+                           KIND_GAMEPAD),
+    (0x20BC, 0x5128): Model("BEITONG", "BEITONG KP20", "beitong-kp20", (0x00FF, 3), KIND_GAMEPAD),
+    (0x260D, 0x1175): Model("DAREU", "DAREU A950 Air", "dareu-air", (0xFF02, 2),
+                           interface=1, product="DAREU Receiver"),
+}
+MODELS.update(MARKET_MODELS)
+
+AJAZZ_AK820_MAX_RECEIVER = "AJAZZ AK820 MAX 2.4G"
+AJAZZ_AK820_MAX = Model("AJAZZ", "AJAZZ AK820 MAX", "ajazz-ak820-max", (0xFF60, 0x61),
+                       KIND_KEYBOARD, interface=3, product=AJAZZ_AK820_MAX_RECEIVER)
+
 # MyFinder engine/families/builtin/lofree_flow.json documents the distinct 17B collection.
 ADDITIONAL_MODELS = {
     (0x05AC, 0x024F): Model("Lofree", "Lofree Flow Lite84", "lofree-flow", (0xFF02, 2), KIND_KEYBOARD,
                            interface=1, product="2.4G Wireless Receiver"),
 }
-USB_PATH_PROTOCOLS = {"aula-f87-c", "aula-f99", "nut75", "vgn-v4", "vgn-y2", "mchose-g3", "lofree-flow"}
+CATALOG_MODELS = (*MODELS.items(), *ADDITIONAL_MODELS.items(), ((0x05AC, 0x024F), AJAZZ_AK820_MAX))
+BYTECH_PROTOCOLS = {"vgn-v4", "gravastar-k98"}
+USB_PATH_PROTOCOLS = BYTECH_PROTOCOLS | {"aula-f87-c", "aula-f99", "nut75", "vgn-y2", "mchose-g3", "lofree-flow"}
 
-DEDICATED_COMPX_IDS = {identity for identity, model in MODELS.items() if model.protocol in ("compx", "vgn-y2")}
+DEDICATED_COMPX_IDS = {identity for identity, model in MODELS.items() if model.protocol in ("compx", "vgn-y2", "dareu-air")}
 FEATURE_PROTOCOLS = {"page", "sora", "g930", "nari"}
-
-
-@dataclass(frozen=True)
-class Sample:
-    level: int | None
-    charging: bool = False
-    full: bool = False
 
 
 def _fits_caps(model: Model, caps: tuple[int, int, int]) -> bool:
     input_len, output_len, feature_len = caps
     protocol = model.protocol
+    if spec := STATUS_REPORTS.get(protocol):
+        return (input_len == spec.length and output_len == spec.write_length
+                and (protocol != "gamesir-sapjoy" or feature_len == 0))
     if protocol == "aula-f87-c":
         return input_len == output_len == (65 if model.wired else 33)
     if protocol == "aula-f99":
         return input_len == output_len == 33
     if protocol in ("nut75", "mchose-g3"):
         return input_len == output_len == 65
-    if protocol == "vgn-v4":
+    if protocol in BYTECH_PROTOCOLS:
         return input_len == output_len == 64
     if protocol == "page":
         return feature_len == 65
@@ -191,7 +230,7 @@ def _fits_caps(model: Model, caps: tuple[int, int, int]) -> bool:
         return feature_len == 64
     if protocol in ("atk", "xiberia"):
         return output_len == 64 and (22 <= input_len <= 64 if protocol == "atk" else input_len == 64)
-    if protocol in ("compx", "vgn-y2", "lofree-flow"):
+    if protocol in ("compx", "vgn-y2", "lofree-flow", "dareu-air"):
         return input_len == output_len == 17
     if protocol in ("chroma", "astro-gen4"):
         return input_len == output_len == 64
@@ -211,8 +250,12 @@ def _proves_reports(raw: bytes, path: bytes, model: Model, caps: tuple[int, int,
 
     inputs = hid_descriptor_report_lengths(raw)
     outputs = hid_descriptor_report_lengths(raw, output=True)
+    if spec := STATUS_REPORTS.get(protocol):
+        if spec.input_id == 0:
+            return inputs == outputs == {0: spec.length}
+        return inputs.get(spec.input_id) == spec.length and outputs.get(spec.request[0]) == spec.write_length
     if protocol in USB_PATH_PROTOCOLS:
-        if protocol == "vgn-v4":
+        if protocol in BYTECH_PROTOCOLS:
             return len(outputs) == 1 and all(rid and inputs.get(rid) == length == 64
                                              for rid, length in outputs.items())
         identifier = 8 if protocol in ("vgn-y2", "lofree-flow") else 0
@@ -220,7 +263,7 @@ def _proves_reports(raw: bytes, path: bytes, model: Model, caps: tuple[int, int,
     if protocol.startswith("astro-"):
         return (len(inputs) == 1 and inputs == outputs and
                 ((caps[1] == 64 and inputs == {2: 64}) or (caps[1] == 65 and inputs == {0: 65})))
-    identifier = {"compx": 8, "atk": 0x55, "xiberia": 0x55, "kone": 0, "syn-max": 0, "ajazz": 0, "chroma": 2}[protocol]
+    identifier = {"compx": 8, "dareu-air": 8, "atk": 0x55, "xiberia": 0x55, "kone": 0, "syn-max": 0, "ajazz": 0, "chroma": 2}[protocol]
     if inputs.get(identifier) != caps[0]:
         return False
     if outputs.get(identifier) == caps[1]:
@@ -229,17 +272,52 @@ def _proves_reports(raw: bytes, path: bytes, model: Model, caps: tuple[int, int,
     return protocol in ("atk", "xiberia") and not outputs and has_constant_hid_output(path)
 
 
-def _write_and_receive(device, request, input_len, filter_reply):
+def _write_and_receive(device, request, input_len, filter_reply, *, timeout_ms=None):
     hid_drain(device, input_len, max_reads=3, timeout_ms=5)
     if device.write(request) != len(request):
         return None
+    deadline = monotonic() + timeout_ms / 1000 if timeout_ms is not None else None
     for _ in range(8):
-        raw = device.read(input_len, 65)
+        wait_ms = 65 if deadline is None else int((deadline - monotonic()) * 1000)
+        if wait_ms <= 0:
+            break
+        raw = device.read(input_len, wait_ms)
         if not raw:
             break
         if filter_reply(raw):
             return raw
     return None
+
+
+def _query_fixed_status(device, spec: StatusReport) -> Sample | None:
+    request = spec.request.ljust(spec.write_length, b"\x00")
+    wire_request = request if request[0] else request[1:]
+    sample = None
+
+    def accept(raw):
+        nonlocal sample
+        frame = bytes(raw)
+        if len(frame) != spec.length - (spec.input_id == 0) or frame == wire_request:
+            return False
+        sample = spec.decode(frame)
+        return sample is not None
+
+    _write_and_receive(device, list(request), spec.length, accept, timeout_ms=spec.timeout_ms)
+    return sample
+
+
+def _query_dareu_air(device) -> Sample | None:
+    def ask(command, valid_payload):
+        request = _compx_request(command)
+        return _write_and_receive(device, request, 17, lambda raw: len(raw) == 17
+                                  and raw[:2] == [8, command] and raw != request
+                                  and (sum(raw) & 255) == 0x55 and valid_payload(raw), timeout_ms=600)
+
+    link = ask(3, lambda raw: raw[6] in (0, 1))
+    if link is None or link[6] != 1:
+        return None
+    frame = ask(4, lambda raw: raw[6] <= 100 and raw[7] in (0, 1, 2))
+    return Sample(frame[6], frame[7] != 0) if frame else None
 
 
 def _compx_request(command: int) -> list[int]:
@@ -373,13 +451,17 @@ _SYN_MAX_DISCHARGE = [
 
 def _query_keyboard_status(device, model, length, report_id=0) -> Sample | None:
     protocol = model.protocol
-    if protocol == "vgn-v4":
+    if protocol in BYTECH_PROTOCOLS:
         packet = pad_report(64, [report_id, 0x87, 0, 0, 1])
         packet[-1] = (0xFF - sum(packet)) & 0xFF
-        frame = _write_and_receive(device, packet, 64, lambda raw: len(raw) == 64
-                                   and raw[:3] == [report_id, 0x87, 0] and raw[4:6] == [1, 0]
-                                   and 2 <= raw[6] <= 56 and 0 <= raw[7] <= 100)
-        return Sample(frame[7], bool(frame[8] & 0xF0)) if frame and frame[7] else None
+
+        def matches(raw):
+            if len(raw) != 64 or raw == packet or raw[:2] != [report_id, 0x87] or not 1 <= raw[7] <= 100:
+                return False
+            return protocol == "gravastar-k98" or (raw[2] == 0 and raw[4:6] == [1, 0] and 2 <= raw[6] <= 56)
+
+        frame = _write_and_receive(device, packet, 64, matches)
+        return Sample(frame[7], bool(frame[8] & 0xF0)) if frame else None
 
     page = 0x30 if protocol == "nut75" else 0x38 if length == 65 else 0x18
     packet = pad_report(length, [0, 0xAA, 0x10, page, 0, 0, 0, int(length == 65)])
@@ -403,6 +485,10 @@ def _query_keyboard_status(device, model, length, report_id=0) -> Sample | None:
 
 def _query_output(device, model, input_len, output_len, *, report_id=0) -> Sample | None:
     protocol = model.protocol
+    if spec := STATUS_REPORTS.get(protocol):
+        return _query_fixed_status(device, spec)
+    if protocol == "dareu-air":
+        return _query_dareu_air(device)
     if protocol == "mchose-g3":
         status = _write_and_receive(device, pad_report(65, [0, 0x55, 0xED]), 65,
                                     lambda raw: len(raw) == 64 and raw[:2] == [0xAA, 0xED])
@@ -499,8 +585,12 @@ class BatteryQueryReader:
             variant = ADDITIONAL_MODELS.get(identity)
             model = (variant if variant and variant.usage == (row.get("usage_page"), row.get("usage"))
                      else MODELS.get(identity))
+            if identity == (0x05AC, 0x024F) and row.get("product_string") == AJAZZ_AK820_MAX_RECEIVER:
+                model = AJAZZ_AK820_MAX
             path = row.get("path")
             if model is None or not isinstance(path, bytes) or not path:
+                continue
+            if (identity in MARKET_MODELS or model is AJAZZ_AK820_MAX) and is_bluetooth_hid(row):
                 continue
             page, usage = model.usage
             actual_page = row.get("usage_page")
@@ -542,8 +632,8 @@ class BatteryQueryReader:
             row = rows[0]
             model = row["query_model"]
             device_id = f"battery-query:{vid:04x}:{pid:04x}:{physical}"
-            if model.protocol == "lofree-flow":
-                device_id += ":lofree-flow"
+            if model.protocol in ("lofree-flow", "ajazz-ak820-max"):
+                device_id += f":{model.protocol}"
             path, caps = row["path"], row["report_caps"]
             previous = self._cache.get(device_id)
             device = hid.device()
@@ -559,7 +649,9 @@ class BatteryQueryReader:
                 if model.protocol in FEATURE_PROTOCOLS:
                     sample = _query_feature(device, model.protocol, model, caps[2])
                 else:
-                    report_id = next(iter(hid_descriptor_report_lengths(descriptor, output=True))) if model.protocol == "vgn-v4" else 0
+                    report_id = 0
+                    if model.protocol in BYTECH_PROTOCOLS:
+                        report_id, = hid_descriptor_report_lengths(descriptor, output=True)
                     sample = _query_output(device, model, caps[0], caps[1], report_id=report_id)
             except OSError:
                 pass

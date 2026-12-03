@@ -13,6 +13,11 @@
     "brand": "AJAZZ 黑爵",
     "items": [
       {
+        "name": "AJAZZ AK820 MAX",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
         "name": "AJAZZ AK820 Max Plus",
         "kind": "keyboard",
         "conn": "USB 有线连接"
@@ -35,6 +40,21 @@
       {
         "name": "AKG N9 Hybrid",
         "kind": "headset",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
+    "brand": "Akko",
+    "items": [
+      {
+        "name": "Akko Dash V9 Ultra",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "Akko V9 Dash Pro",
+        "kind": "mouse",
         "conn": "2.4GHz 无线连接"
       }
     ]
@@ -393,9 +413,19 @@
     "brand": "ATK",
     "items": [
       {
+        "name": "ATK A87 Pro",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
         "name": "ATK A9 Ultimate",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "ATK A98",
+        "kind": "keyboard",
+        "conn": "2.4GHz 无线连接"
       },
       {
         "name": "ATK F1 Ultimate",
@@ -605,6 +635,16 @@
     ]
   },
   {
+    "brand": "BEITONG",
+    "items": [
+      {
+        "name": "BEITONG KP20",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      }
+    ]
+  },
+  {
     "brand": "CHERRY 樱桃",
     "items": [
       {
@@ -788,6 +828,11 @@
     "brand": "DAREU",
     "items": [
       {
+        "name": "DAREU A950 Air",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
         "name": "DAREU A950 Wing",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
@@ -878,7 +923,17 @@
         "conn": "USB 有线连接"
       },
       {
+        "name": "GameSir Super Nova",
+        "kind": "gamepad",
+        "conn": "USB 有线连接"
+      },
+      {
         "name": "GameSir Super Nova / Tarantula Pro",
+        "kind": "gamepad",
+        "conn": "2.4GHz 无线连接"
+      },
+      {
+        "name": "GameSir Tarantula Pro",
         "kind": "gamepad",
         "conn": "2.4GHz 无线连接"
       }
@@ -941,6 +996,16 @@
         "name": "Glorious Series One PRO Wireless",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "GravaStar",
+    "items": [
+      {
+        "name": "GravaStar Mercury K98 Pro",
+        "kind": "keyboard",
+        "conn": "USB 有线连接"
       }
     ]
   },
@@ -1145,6 +1210,21 @@
     ]
   },
   {
+    "brand": "Keychron",
+    "items": [
+      {
+        "name": "Keychron M5 8K",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      },
+      {
+        "name": "Keychron M6",
+        "kind": "mouse",
+        "conn": "USB 有线连接"
+      }
+    ]
+  },
+  {
     "brand": "LAMZU",
     "items": [
       {
@@ -1286,6 +1366,11 @@
         "name": "Logitech G Pro X Wireless",
         "kind": "headset",
         "conn": "对应 HID 接口"
+      },
+      {
+        "name": "Logitech G325 LIGHTSPEED",
+        "kind": "headset",
+        "conn": "2.4GHz 无线连接"
       },
       {
         "name": "Logitech G522 Lightspeed",
@@ -1556,6 +1641,16 @@
         "name": "Ninjutso Sora V2",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "NuPhy",
+    "items": [
+      {
+        "name": "NuPhy WH80",
+        "kind": "keyboard",
+        "conn": "USB 有线连接"
       }
     ]
   },
@@ -2193,6 +2288,11 @@
         "conn": "2.4GHz 无线连接"
       },
       {
+        "name": "VGN Dragonfly F1 V2 Extreme",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
         "name": "VGN Dragonfly F1 V2 SE+",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接"
@@ -2244,6 +2344,16 @@
       },
       {
         "name": "VGN F1 Pro",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN Falcon 3 Extreme",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN Falcon 3 Extreme+",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
       },
@@ -2305,7 +2415,12 @@
       {
         "name": "VGN V98 Pro V4",
         "kind": "keyboard",
-        "conn": "2.4GHz 无线连接"
+        "conn": "2.4GHz 无线连接 / USB 有线连接"
+      },
+      {
+        "name": "VGN V98 Pro V4 TIMI",
+        "kind": "keyboard",
+        "conn": "USB 有线连接"
       },
       {
         "name": "VGN VXE75",
@@ -2476,6 +2591,16 @@
         "name": "Zaopin Z2 Mini",
         "kind": "mouse",
         "conn": "2.4GHz 无线连接 / USB 有线连接"
+      }
+    ]
+  },
+  {
+    "brand": "京东京造",
+    "items": [
+      {
+        "name": "京东京造 JZM5",
+        "kind": "mouse",
+        "conn": "2.4GHz 无线连接"
       }
     ]
   },

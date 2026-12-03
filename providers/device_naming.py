@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from .battery_queries import AJAZZ_AK820_MAX, MARKET_MODELS
+
 # 各品牌官方产品与支持主页（用于数据库来源记录与核实追溯）
 OFFICIAL_BRAND_SOURCES: dict[str, str] = {
     "VGN": "https://www.vgnlab.com/",
@@ -167,6 +169,12 @@ VID_PID_OFFICIAL_NAMES: dict[tuple[int, int], tuple[str, str]] = {
     (0x7768, 0x6D2C): ("Inphic IN9 SLE", "https://www.inphic.com/"),
 }
 
+# 专用状态查询的型号沿用适配器映射。共享接收器使用下面的精确产品串。
+VID_PID_OFFICIAL_NAMES.update({
+    identity: (model.name, OFFICIAL_BRAND_SOURCES.get(model.brand, ""))
+    for identity, model in MARKET_MODELS.items()
+})
+
 # 2. 精确原始固件/蓝牙报告名称（去首尾空白并转大写作为精确键，绝不做模糊子串匹配）
 EXACT_RAW_NAME_MAP: dict[str, str] = {
     # 这些接收器 VID/PID 为共享值，按上游协议证明的产品串规范显示。
@@ -179,6 +187,7 @@ EXACT_RAW_NAME_MAP: dict[str, str] = {
     "AIRPODS MAX USB-C": "AirPods Max (USB-C)",
     # MoFeng2223/BrimDeck：src/BrimDeck.Core/Brands/SonixQuery.cs。此 VID/PID 为共享值。
     "F108PRO DONGLE": "AULA F108 Pro",
+    AJAZZ_AK820_MAX.product.upper(): AJAZZ_AK820_MAX.name,
     # Logitech HID++ 0x0005 常见官方全大写固件名（严格区分不同型号）
     "PRO 2 LIGHTSPEED": "Logitech G Pro 2 Lightspeed",
     "G PRO 2 LIGHTSPEED": "Logitech G Pro 2 Lightspeed",
