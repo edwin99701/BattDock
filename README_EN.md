@@ -1,38 +1,98 @@
-# BattDock
+<p align="center">
+  <img src="assets/app_logo.png" alt="BattDock" width="84" height="84">
+</p>
 
-A lightweight, driver-free, read-only battery monitor for wireless peripherals on Windows 10 and 11. The main process uses about 10 MB of RAM while idle in the background.
+<h1 align="center">BattDock</h1>
 
-[Download latest release](https://github.com/edwin99701/BattDock/releases/latest) · [Supported devices](SUPPORTED_DEVICES.md) · [中文](README.md)
+<p align="center">A lightweight, read-only battery monitor for wireless peripherals on Windows that requires no vendor driver suite.</p>
 
-![Dark main window and always-visible Windows taskbar battery strip](docs/screenshots/v3.1.1/hero-dark-taskbar.png)
+<p align="center">
+  <a href="https://github.com/edwin99701/BattDock/releases/latest"><img src="https://img.shields.io/github/v/release/edwin99701/BattDock?style=flat&amp;label=Release&amp;color=0969da" alt="Latest stable release"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0969da?style=flat" alt="Windows 10/11 compatibility"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-57606a?style=flat" alt="MIT License"></a>
+</p>
 
-*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
+<p align="center">
+  <strong><a href="https://github.com/edwin99701/BattDock/releases/latest">Download latest release</a></strong> ·
+  <a href="SUPPORTED_DEVICES.md">Supported devices</a> ·
+  <a href="README.md">中文</a>
+</p>
 
-## Battery at a glance
+<p align="center">
+  <a href="docs/screenshots/v3.1.1/hero-dark-taskbar.png"><img src="docs/screenshots/v3.1.1/hero-dark-taskbar.png" alt="Dark main window with the always-visible Windows taskbar battery strip" width="960"></a><br>
+  <sub>BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)</sub>
+</p>
 
-- **Optional taskbar battery strip.** Keep battery levels visible in the taskbar, with an automatic fallback to the system tray when space runs out.
-- **One card per dual-mode device.** A supported device connected over both USB and 2.4 GHz appears once, with its charging status.
-- **Last known level during sleep.** BattDock keeps the last valid reading while the peripheral sleeps and remains connected.
-- **About 10 MB in the background.** This is the measured idle working set of the main process on Windows 11. Battery monitoring requires no vendor driver suite and leaves device settings and firmware untouched.
+## Key features
 
-## Display and alerts
+<table>
+  <tr>
+    <td width="50%" valign="top"><strong>Wireless battery monitoring</strong><br>See battery levels and charging status for supported peripherals in one place. On Windows 11, the main process has a measured idle working set of about 10 MB.</td>
+    <td width="50%" valign="top"><strong>Windows taskbar battery strip</strong><br>Keep battery levels visible in the taskbar with an optional strip that falls back to the system tray when space runs out.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><strong>Floating desktop widget</strong><br>Keep battery levels on the desktop or dock the widget at either side of the screen to collapse it into a compact capsule.</td>
+    <td width="50%" valign="top"><strong>One card per dual-mode device</strong><br>A supported peripheral connected via both USB and 2.4 GHz appears on a single card with its charging status.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><strong>Last known level during sleep</strong><br>BattDock keeps the last valid battery reading while the device is asleep and still connected.</td>
+    <td width="50%" valign="top"><strong>In-app updates</strong><br>Download new releases from the app and resume a download when it switches mirrors.</td>
+  </tr>
+</table>
 
-- A single Fluent window on Windows 10 and 11, with light, dark, and system themes. Choose from six built-in icon types or upload a local image for each device.
-- A floating desktop widget that collapses into a battery capsule at either screen edge, plus compact three-level low-battery alerts.
-- In-app updates resume downloads across mirrors.
-
-## Device compatibility
-
-BattDock covers **478 device models and 789 unique VID/PID pairs**, plus generic Bluetooth, HID, and XInput battery interfaces. The [supported devices list](SUPPORTED_DEVICES.md) distinguishes devices verified on physical hardware from implemented protocols awaiting community verification.
+The single-window Fluent interface supports light, dark, and system themes. Choose from six built-in icon types or a local image, and set up three levels of low-battery alerts.
 
 ## Screenshots
 
-![Light main window and floating desktop widget with the taskbar battery strip](docs/screenshots/v3.1.1/light-main-floating.png)
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/screenshots/v3.1.1/light-main-floating.png"><img src="docs/screenshots/v3.1.1/light-main-floating.png" alt="Light main window and floating desktop widget" width="440"></a><br>
+      <sub>Light main window and floating desktop widget</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/screenshots/v3.1.1/dark-settings-hover.png"><img src="docs/screenshots/v3.1.1/dark-settings-hover.png" alt="Dark settings and tray hover popup" width="440"></a><br>
+      <sub>Dark settings and tray hover popup</sub>
+    </td>
+  </tr>
+</table>
 
-*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
+<details>
+<summary>View 3 more screenshots</summary>
 
-![Dark settings, compact tray hover popup, and taskbar battery strip](docs/screenshots/v3.1.1/dark-settings-hover.png)
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/screenshots/v3.1.1/dark-settings-devices.png"><img src="docs/screenshots/v3.1.1/dark-settings-devices.png" alt="Device management in dark mode" width="440"></a><br>
+      <sub>Device management in dark mode</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/screenshots/v3.1.1/light-settings-devices.png"><img src="docs/screenshots/v3.1.1/light-settings-devices.png" alt="Device management in light mode" width="440"></a><br>
+      <sub>Device management in light mode</sub>
+    </td>
+  </tr>
+</table>
 
-*BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)*
+<p align="center">
+  <a href="docs/screenshots/v3.1.1/dark-floating-widget.png"><img src="docs/screenshots/v3.1.1/dark-floating-widget.png" alt="Dark floating desktop widget and taskbar battery strip" width="960"></a><br>
+  <sub>Dark floating desktop widget and taskbar battery strip</sub>
+</p>
+</details>
 
-[More v3.1.1 screenshots](docs/screenshots/v3.1.1/) · [Changelog](CHANGELOG.md) · [Maintenance docs](docs/PROJECT_CONTEXT.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_LICENSES.md)
+## Device compatibility
+
+**478 supported device entries** · **789 unique VID/PID pairs**
+
+BattDock also reads battery status through standard Bluetooth, HID, and XInput battery interfaces. The [supported devices list](SUPPORTED_DEVICES.md) distinguishes hardware-verified devices from implemented protocols awaiting testing on physical devices.
+
+## Download
+
+Requires Windows 10 22H2 x64 or Windows 11 x64.
+
+- [Windows installer (Setup.exe)](https://github.com/edwin99701/BattDock/releases/latest) · Run the installer after downloading.
+- [Windows x64 portable edition (Portable.zip)](https://github.com/edwin99701/BattDock/releases/latest) · Extract the archive and run `BattDock.exe`.
+
+## Documentation
+
+[Changelog](CHANGELOG.md) · [Supported devices](SUPPORTED_DEVICES.md) · [Third-party notices](THIRD_PARTY_LICENSES.md)<br>
+[Architecture](docs/PROJECT_CONTEXT.md) · [Development progress](docs/PROGRESS.md) · [Project maintenance](AGENTS.md)
