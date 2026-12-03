@@ -16,7 +16,7 @@
 <br />
 
 <a href="https://github.com/edwin99701/BattDock/releases/latest">
-  <img src="https://img.shields.io/badge/%E2%AC%87%20Download%20Latest-BattDock%20v3.1.0-111827?style=for-the-badge" alt="Download Latest BattDock" />
+  <img src="https://img.shields.io/badge/%E2%AC%87%20Download%20Latest-BattDock%20v3.1.1-111827?style=for-the-badge" alt="Download Latest BattDock" />
 </a>
 
 </div>
@@ -34,13 +34,13 @@
 
 ## Key Features
 
-- **430+ Device Coverage & Bidirectional Catalog Sync**: Hardware-verified on `VGN Dragonfly F2 Pro Max`, with built-in read-only adapters (unit-tested, awaiting physical hardware verification) covering 449 entries across 60 brand groups (mice, keyboards, headsets, earbuds, gamepads, and Bluetooth speakers), synced directly between adapters, `SUPPORTED_DEVICES.md`, and lazy-loaded UI data.
+- **478 Device Entries (789 VID:PIDs) & Bidirectional Catalog Sync**: Hardware-verified on `VGN Dragonfly F2 Pro Max`, with built-in read-only adapters (unit-tested, awaiting physical hardware verification) covering 478 entries across 72 brand groups (mice, keyboards, headsets, earbuds, gamepads, and Bluetooth speakers), synced directly between adapters, `SUPPORTED_DEVICES.md`, and lazy-loaded UI data.
 - **Optional Taskbar Battery Strip & Native 3-Style System Tray**: Transparent borderless taskbar strip (up to 4 devices with sleek solid icons or custom rounded avatars, automatic tray mutex with zero-gap handoff, third-party taskbar widget avoidance, Z-order recovery, and fullscreen hiding), backed by native Win32 horizontal/vertical/numeric tray icons and a compact hover popup.
 - **Dual-Mode Merging, Sleep Retention & Fast Charge Detection**: Automatically merges wired + 2.4GHz channels of the same peripheral into one card, preserves last valid battery while physically connected and asleep across all UI surfaces, and detects charging rapidly without moving the mouse.
 - **Custom Device Icons & Synchronized 3-Tier Alerts**: 6 built-in solid icons plus cropped local image uploads (isolated `--pick-icon-dialog` subprocess), unified global & per-device 3-tier dropdowns with individual tier toggles, and a non-activating 5-second top-most mini popup.
 - **Native Desktop Floating Widget & Low Background Footprint**: Double-buffered WinForms overlay with multi-device bars, edge auto-hide capsule, and automatic background working-set trimming (~10 MB idle main-process working set).
 - **Single-Window Microsoft Fluent Minimalist UI**: Clean light/dark/system single-window dual-view UI (`800×520`), WinUI 3 connected pill navigation, reduced-motion support, and native taskbar click-to-toggle minimization.
-- **Zero-Residue Built-In Online Updates**: Token-free GitHub Releases updater with CN mirror acceleration, 4-thread range download, low-speed failover, SHA-256 & Zip Slip verification, same-volume rollback, and automatic cleanup of all temporary update artifacts.
+- **Resumable Cross-Node Online Updates**: Token-free GitHub Releases updater with 2.5s parallel mirror/GitHub speed race, single-stream `.part` Range resume across nodes without progress reset, instant cancellation, SHA-256 & Zip Slip verification, same-volume rollback, and automatic cleanup of all temporary update artifacts.
 
 ---
 
@@ -75,7 +75,7 @@
 
 ## Download & Installation
 
-1. Go to [GitHub Releases](https://github.com/edwin99701/BattDock/releases/latest) and download **`BattDock-v3.1.0-Setup.exe`** (recommended Windows installer, supports custom drives/paths, standard Windows uninstall, and in-app auto-updates) or **`BattDock-v3.1.0-Windows-x64-Portable.zip`** (portable archive).
+1. Go to [GitHub Releases](https://github.com/edwin99701/BattDock/releases/latest) and download **`BattDock-v3.1.1-Setup.exe`** (recommended Windows installer, supports custom drives/paths, standard Windows uninstall, and in-app auto-updates) or **`BattDock-v3.1.1-Windows-x64-Portable.zip`** (portable archive).
 2. Run the installer or extract the ZIP and launch **`BattDock.exe`** (requires Windows 10 22H2 x64+ or Windows 11 x64).
 3. Settings are stored in `%LOCALAPPDATA%\BattDock\config.json` and preserved across updates. Legacy `VGNMouseBattery` configurations and autostart entries migrate automatically on first launch.
 

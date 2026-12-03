@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — BattDock 权威技术架构文档
 
-> 本文档基于 **BattDock v3.1.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](./AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
+> 本文档基于 **BattDock v3.1.1** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [`AGENTS.md`](./AGENTS.md)、[`PROGRESS.md`](./PROGRESS.md) 一并阅读。
 
 ---
 
@@ -45,7 +45,7 @@
 
 ```text
 BattDock/
-├── brand.py                     # 品牌常量与版本号单一真值来源（BattDock / 3.1.0 / EXE / AUMID / 互斥量 / 仓库地址）
+├── brand.py                     # 品牌常量与版本号单一真值来源（BattDock / 3.1.1 / EXE / AUMID / 互斥量 / 仓库地址）
 ├── mouse_battery_app.py         # 主入口与核心控制器（单窗口双视图、--pick-icon-dialog 隔离子进程、工作集修剪、提醒弹窗、JS 桥、后台服务）
 ├── tray_icon.py                 # 自研独立原生 Win32 NotifyIcon 动态电池托盘控制器（含悬停回调与 Shell_NotifyIconGetRect）
 ├── tray_hover_popup.py          # 原生 WinForms 非激活托盘悬停紧凑电量浮层（Win10/11 圆角、多屏/四向任务栏锚定与限高滚动）
@@ -225,14 +225,14 @@ BattDock/
 
 - 实现于 `updater.py`（零第三方网络依赖，兼容系统代理）：
   - **版本检查**：默认国内加速通道优先（通过 `CN_GITHUB_MIRRORS` 4 节点读取 `releases/latest/download/update-summary.json`），失败静默回退 GitHub 官方 API（`LATEST_RELEASE_API`），严格过滤 `draft` 与 `prerelease`。
-  - **更新包下载与校验**。选择 HTTPS 便携 ZIP。并发读取各线路最多 128 KiB 的更新包样本，按实际到达字节数和耗时排序。持续 10 秒低于 128 KiB/s 且备用线路预计可节省至少三分之一剩余时间时，切换线路。备用线路均失败时可重试暂缓的线路。下载后校验 `SHA256SUMS.txt`、ZIP 路径与 `BattDock.exe`。安装入口在锁内检查并标记下载状态，同一时刻只启动一个任务；后台检查结果在安装任务进行中丢弃。
+  - **更新包下载与校验**。选择 HTTPS 便携 ZIP。GitHub 官方直连与国内镜像平等并发竞速且总测速严格封顶 `2.5s`；统一下载至单个 `.part` 文件并按 `Range: bytes=<offset>-` 跨节点单流断点续传，切源不丢失已下载字节；连接超时 `3s`、停滞 `4s` 或进度 `< 85%` 且持续 `6s` 低于 `80 KB/s` 时自动切源（`>= 85%` 严禁低速切源）；取消时立即强制关闭所有活跃响应与底层 socket 实现 `< 1s` 终止。下载后校验 `SHA256SUMS.txt`、ZIP 路径与 `BattDock.exe`。安装入口在锁内检查并标记下载状态，同一时刻只启动一个任务；后台检查结果在安装任务进行中丢弃。
   - **原地替换、同盘回滚、零残留清理与启动自愈**：生成 UTF-8 BOM PowerShell 脚本并以 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` + `DEVNULL` 启动；主进程同步 `NIM_DELETE` 注销托盘并 `os._exit(0)` 释放锁；脚本在目标程序**同盘目录**建立 `._battdock_rollback_<pid>` 仅移出旧 `BattDock.exe`、`_internal` 及被更新包覆盖的非用户文件（绝不触碰 `config.json`/`custom_icons`/无关文件），复制新版失败自动完整回滚，成功后清理旧 `VGNMouseBattery.exe`、旧快捷方式与旧自启项、自动重启新版 `BattDock.exe` 并核验 PID 存活、带重试清理 `._battdock_rollback_*` / `BattDockUpdate_*` / `.ps1`；同时新版启动后延迟执行白名单 `cleanup_stale_update_artifacts()` 清理上次异常中断遗留产物，以及安装/校验失败时即时清理临时工作目录。
 
 ---
 
 ## 13. GitHub 仓库及发布流程
 
-- **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v3.0.0`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
+- **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v3.1.1`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
 - **旧仓库迁移与重定向兼容说明**：仓库已正式更名为 `BattDock`，经 Python 3.12 实网测试验证，旧版客户端（`v2.2.0–v2.7.4`）使用的旧 GitHub API、`releases/latest/download/update-summary.json`、`SHA256SUMS.txt` 及安装包/便携版直连与全部 4 个国内加速节点均通过 GitHub 301 重定向正常可用；未来版本统一使用新仓库地址（切勿在同账号下重建同名旧仓库 `wireless-peripheral-battery-monitor`，以免覆盖重定向）。
 - **标准构建与发布流程**：
   1. 版本递增：同步更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss` 默认版本、`CHANGELOG.md`、`PROGRESS.md`、`PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
