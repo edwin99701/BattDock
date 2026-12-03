@@ -1,4 +1,4 @@
-param([switch]$Execute, [string]$PythonExe)
+﻿param([switch]$Execute, [string]$PythonExe)
 
 $ErrorActionPreference = 'Stop'
 if (!$PythonExe) {

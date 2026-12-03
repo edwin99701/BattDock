@@ -1,12 +1,20 @@
 """无线耳机零写入、Continuity 播报和 Windows 聚合回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import unittest
 from unittest.mock import Mock, patch
 
-from providers import bluetooth_provider as bt
-from providers import passive_hid
-from providers.base import KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD
-from providers.extra_brands import ExtraBrandsProvider
+from battdock.providers import bluetooth_provider as bt
+from battdock.providers import passive_hid
+from battdock.providers.base import KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD
+from battdock.providers.extra_brands import ExtraBrandsProvider
 
 
 def apple_packet(model, sender, other, case, *, from_left=False, charge=0):

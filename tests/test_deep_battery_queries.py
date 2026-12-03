@@ -1,11 +1,19 @@
 """带固定协议出处的电量查询及拓扑回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import unittest
 from unittest.mock import Mock, patch
 
-from providers import battery_queries as queries
-from providers.extra_brands import ExtraBrandsProvider
-from providers.wireless_keyboards import WirelessKeyboardsProvider
+from battdock.providers import battery_queries as queries
+from battdock.providers.extra_brands import ExtraBrandsProvider
+from battdock.providers.wireless_keyboards import WirelessKeyboardsProvider
 
 
 def collection(vid, pid, page, usage, interface=2, product="", suffix=""):
@@ -175,7 +183,7 @@ class DeepBatteryQueriesTests(unittest.TestCase):
         reply = padded([0x20, 1, 0, 64], 32)
         reply[-1] = sum(reply[:-1]) & 255
         self.device.read.return_value = reply
-        with patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)):
+        with patch("battdock.providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)):
             self.assertEqual(WirelessKeyboardsProvider().poll([item]), [])
         self.open.assert_not_called()
         wrong = dict(item, interface_number=4)
@@ -221,7 +229,7 @@ class DeepBatteryQueriesTests(unittest.TestCase):
         self.assertEqual(self.provider.poll([]), [])
 
     def test_comp_x_mouse_is_not_sent_to_legacy_vgn_reader(self):
-        from providers.vgn_provider import VgnCompxProvider
+        from battdock.providers.vgn_provider import VgnCompxProvider
 
         item = collection(0x3554, 0xF508, 0xFF02, 2)
         known_vgn = collection(0x3554, 0xFB3E, 0xFF02, 2)
@@ -231,7 +239,7 @@ class DeepBatteryQueriesTests(unittest.TestCase):
         self.assertEqual(read.call_args.kwargs["hid_snapshot"], [known_vgn])
 
     def test_steelseries_new_variants_use_only_status_query_and_path(self):
-        from providers.steelseries_hid import SteelSeriesHidProvider
+        from battdock.providers.steelseries_hid import SteelSeriesHidProvider
 
         for pid, raw, expected, charging in ((0x2317, [0, 0, 0, 3, 3, 77, 80], 77, False),
                                               (0x22AB, [0, 0, 48, 1, 0, 0, 0], 48, True)):
@@ -240,8 +248,8 @@ class DeepBatteryQueriesTests(unittest.TestCase):
                 item = collection(0x1038, pid, 0xFFC0, 1, 3)
                 self.device.read.side_effect = [raw, []]
                 self.device.write.reset_mock()
-                with (patch("providers.steelseries_hid.get_hid_report_lengths", return_value=(65, 65, 0)),
-                      patch("providers.steelseries_hid.hid_drain")):
+                with (patch("battdock.providers.steelseries_hid.get_hid_report_lengths", return_value=(65, 65, 0)),
+                      patch("battdock.providers.steelseries_hid.hid_drain")):
                     self.assertEqual(provider.poll([dict(item, usage=2)]), [])
                     normal, = provider.poll([item])
                     self.assertEqual((normal.percent, normal.charging, normal.hid_path),
@@ -254,13 +262,13 @@ class DeepBatteryQueriesTests(unittest.TestCase):
                 self.assertEqual([c.args[0][:2] for c in self.device.write.call_args_list], [[0, 0xB0]] * 2)
 
     def test_hyperx_cloud_iii_new_receiver_isolated_and_cached(self):
-        from providers.hyperx_hid import HyperXHidProvider
+        from battdock.providers.hyperx_hid import HyperXHidProvider
 
         provider = HyperXHidProvider()
         unit = collection(0x03F0, 0x0FCC, 0xFF13, 1)
         self.device.read.side_effect = [[0x66, 0x82, 1], [0x66, 0x8A, 1], [0x66, 0x89, 0x10, 1, 90], []]
-        with (patch("providers.hyperx_hid.get_hid_report_lengths", return_value=(62, 62, 0)),
-              patch("providers.hyperx_hid.hid_drain")):
+        with (patch("battdock.providers.hyperx_hid.get_hid_report_lengths", return_value=(62, 62, 0)),
+              patch("battdock.providers.hyperx_hid.hid_drain")):
             self.assertEqual(provider.poll([dict(unit, usage_page=1)]), [])
             reading, = provider.poll([unit])
             self.assertEqual((reading.percent, reading.charging, reading.hid_path), (90, True, unit["path"]))
@@ -271,7 +279,7 @@ class DeepBatteryQueriesTests(unittest.TestCase):
         self.assertEqual(self.device.close.call_count, 2)
 
     def test_hyperx_cloud_core_dts_feature_charge_and_full(self):
-        from providers.hyperx_hid import HyperXHidProvider
+        from battdock.providers.hyperx_hid import HyperXHidProvider
 
         provider = HyperXHidProvider()
         unit = collection(0x0951, 0x173F, 0xFF00, 1)
@@ -282,8 +290,8 @@ class DeepBatteryQueriesTests(unittest.TestCase):
         frame[9] = 6
         frame[11:13] = (4130).to_bytes(2, "little")
         self.device.get_feature_report.side_effect = [link, frame]
-        with (patch("providers.hyperx_hid.get_hid_report_lengths", return_value=(0, 0, 64)),
-              patch("providers.hyperx_hid.hid_drain")):
+        with (patch("battdock.providers.hyperx_hid.get_hid_report_lengths", return_value=(0, 0, 64)),
+              patch("battdock.providers.hyperx_hid.hid_drain")):
             reading, = provider.poll([unit])
         self.assertTrue(reading.full)
         self.assertEqual(reading.percent, 100)

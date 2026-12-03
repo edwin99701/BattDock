@@ -33,11 +33,11 @@
 - **打包方式**：PyInstaller 目录模式（`release/VGNMouseBattery/VGNMouseBattery.exe` + `_internal/`）
 
 ### 模块划分
-- `vgn_battery.py`：`VgnBatteryReader` 线程安全 HID 读取器，封装帧构造（`_make_frame`）、校验和验证（`CHECKSUM_TARGET = 0x55`）、设备列表 `KNOWN_DEVICES` 及连续 3 次无应答的休眠防抖逻辑。
-- `app_config.py`：`AppConfig` 数据类与 JSON 持久化。自动区分源码模式（读取同目录 `config.json`）与冻结打包模式（读取 `%LOCALAPPDATA%\VGNMouseBattery\config.json`），并管理 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 自启键。
-- `mouse_battery_app.py`：主应用控制器 `MouseBatteryApp` 与前端 JS 接口桥 `_JsApi`，负责轮询调度、托盘动态数字图标绘制、主窗口与低电量提醒窗口生命周期及单实例唤醒。
-- `ui/index.html`、`ui/alert.html`：透明液态玻璃风格主面板与低电量提醒浮窗。
-- `assets/app_icon.ico`：运行时应用与托盘基础图标。
+- `src/battdock/vgn_battery.py`：`VgnBatteryReader` 线程安全 HID 读取器，封装帧构造（`_make_frame`）、校验和验证（`CHECKSUM_TARGET = 0x55`）、设备列表 `KNOWN_DEVICES` 及连续 3 次无应答的休眠防抖逻辑。
+- `src/battdock/app_config.py`：`AppConfig` 数据类与 JSON 持久化。自动区分源码模式（读取同目录 `config.json`）与冻结打包模式（读取 `%LOCALAPPDATA%\VGNMouseBattery\config.json`），并管理 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 自启键。
+- `src/battdock/mouse_battery_app.py`：主应用控制器 `MouseBatteryApp` 与前端 JS 接口桥 `_JsApi`，负责轮询调度、托盘动态数字图标绘制、主窗口与低电量提醒窗口生命周期及单实例唤醒。
+- `src/battdock/ui/index.html`、`src/battdock/ui/alert.html`：透明液态玻璃风格主面板与低电量提醒浮窗。
+- `src/battdock/assets/app_icon.ico`：运行时应用与托盘基础图标。
 
 ---
 
@@ -47,9 +47,10 @@
 2. **源码运行**：
    ```powershell
    pip install -r requirements.txt
-   python mouse_battery_app.py
+   $env:PYTHONPATH="src"
+python -m battdock
    ```
-3. **无控制台启动**用现行的 [启动BattDock.vbs](../启动BattDock.vbs)。
+3. **无控制台启动**用现行的 [启动BattDock.vbs](../tools/启动BattDock.vbs)。
 
 ---
 

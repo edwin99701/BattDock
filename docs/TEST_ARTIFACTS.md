@@ -3,11 +3,11 @@
 在包含根目录 `AGENTS.md` 的工作区执行。测试使用 Python 3.12、PyInstaller、Inno Setup 6 和 Windows PowerShell。只跑单测时只需项目 Python 依赖。
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./build_test.ps1 -Version v2.7.8-test.1
-powershell -NoProfile -ExecutionPolicy Bypass -File ./build_test.ps1 -Version v2.7.8-test.2 -Package None
-powershell -NoProfile -ExecutionPolicy Bypass -File ./build_test.ps1 -Version v2.7.8-test.3 -QaScript ./my_qa.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File ./cleanup_test_artifacts.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File ./cleanup_test_artifacts.ps1 -Execute
+powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/build_test.ps1 -Version v2.7.8-test.1
+powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/build_test.ps1 -Version v2.7.8-test.2 -Package None
+powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/build_test.ps1 -Version v2.7.8-test.3 -QaScript ./my_qa.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/cleanup_test_artifacts.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/cleanup_test_artifacts.ps1 -Execute
 ```
 
 `-Package` 支持 `Both`、`Portable`、`Setup`、`None`，默认构建两种包。机器存在多个 Python 或 Inno Setup 时可使用 `-PythonExe` 和 `-IsccExe`。清理默认预览，输出文件数与逻辑大小。
@@ -40,7 +40,7 @@ QA 脚本从仓库根目录启动。入口提供 `BATTDOCK_TEST_RUN`、`BATTDOCK
 - 成功后回收 scratch。保留最近两次实际产出安装包或便携包的成功运行，纯单测通过不会挤占包配额。
 - 最近三次失败保留完整 scratch。较旧失败回收 scratch，保留包、报告、校验记录、日志和证据。需要长期保留的最小复现应在 QA 阶段写入 evidence。
 - 清理只认固定根路径内的版本、时间戳和登记文件。检查所有层级的符号链接、目录联接和重解析点。受保护记录、路径不符、运行占用或删除异常均有输出。
-- 正式发布仍使用原有 `build_release.ps1`。旧式测试目录、现有开发工作树及历史发布目录按现有规则人工核实处理。
+- 正式发布仍使用原有 `tools/build_release.ps1`。旧式测试目录、现有开发工作树及历史发布目录按现有规则人工核实处理。
 
 ## 双工具规则核验
 

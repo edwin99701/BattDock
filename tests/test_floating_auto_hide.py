@@ -1,3 +1,11 @@
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
 import json
 from pathlib import Path
 import tempfile
@@ -5,9 +13,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from app_config import AppConfig, FloatingWidgetConfig, get_floating_config, load_config, save_config
-import floating_widget as fw
-from floating_widget import (
+from battdock.app_config import AppConfig, FloatingWidgetConfig, get_floating_config, load_config, save_config
+from battdock import floating_widget as fw
+from battdock.floating_widget import (
     AUTO_HIDE_COLLAPSE_DELAY_MS,
     AUTO_HIDE_EXPAND_DELAY_MS,
     AUTO_HIDE_PEEK_DIP,
@@ -21,7 +29,7 @@ from floating_widget import (
     resolve_capsule_battery_state,
     snap_floating_position,
 )
-from providers.base import KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+from battdock.providers.base import KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
 
 
 class _FakeTimer:
@@ -93,17 +101,17 @@ class TestFloatingAutoHide(unittest.TestCase):
                 }
             }
             cfg_path.write_text(json.dumps(legacy_payload), encoding="utf-8")
-            with patch("app_config.CONFIG_PATH", cfg_path):
+            with patch("battdock.app_config.CONFIG_PATH", cfg_path):
                 cfg = load_config()
                 fcfg = get_floating_config(cfg)
                 self.assertFalse(fcfg.auto_hide_edge)
                 self.assertEqual((fcfg.x, fcfg.y), (120, 240))
 
-                from mouse_battery_app import MouseBatteryApp
+                from battdock.mouse_battery_app import MouseBatteryApp
 
                 app = MouseBatteryApp(start_hidden=True)
                 app.cfg = cfg
-                with patch("mouse_battery_app.save_config", side_effect=save_config), \
+                with patch("battdock.mouse_battery_app.save_config", side_effect=save_config), \
                      patch.object(app, "_push_state_to_ui"), \
                      patch.object(app, "_update_tray_visual"), \
                      patch.object(app, "_refresh_tray_menu"), \
@@ -116,7 +124,7 @@ class TestFloatingAutoHide(unittest.TestCase):
                 reloaded = load_config()
                 self.assertFalse(get_floating_config(reloaded).auto_hide_edge)
 
-        settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        settings_html = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertIn("左右贴边自动隐藏", settings_html)
         self.assertIn("toggleFloating('auto_hide_edge')", settings_html)
         self.assertIn("sw-fltAutoHide", settings_html)

@@ -30,13 +30,13 @@ import winreg
 
 from PIL import Image, ImageDraw, ImageFont
 
-from app_config import detect_windows_light_taskbar
-from device_icons import (
+from .app_config import detect_windows_light_taskbar
+from .device_icons import (
     canonical_device_icon_kind,
     render_custom_or_device_icon_pil,
     render_taskbar_icon_or_custom_pil,
 )
-from floating_widget import (
+from .floating_widget import (
     SW_HIDE,
     SW_SHOWNOACTIVATE,
     _apply_layered_bitmap_ui,
@@ -46,8 +46,8 @@ from floating_widget import (
     resolve_winforms_font_family,
     set_window_topmost_noactivate,
 )
-from providers.base import KIND_OTHER, has_retained_sleep_battery
-from tray_hover_popup import get_tray_display_percent, get_tray_live_percent
+from .providers.base import KIND_OTHER, has_retained_sleep_battery
+from .tray_hover_popup import get_tray_display_percent, get_tray_live_percent
 
 # 极简无电池框排版常量（逻辑 DIP）
 STRIP_MAX_DEVICES = 4

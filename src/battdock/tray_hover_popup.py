@@ -30,8 +30,8 @@ from typing import Any, Callable, Optional
 
 from PIL import Image, ImageDraw, ImageFont
 
-from device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
-from floating_widget import (
+from .device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
+from .floating_widget import (
     SW_HIDE,
     SW_SHOWNOACTIVATE,
     apply_non_activating_tool_style,
@@ -44,7 +44,7 @@ from floating_widget import (
     set_layered_window_alpha,
     set_window_topmost_noactivate,
 )
-from providers.base import KIND_OTHER, has_retained_battery, has_retained_sleep_battery
+from .providers.base import KIND_OTHER, has_retained_battery, has_retained_sleep_battery
 
 # 统一 Windows 原生紧凑状态面板视觉规范常量（逻辑 DIP）
 POPUP_MIN_WIDTH_DIP = 195
@@ -155,7 +155,7 @@ def build_tray_hover_rows(
     custom_icons: Optional[dict[str, str]] = None,
 ) -> list[TrayHoverRow]:
     """将统一设备管理层的 DeviceBattery 列表转换为单行紧凑悬停浮层行列表。"""
-    from providers.device_naming import resolve_tray_hover_device_names
+    from .providers.device_naming import resolve_tray_hover_device_names
 
     hidden = hidden_ids or set()
     held_percents = held_mouse_percents or {}

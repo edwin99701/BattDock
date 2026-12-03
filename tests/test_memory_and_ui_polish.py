@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import io
 import json
 import re
@@ -20,16 +28,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app_config import AppConfig, set_device_pref
-import device_icons as di
-import floating_widget as fw
-import mouse_battery_app as mba
-from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_SPEAKER
-from providers.device_naming import format_alert_device_name, format_main_device_name
-from providers.manager import DeviceManager
-import tray_hover_popup as thp
-
-
+from battdock.app_config import AppConfig, set_device_pref
+from battdock import device_icons as di
+from battdock import floating_widget as fw
+from battdock import mouse_battery_app as mba
+from battdock.providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_SPEAKER
+from battdock.providers.device_naming import format_alert_device_name, format_main_device_name
+from battdock.providers.manager import DeviceManager
+from battdock import tray_hover_popup as thp
 class TestBackgroundMemorySlimming(unittest.TestCase):
     def _make_stub_app(self) -> mba.MouseBatteryApp:
         with patch.object(mba, "load_config", return_value=AppConfig()):
@@ -82,7 +88,7 @@ class TestBackgroundMemorySlimming(unittest.TestCase):
         self.assertTrue(any("onCustomIconPickDone" in c.args[1] for c in mock_eval.call_args_list))
 
         # 确认主源码中不再存在主进程内 WinForms.OpenFileDialog 调用
-        src = (ROOT / "mouse_battery_app.py").read_text(encoding="utf-8")
+        src = (ROOT / "src" / "battdock" / "mouse_battery_app.py").read_text(encoding="utf-8")
         self.assertNotIn("WinForms.OpenFileDialog", src)
 
     def test_supported_devices_catalog_lazy_loaded_via_bridge_and_released_on_close(self):
@@ -95,7 +101,7 @@ class TestBackgroundMemorySlimming(unittest.TestCase):
         total_items = sum(len(g.get("items", [])) for g in catalog)
         self.assertGreaterEqual(total_items, 200)
 
-        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("const BRAND_CATALOG = [", html)
         self.assertIn("get_supported_devices_catalog", html)
         self.assertIn("function releaseSupportedCatalog()", html)
@@ -196,7 +202,7 @@ class TestBackgroundMemorySlimming(unittest.TestCase):
 class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
     def test_manual_recognition_panel_copy_dedup_and_speaker_kind(self):
         """验证手动识别面板移除灰框、精简按钮、去重复制按钮、补全音箱并支持 speaker 探测。"""
-        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("manual-safety-note", html)
         self.assertNotIn("已过滤系统虚拟 HID，仅执行安全只读探测。", html)
         self.assertNotIn("只读探测并添加", html)
@@ -241,7 +247,7 @@ class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
             "brand": "JBL",
             "connection_mode": "蓝牙",
         }
-        with patch("providers.manager.query_windows_bluetooth_pnp_batteries", return_value=[]):
+        with patch("battdock.providers.manager.query_windows_bluetooth_pnp_batteries", return_value=[]):
             res = mgr.probe_manual_candidate(cand, kind=KIND_SPEAKER)
         self.assertEqual(res["rule"]["kind"], KIND_SPEAKER)
         self.assertEqual(res["message"], "暂不支持读取电量")
@@ -262,7 +268,7 @@ class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
 
         done = threading.Event()
         with tempfile.TemporaryDirectory() as tmp:
-            import app_config
+            from battdock import app_config
             cfg_path = Path(tmp) / "config.json"
             with patch.object(app_config, "CONFIG_PATH", cfg_path), \
                  patch.object(app.manager, "probe_manual_candidate", return_value=res), \
@@ -278,7 +284,7 @@ class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
 
     def test_tier_threshold_dropdowns_presets_and_legacy_custom_value_compat(self):
         """验证三级阈值改用统一 cselect 下拉框，预设完整且自动保留老配置非预设数值。"""
-        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         alerts_block = html.split('id="page-alerts"', 1)[1].split("</section>", 1)[0]
         for idx in (0, 1, 2):
             self.assertIn(f'id="cs-tier-{idx}"', alerts_block)

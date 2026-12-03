@@ -1,10 +1,18 @@
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
 from types import SimpleNamespace
 import threading
 import time
 import unittest
 from unittest.mock import patch
 
-from floating_widget import DesktopFloatingWidget
+from battdock.floating_widget import DesktopFloatingWidget
 
 
 class Event:
@@ -86,7 +94,7 @@ class TestFloatingDrag(unittest.TestCase):
             self.assertEqual(len(saved), 5)
 
     def test_position_save_and_view_sync_run_off_caller_thread(self):
-        from mouse_battery_app import MouseBatteryApp
+        from battdock.mouse_battery_app import MouseBatteryApp
 
         app = MouseBatteryApp(start_hidden=True)
         caller = threading.get_ident()
@@ -97,7 +105,7 @@ class TestFloatingDrag(unittest.TestCase):
             threads.append(threading.get_ident())
             done.set()
 
-        with patch("mouse_battery_app.save_config", side_effect=lambda _cfg: threads.append(threading.get_ident())), \
+        with patch("battdock.mouse_battery_app.save_config", side_effect=lambda _cfg: threads.append(threading.get_ident())), \
              patch.object(app, "_push_state_to_ui", side_effect=push):
             app._on_floating_position_saved(123, 456)
             self.assertEqual(app.cfg.floating["x"], 123)
@@ -109,8 +117,8 @@ class TestFloatingDrag(unittest.TestCase):
     def test_concurrent_position_updates_keep_latest_position_and_device_preferences(self):
         import tempfile
         from pathlib import Path
-        from app_config import load_config, save_config
-        from mouse_battery_app import MouseBatteryApp
+        from battdock.app_config import load_config, save_config
+        from battdock.mouse_battery_app import MouseBatteryApp
 
         app = MouseBatteryApp(start_hidden=True)
         app.cfg.device_prefs = {"qa": {"alias": "已保存别名", "order": 7}}
@@ -128,8 +136,8 @@ class TestFloatingDrag(unittest.TestCase):
                 latest.set()
 
         with tempfile.TemporaryDirectory() as area, \
-             patch("app_config.CONFIG_PATH", Path(area) / "config.json"), \
-             patch("mouse_battery_app.save_config", side_effect=controlled_save), \
+             patch("battdock.app_config.CONFIG_PATH", Path(area) / "config.json"), \
+             patch("battdock.mouse_battery_app.save_config", side_effect=controlled_save), \
              patch.object(app, "_push_state_to_ui", side_effect=pushed):
             try:
                 app._on_floating_position_saved(100, 200)
@@ -193,7 +201,7 @@ class TestFloatingDrag(unittest.TestCase):
         widget.sync = orig_sync
 
     def test_flush_floating_position_recovers_after_exception_and_preserves_coords_on_lock_toggle(self):
-        from mouse_battery_app import MouseBatteryApp
+        from battdock.mouse_battery_app import MouseBatteryApp
 
         app = MouseBatteryApp(start_hidden=True)
         calls = []
@@ -205,7 +213,7 @@ class TestFloatingDrag(unittest.TestCase):
                 raise RuntimeError("transient disk busy")
             done.set()
 
-        with patch("mouse_battery_app.save_config", side_effect=flaky_save), \
+        with patch("battdock.mouse_battery_app.save_config", side_effect=flaky_save), \
              patch.object(app, "_push_state_to_ui"), \
              patch.object(app, "_update_tray_visual"), \
              patch.object(app, "_refresh_tray_menu"), \

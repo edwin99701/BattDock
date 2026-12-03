@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import json
 import os
 from pathlib import Path
@@ -21,14 +29,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import app_config
-from app_config import AppConfig, get_device_pref, set_device_pref, upsert_manual_device_rule
-import brand
-import device_icons as di
-import mouse_battery_app as mba
-import updater
-
-
+from battdock import app_config
+from battdock.app_config import AppConfig, get_device_pref, set_device_pref, upsert_manual_device_rule
+from battdock import brand
+from battdock import device_icons as di
+from battdock import mouse_battery_app as mba
+from battdock import updater
 def _run_ps_updater(script_text: str, ps_path: Path) -> subprocess.CompletedProcess[str]:
     ps_path.write_text(script_text, encoding="utf-8-sig")
     return subprocess.run(
@@ -109,6 +115,9 @@ class TestUpdaterZeroResidueAndRollback(unittest.TestCase):
             self.assertEqual(json.loads((target_dir / "config.json").read_text(encoding="utf-8"))["theme"], "dark")
             self.assertEqual((target_dir / "custom_icons" / "avatar.png").read_bytes(), b"png-avatar")
             self.assertEqual((target_dir / "user_notes.txt").read_text(encoding="utf-8"), "keep-me")
+            # 更新脚本末尾会重新拉起目标程序；等待其退出后再让 TemporaryDirectory 回收，
+            # 避免 Windows 上刚启动的 cmd.exe 桩程序短暂占用 BattDock.exe 造成偶发清理失败。
+            time.sleep(1.5)
 
     @unittest.skipUnless(sys.platform == "win32", "PowerShell 更新脚本实跑仅在 Windows 下执行")
     def test_failed_update_rolls_back_completely_and_cleans_temp_artifacts(self):

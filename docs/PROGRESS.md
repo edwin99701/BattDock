@@ -19,22 +19,24 @@
 
 ## 二、最近完成的工作与 Bug 修复
 
-- **v3.1.1 项目主页整理**。精简中英文 README，使用 [v3.1.1 正式版实机截图](screenshots/v3.1.1/)。维护资料归入 `docs/`，源码入口使用 [启动BattDock.vbs](../启动BattDock.vbs)。[第三方许可](../THIRD_PARTY_LICENSES.md)仍由根目录供程序和打包读取。
+- **源码 / 构建脚本彻底收拢与主页截图更新（分支 `refactor/v311-layout-and-tight-screenshots`）**。应用源码与运行时资源统一迁入 `src/battdock/`，构建、测试、安装器与启动器迁入 `tools/`；根目录仅保留 14 项入口文件与目录。同步修正包内相对导入、PyInstaller 入口/打包参数、Inno Setup、测试路径与文档链接，并用 6 张纯界面截图替换主页旧图。
+
+- **v3.1.1 项目主页整理**。精简中英文 README，使用 [v3.1.1 正式版实机截图](screenshots/v3.1.1/)。维护资料归入 `docs/`，源码入口使用 [启动BattDock.vbs](../tools/启动BattDock.vbs)。[第三方许可](../THIRD_PARTY_LICENSES.md)仍由根目录供程序和打包读取。
 
 - **BattDock v3.1.1 正式发布（2026-12-03）**：
-  - **外设支持扩充至 478 项 / 789 个独立 VID:PID（[providers/](../providers/)、[SUPPORTED_DEVICES.md](../SUPPORTED_DEVICES.md)、[ui/supported_devices.json](../ui/supported_devices.json)）**：合入 RK R98Pro V2、RK MG6 Pro、Ninjutso Sora V3、CROCIRIS X7、Darmoshark N5、Waizowl OGM 8K、Motospeed X6、Vancer Akitsu 系列及此前增补外设，覆盖 72 个品牌分组、478 个条目与 789 个独立 VID:PID（新增条目均为协议已实现，待真机验证）。
-  - **在线更新引擎跨节点断点续传与秒级取消（[updater.py](../updater.py)、[mouse_battery_app.py](../mouse_battery_app.py)、[ui/index.html](../ui/index.html)）**：单流写入统一 `.part` 文件并跨节点 `Range` 续传不回零；并发测速总耗时严格封顶 `2.5s` 且 GitHub 直连与国内镜像平等竞速；连接 `3s` / 停滞 `4s` 及 `< 85%` 持续 `6s < 80 KB/s` 无感切源；前端展示 `% · 速率` 与「浏览器下载」兜底，取消下载即时强关活跃连接并显示「正在取消…」。
-  - **三段式右键菜单与 UI 精修（[mouse_battery_app.py](../mouse_battery_app.py)、[ui/index.html](../ui/index.html)）**：托盘与任务栏电量条共用三段式右键菜单并新增「任务栏常显电量条」勾选开关（正式版隐藏「测试低电量弹窗」）；统一更新图标为细线圆形箭头，外观设置隐藏冗余的「托盘悬停显示电量」开关并移除冗余更新文案套话。
-  - **可选任务栏常显电量条（[taskbar_strip.py](../taskbar_strip.py)、[device_icons.py](../device_icons.py)）**：纯透明无底框与 4x 超采样柔和悬停微底色、全端一致精致修长实心图标（含 16×16 清晰键盘图标与原色圆角自定义头像）+ 2x 超采样 SemiBold 百分比与绿色充电小闪电；开启自动隐藏重复托盘图标并在关闭/避让时先恢复托盘实现零空档「秒回填」（`40–420ms` 快速贴齐 + 380ms 通知区变化监测）；双通道检测并避让 QQ 音乐任务栏模式 / 任务栏歌词 / DeskBand 等第三方任务栏插件，点击 `^` 托盘箭头后 380ms 内自动浮回上方，遵循 Direct3D 全屏自动隐藏与退出零句柄泄漏。
-  - **双模合卡、全端休眠保电量与充电免动鼠标识别（[providers/manager.py](../providers/manager.py)、[vgn_battery.py](../vgn_battery.py)、[providers/bluetooth_provider.py](../providers/bluetooth_provider.py)）**：同一外设有线 + 2.4G 自动合卡并继承偏好；VGN 2.4G 静止无应答归类为正常休眠且全端持续保留上次有效电量；插线/电源变化清零退避且无线休眠最大探测上限缩短至 `45s`；过滤从未读到电量的插电蓝牙音箱，四重硬件识别蓝牙键盘（CoD / 子节点提示 / 蓝牙 HID Usage / 型号词）。
-  - **紧凑悬停浮层、单设备三级开关同步与提醒隔离（[tray_hover_popup.py](../tray_hover_popup.py)、[app_config.py](../app_config.py)、[ui/index.html](../ui/index.html)）**：悬停浮层紧凑单行重构；设备管理「独立提醒阈值 → 自定义」全面同步「电量提醒」页文案、Fluent 下拉选项与每级独立开关，并补齐全局页三级开关实现；正式版自动隐藏测试提醒入口且测试状态严格隔离。
-  - **在线更新全覆盖零残留与启动自愈扫尾（[updater.py](../updater.py)、[mouse_battery_app.py](../mouse_battery_app.py)）**：升级成功、失败回滚或取消后 100% 清理临时压缩包、分片、解压目录、脚本与回滚目录；新版启动后执行严格白名单扫尾清理中断遗留目录与旧版 `VGNMouseBattery.lnk`，绝不触碰用户配置与自定义图标。
+  - **外设支持扩充至 478 项 / 789 个独立 VID:PID（[providers/](../src/battdock/providers/)、[SUPPORTED_DEVICES.md](../SUPPORTED_DEVICES.md)、[ui/supported_devices.json](../src/battdock/ui/supported_devices.json)）**：合入 RK R98Pro V2、RK MG6 Pro、Ninjutso Sora V3、CROCIRIS X7、Darmoshark N5、Waizowl OGM 8K、Motospeed X6、Vancer Akitsu 系列及此前增补外设，覆盖 72 个品牌分组、478 个条目与 789 个独立 VID:PID（新增条目均为协议已实现，待真机验证）。
+  - **在线更新引擎跨节点断点续传与秒级取消（[updater.py](../src/battdock/updater.py)、[mouse_battery_app.py](../src/battdock/mouse_battery_app.py)、[ui/index.html](../src/battdock/ui/index.html)）**：单流写入统一 `.part` 文件并跨节点 `Range` 续传不回零；并发测速总耗时严格封顶 `2.5s` 且 GitHub 直连与国内镜像平等竞速；连接 `3s` / 停滞 `4s` 及 `< 85%` 持续 `6s < 80 KB/s` 无感切源；前端展示 `% · 速率` 与「浏览器下载」兜底，取消下载即时强关活跃连接并显示「正在取消…」。
+  - **三段式右键菜单与 UI 精修（[mouse_battery_app.py](../src/battdock/mouse_battery_app.py)、[ui/index.html](../src/battdock/ui/index.html)）**：托盘与任务栏电量条共用三段式右键菜单并新增「任务栏常显电量条」勾选开关（正式版隐藏「测试低电量弹窗」）；统一更新图标为细线圆形箭头，外观设置隐藏冗余的「托盘悬停显示电量」开关并移除冗余更新文案套话。
+  - **可选任务栏常显电量条（[taskbar_strip.py](../src/battdock/taskbar_strip.py)、[device_icons.py](../src/battdock/device_icons.py)）**：纯透明无底框与 4x 超采样柔和悬停微底色、全端一致精致修长实心图标（含 16×16 清晰键盘图标与原色圆角自定义头像）+ 2x 超采样 SemiBold 百分比与绿色充电小闪电；开启自动隐藏重复托盘图标并在关闭/避让时先恢复托盘实现零空档「秒回填」（`40–420ms` 快速贴齐 + 380ms 通知区变化监测）；双通道检测并避让 QQ 音乐任务栏模式 / 任务栏歌词 / DeskBand 等第三方任务栏插件，点击 `^` 托盘箭头后 380ms 内自动浮回上方，遵循 Direct3D 全屏自动隐藏与退出零句柄泄漏。
+  - **双模合卡、全端休眠保电量与充电免动鼠标识别（[providers/manager.py](../src/battdock/providers/manager.py)、[vgn_battery.py](../src/battdock/vgn_battery.py)、[providers/bluetooth_provider.py](../src/battdock/providers/bluetooth_provider.py)）**：同一外设有线 + 2.4G 自动合卡并继承偏好；VGN 2.4G 静止无应答归类为正常休眠且全端持续保留上次有效电量；插线/电源变化清零退避且无线休眠最大探测上限缩短至 `45s`；过滤从未读到电量的插电蓝牙音箱，四重硬件识别蓝牙键盘（CoD / 子节点提示 / 蓝牙 HID Usage / 型号词）。
+  - **紧凑悬停浮层、单设备三级开关同步与提醒隔离（[tray_hover_popup.py](../src/battdock/tray_hover_popup.py)、[app_config.py](../src/battdock/app_config.py)、[ui/index.html](../src/battdock/ui/index.html)）**：悬停浮层紧凑单行重构；设备管理「独立提醒阈值 → 自定义」全面同步「电量提醒」页文案、Fluent 下拉选项与每级独立开关，并补齐全局页三级开关实现；正式版自动隐藏测试提醒入口且测试状态严格隔离。
+  - **在线更新全覆盖零残留与启动自愈扫尾（[updater.py](../src/battdock/updater.py)、[mouse_battery_app.py](../src/battdock/mouse_battery_app.py)）**：升级成功、失败回滚或取消后 100% 清理临时压缩包、分片、解压目录、脚本与回滚目录；新版启动后执行严格白名单扫尾清理中断遗留目录与旧版 `VGNMouseBattery.lnk`，绝不触碰用户配置与自定义图标。
 
 - **BattDock v3.0.0 正式发布（2026-12-02）**：
   - **单窗口双视图 Fluent 极简 UI**：合并设置窗口至单一无边框直角窗口（`800×520`），采用 WinUI 3 弹性蓝色导航条、一屏设置布局、全端无衬线等宽对齐数字、统一三级阈值下拉框、精简手动识别面板及无按钮极简低电量弹窗，主页面与弹窗自动裁剪冗余名称后缀。
   - **后台常驻内存无损瘦身**：原生文件选框通过 `BattDock.exe --pick-icon-dialog` 短命子进程隔离（零 Shell/网盘 DLL 滞留）；支持设备清单外置 `ui/supported_devices.json` 按需懒加载与释放；隐藏至托盘 3 秒及静默启动完成后清理缓存并修剪工作集（实测 Win11 后台主进程 Working Set 由 `113.32 MB` 降至 `10.01 MB`）。
   - **自定义图标、蓝牙音箱与托盘三样式**：新增 `earbuds.svg` / `speaker.svg`，支持 6 种内置图标与本地图片裁切上传；托盘支持「横向电池 / 竖向电池 / 纯数字」三种样式切换。
-  - **外设适配扩充与代码清单双向对齐**：集成 133 个 HID VID:PID 主动只读查询、Barracuda X (2022) YS-Tech、AirPods 5 / Powerbeats Fit、AULA / Lofree / WEIKAV / VGN / MCHOSE / Logitech G915 USB 等无线键盘鼠标及蓝牙音箱自动识别，并通过 `python -m providers.supported_devices` 双向同步文档与前端清单（60 品牌 / 449 项匹配条目）。
+  - **外设适配扩充与代码清单双向对齐**：集成 133 个 HID VID:PID 主动只读查询、Barracuda X (2022) YS-Tech、AirPods 5 / Powerbeats Fit、AULA / Lofree / WEIKAV / VGN / MCHOSE / Logitech G915 USB 等无线键盘鼠标及蓝牙音箱自动识别，并通过 `$env:PYTHONPATH="src"; python -m battdock.providers.supported_devices` 双向同步文档与前端清单（60 品牌 / 449 项匹配条目）。
 - **BattDock v2.8.0 正式发布（2026-12-01）**：
   - 在线更新下载引擎：刷新国内加速镜像池、真实分片带宽测速排序、纯标准库 4 线程 `Range` 并发分片下载（不支持自动退回单流）与连续 5 秒低于 `150 KB/s` 低速熔断切源；
   - 窗口隔离与悬浮窗体验：根治 Win10 同名资源管理器标题栏被误伤问题，新增悬浮窗左右贴边自动隐藏（无大灰框极细液面胶囊条、移入滑出、开关即时吸附与原位恢复）并保持重复拖动防卡死与全屏避让；
@@ -48,7 +50,7 @@
 - **按需托盘悬停浮层与快照同步（`tray_hover_popup.py`、`tray_icon.py`）**：托盘图标与可见悬停浮层共享同一设备快照与有效电量判断；普通设备行显示统一黑白实心图标、完整名称（别名优先）和右对齐百分比（保留三级预警色），充电/已充满/休眠/离线/未知/过期等特殊状态按需增显一行状态文字；多设备按行内容动态计高，修复进入浮层后共享 Win32 坐标类型冲突。
 - **多设备桌面悬浮窗视觉统一（`floating_widget.py`）**：单表面双缓冲紧凑行距与固定电量列，保留单设备及多设备与对齐设备名的圆角进度条，按任务栏工作区 DPI 计算窗口尺寸。
 - **主页面充电标识对齐与轻柔呼吸动效（`ui/index.html`、`ui/common.css`）**：主页面充电闪电与状态文字、百分比垂直居中对齐，分体耳机充电标识统一闪电图形；自动监控开启时底部绿点轻柔呼吸、充电闪电同步呼吸，暂停/充满/隐藏/关闭界面动画/系统减少动画时保持静态。
-- **发布构建安全升级（`build_release.ps1`、`installer/BattDock.iss`）**：移除构建脚本递归删除命令，改用全新独立构建与产物目录，完整保留全部历史正式资产。
+- **发布构建安全升级（`tools/build_release.ps1`、`tools/installer/BattDock.iss`）**：移除构建脚本递归删除命令，改用全新独立构建与产物目录，完整保留全部历史正式资产。
 
 ### 2. BattDock v2.7.6 系统托盘动态电池图标重构与悬停紧凑电量浮层
 - **极简线条动态电池托盘图标**：保留原生 Win32 `TrayIconController` 与 `uID=0` 置顶兼容，重绘透明底极简横向圆角电池图标，自适应 Windows 10/11 浅/深色任务栏（`SystemUsesLightTheme`）与当前任务栏 DPI 小图标尺寸（16/20/24/28/32px）。
@@ -72,7 +74,7 @@
 
 | 验证级别 | 当前状态 | 详情 |
 | :--- | :--- | :--- |
-| **代码检查通过** | 通过 | 已完成 `floating_widget.py`、`tray_icon.py`、`tray_hover_popup.py`、`taskbar_strip.py`、`device_icons.py`、`mouse_battery_app.py`、`updater.py`、`ui/index.html`、`ui/common.css`、`ui/supported_devices.json`、`providers/*`、`brand.py`、`build_release.ps1`、`installer/BattDock.iss` 及项目文档核查 |
+| **代码检查通过** | 通过 | 已完成 `floating_widget.py`、`tray_icon.py`、`tray_hover_popup.py`、`taskbar_strip.py`、`device_icons.py`、`mouse_battery_app.py`、`updater.py`、`ui/index.html`、`ui/common.css`、`ui/supported_devices.json`、`providers/*`、`brand.py`、`tools/build_release.ps1`、`tools/installer/BattDock.iss` 及项目文档核查 |
 | **自动化测试通过** | **281 / 281 全部通过** | 覆盖核心生命周期、托盘三样式、自定义图标、任务栏常显电量条、休眠保电量与双模合卡、单设备三级开关同步、三段式右键菜单、478 项 / 789 VID:PID 外设匹配与单流跨节点断点续传更新引擎 |
 | **本机实际运行通过** | 通过（Windows 11 x64） | 正式 EXE 构建启动、托盘注册与退出清理及全套发布产物 SHA-256 与 ZIP 结构一致性校验通过 |
 | **用户实测通过** | 已批准 `v3.1.1` 发布 | 用户已完成前序实机验收，并在检查 `v3.1.1-test.2` 改动后明确批准正式发布 `v3.1.1` |

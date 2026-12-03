@@ -1,11 +1,19 @@
 """本轮市售外设的实测报文字段与共用接收器回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import unittest
 from unittest.mock import Mock, patch
 
-from providers import battery_queries as queries
-from providers.extra_brands import ExtraBrandsProvider
-from providers.manager import DeviceManager
+from battdock.providers import battery_queries as queries
+from battdock.providers.extra_brands import ExtraBrandsProvider
+from battdock.providers.manager import DeviceManager
 from test_deep_battery_queries import collection, descriptor, padded
 
 
@@ -64,7 +72,7 @@ class FollowupDeviceTests(unittest.TestCase):
                          [rk_reply(5, [])] * 3 + [rk_reply(0x4A, [])] + [rk_reply(5, [])] * 3)
 
     def test_rk_shared_pid_requires_output_descriptor_and_never_overrides_name(self):
-        from providers.device_naming import normalize_device_display_name
+        from battdock.providers.device_naming import normalize_device_display_name
 
         self.io(20, 0x12)
         unit = collection(0x258A, 0x0233, 0xFF02, 2)

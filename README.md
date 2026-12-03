@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app_logo.png" alt="BattDock" width="84" height="84">
+  <img src="src/battdock/assets/app_logo.png" alt="BattDock" width="84" height="84">
 </p>
 
 <h1 align="center">BattDock</h1>
@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/v3.1.1/hero-dark-taskbar.png"><img src="docs/screenshots/v3.1.1/hero-dark-taskbar.png" alt="深色主窗口与 Windows 任务栏常显电量条" width="960"></a><br>
-  <sub>BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)</sub>
+  <a href="docs/screenshots/v3.1.1/main-dark.png"><img src="docs/screenshots/v3.1.1/main-dark.png" alt="BattDock 深色主窗口" width="800"></a><br>
+  <sub>BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 80%)</sub>
 </p>
 
 ## 核心功能
@@ -44,39 +44,39 @@ Fluent 单窗口支持浅色、深色和跟随系统。可从 6 类内置图标�
 
 ## 实机截图
 
+<p align="center">
+  <a href="docs/screenshots/v3.1.1/main-light.png"><img src="docs/screenshots/v3.1.1/main-light.png" alt="BattDock 浅色主窗口" width="800"></a><br>
+  <sub>浅色主窗口</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/light-main-floating.png"><img src="docs/screenshots/v3.1.1/light-main-floating.png" alt="浅色主窗口与桌面悬浮窗" width="440"></a><br>
-      <sub>浅色主窗口与桌面悬浮窗</sub>
+      <a href="docs/screenshots/v3.1.1/taskbar-hover-dark.png"><img src="docs/screenshots/v3.1.1/taskbar-hover-dark.png" alt="深色托盘悬停浮层与任务栏电量条" width="220"></a><br>
+      <sub>深色托盘悬停浮层</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/dark-settings-hover.png"><img src="docs/screenshots/v3.1.1/dark-settings-hover.png" alt="深色设置与托盘悬停浮层" width="440"></a><br>
-      <sub>深色设置与托盘悬停浮层</sub>
+      <a href="docs/screenshots/v3.1.1/taskbar-hover-light.png"><img src="docs/screenshots/v3.1.1/taskbar-hover-light.png" alt="浅色托盘悬停浮层与任务栏电量条" width="220"></a><br>
+      <sub>浅色托盘悬停浮层</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary>查看其余 3 张实机截图</summary>
+<summary>查看设备管理截图</summary>
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/dark-settings-devices.png"><img src="docs/screenshots/v3.1.1/dark-settings-devices.png" alt="深色设备管理" width="440"></a><br>
-      <sub>深色设备管理</sub>
+      <a href="docs/screenshots/v3.1.1/settings-devices-dark.png"><img src="docs/screenshots/v3.1.1/settings-devices-dark.png" alt="深色设置页 · 设备管理" width="440"></a><br>
+      <sub>深色设置页 · 设备管理</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/light-settings-devices.png"><img src="docs/screenshots/v3.1.1/light-settings-devices.png" alt="浅色设备管理" width="440"></a><br>
-      <sub>浅色设备管理</sub>
+      <a href="docs/screenshots/v3.1.1/settings-devices-light.png"><img src="docs/screenshots/v3.1.1/settings-devices-light.png" alt="浅色设置页 · 设备管理" width="440"></a><br>
+      <sub>浅色设置页 · 设备管理</sub>
     </td>
   </tr>
 </table>
-
-<p align="center">
-  <a href="docs/screenshots/v3.1.1/dark-floating-widget.png"><img src="docs/screenshots/v3.1.1/dark-floating-widget.png" alt="深色桌面悬浮窗与任务栏电量条" width="960"></a><br>
-  <sub>深色桌面悬浮窗与任务栏电量条</sub>
-</p>
 </details>
 
 ## 设备兼容性

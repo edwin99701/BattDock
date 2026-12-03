@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import json
 import sys
 import time
@@ -12,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from providers import (
+from battdock.providers import (
     BatteryProvider,
     BluetoothBatteryProvider,
     DeviceBattery,
@@ -26,8 +34,8 @@ from providers import (
     parse_airpods_continuity,
     sanitize_device_reading,
 )
-from providers.corsair_hid import parse_bragi_property, parse_corsair_void_reply
-from providers.extra_brands import (
+from battdock.providers.corsair_hid import parse_bragi_property, parse_corsair_void_reply
+from battdock.providers.extra_brands import (
     build_sony_inzone_request,
     parse_asus_cetra_speednova,
     parse_asus_keyboard_reply,
@@ -38,17 +46,17 @@ from providers.extra_brands import (
     parse_sony_inzone_buds,
     parse_sony_inzone_h5,
 )
-from providers.hyperx_hid import (
+from battdock.providers.hyperx_hid import (
     parse_hyperx_alpha_battery,
     parse_hyperx_cloud2_hp,
     parse_hyperx_ngenuity2_heartbeat,
     parse_hyperx_universal_battery,
 )
-from providers.logitech_hidpp import G533_CURVE, parse_hidpp_battery, parse_logitech_headset_voltage
-from providers.razer_hid import build_razer_request, parse_razer_reply, raw_razer_level_to_percent
-from providers.steelseries_hid import parse_steelseries_headset, parse_steelseries_mouse
-from providers.vgn_provider import parse_mchose_feature_reply
-from vgn_battery import _is_valid_battery_reply, _make_frame
+from battdock.providers.logitech_hidpp import G533_CURVE, parse_hidpp_battery, parse_logitech_headset_voltage
+from battdock.providers.razer_hid import build_razer_request, parse_razer_reply, raw_razer_level_to_percent
+from battdock.providers.steelseries_hid import parse_steelseries_headset, parse_steelseries_mouse
+from battdock.providers.vgn_provider import parse_mchose_feature_reply
+from battdock.vgn_battery import _is_valid_battery_reply, _make_frame
 
 
 class TestVgnAndCompx(unittest.TestCase):
@@ -106,14 +114,14 @@ class TestUpstreamDeviceSync(unittest.TestCase):
     def test_razer_cobra_reads_battery_and_charge_and_remains_present_on_failure(self) -> None:
         from unittest.mock import patch
 
-        from providers.razer_hid import RazerHidProvider
+        from battdock.providers.razer_hid import RazerHidProvider
 
         for pid in (0x00DA, 0x00DB):
             with (
                 self.subTest(pid=pid),
-                patch("providers.razer_hid.hid.device") as hid_device,
-                patch("providers.razer_hid.get_hid_report_lengths", return_value=(0, 0, 91)),
-                patch("providers.razer_hid.time.sleep"),
+                patch("battdock.providers.razer_hid.hid.device") as hid_device,
+                patch("battdock.providers.razer_hid.get_hid_report_lengths", return_value=(0, 0, 91)),
+                patch("battdock.providers.razer_hid.time.sleep"),
             ):
                 provider = RazerHidProvider()
                 dev = hid_device.return_value
@@ -145,12 +153,12 @@ class TestUpstreamDeviceSync(unittest.TestCase):
     def test_razer_replaceable_battery_sends_only_level_query(self) -> None:
         from unittest.mock import patch
 
-        from providers.razer_hid import RazerHidProvider
+        from battdock.providers.razer_hid import RazerHidProvider
 
         with (
-            patch("providers.razer_hid.hid.device") as hid_device,
-            patch("providers.razer_hid.get_hid_report_lengths", return_value=(0, 0, 91)),
-            patch("providers.razer_hid.time.sleep"),
+            patch("battdock.providers.razer_hid.hid.device") as hid_device,
+            patch("battdock.providers.razer_hid.get_hid_report_lengths", return_value=(0, 0, 91)),
+            patch("battdock.providers.razer_hid.time.sleep"),
         ):
             dev = hid_device.return_value
             dev.send_feature_report.return_value = 91
@@ -170,7 +178,7 @@ class TestUpstreamDeviceSync(unittest.TestCase):
     def test_audeze_new_pids_only_query_documented_collection(self) -> None:
         from unittest.mock import patch
 
-        from providers.wireless_headsets import WirelessHeadsetsProvider
+        from battdock.providers.wireless_headsets import WirelessHeadsetsProvider
 
         models = (
             (0x4B1E, 0, "Audeze Maxwell", "有线"),
@@ -179,10 +187,10 @@ class TestUpstreamDeviceSync(unittest.TestCase):
         for pid, interface, name, connection in models:
             with (
                 self.subTest(pid=pid),
-                patch("providers.wireless_headsets.hid.device") as hid_device,
-                patch("providers.wireless_headsets.get_hid_report_lengths", return_value=(62, 62, 0)),
-                patch("providers.wireless_headsets.get_hid_input_report") as input_report,
-                patch("providers.wireless_headsets.time.sleep"),
+                patch("battdock.providers.wireless_headsets.hid.device") as hid_device,
+                patch("battdock.providers.wireless_headsets.get_hid_report_lengths", return_value=(62, 62, 0)),
+                patch("battdock.providers.wireless_headsets.get_hid_input_report") as input_report,
+                patch("battdock.providers.wireless_headsets.time.sleep"),
             ):
                 provider = WirelessHeadsetsProvider()
                 dev = hid_device.return_value
@@ -216,7 +224,7 @@ class TestUpstreamDeviceSync(unittest.TestCase):
                 self.assertEqual(provider.poll([]), [])
 
     def test_added_pids_resolve_generic_hardware_names(self) -> None:
-        from providers.device_naming import normalize_device_display_name
+        from battdock.providers.device_naming import normalize_device_display_name
 
         self.assertEqual(
             normalize_device_display_name("USB Receiver", vid=0x1532, pid=0x00DB),
@@ -469,8 +477,8 @@ class TestDeviceManager(unittest.TestCase):
 
 class TestTieredAlertStateMachine(unittest.TestCase):
     def test_three_tier_hysteresis_and_per_device_isolation(self) -> None:
-        from app_config import AppConfig, get_device_tiers, set_device_tiers
-        from mouse_battery_app import evaluate_tiered_alerts
+        from battdock.app_config import AppConfig, get_device_tiers, set_device_tiers
+        from battdock.mouse_battery_app import evaluate_tiered_alerts
 
         cfg = AppConfig()
         # 默认三级档位 [30, 20, 10]
@@ -510,8 +518,8 @@ class TestTieredAlertStateMachine(unittest.TestCase):
         self.assertEqual(evaluate_tiered_alerts([dev_a], cfg, alerted), [])
 
     def test_custom_thresholds_repeat_cooldown_and_device_pause(self) -> None:
-        from app_config import AppConfig, set_device_pref
-        from mouse_battery_app import evaluate_tiered_alerts
+        from battdock.app_config import AppConfig, set_device_pref
+        from battdock.mouse_battery_app import evaluate_tiered_alerts
 
         cfg = AppConfig()
         cfg.custom_alerts_enabled = True
@@ -539,7 +547,7 @@ class TestTieredAlertStateMachine(unittest.TestCase):
         self.assertEqual(evaluate_tiered_alerts([dev], cfg, alerted, last_ts, now_ts=3000.0), [])
 
     def test_window_centering_and_work_area_clamping(self) -> None:
-        from mouse_battery_app import _compute_centered_rect
+        from battdock.mouse_battery_app import _compute_centered_rect
 
         # 1. 1920x1040（扣除 40px 任务栏）主窗口居中
         work = (0, 0, 1920, 1040)
@@ -566,7 +574,7 @@ class TestTieredAlertStateMachine(unittest.TestCase):
 
 class TestUpdater(unittest.TestCase):
     def test_version_compare(self):
-        from updater import is_newer_version, parse_version
+        from battdock.updater import is_newer_version, parse_version
 
         self.assertEqual(parse_version("v2.3.0"), (2, 3, 0))
         self.assertTrue(is_newer_version("v2.3.0", "2.2.0"))
@@ -576,7 +584,7 @@ class TestUpdater(unittest.TestCase):
         self.assertFalse(is_newer_version("2.3", "2.3.0"))
 
     def test_release_payload_stable_only_and_asset_selection(self):
-        from updater import parse_github_release_payload, parse_sha256_manifest
+        from battdock.updater import parse_github_release_payload, parse_sha256_manifest
 
         payload = {
             "tag_name": "v2.4.0",
@@ -611,7 +619,7 @@ class TestUpdater(unittest.TestCase):
     def test_extract_and_verify_zip_security(self):
         import tempfile
         import zipfile
-        from updater import extract_and_verify_update
+        from battdock.updater import extract_and_verify_update
 
         with tempfile.TemporaryDirectory() as tmp:
             tpath = Path(tmp)
@@ -640,7 +648,7 @@ class TestUpdater(unittest.TestCase):
 
 class TestBrandAndDeviceNaming(unittest.TestCase):
     def test_official_device_names_and_model_distinction(self):
-        from providers.device_naming import (
+        from battdock.providers.device_naming import (
             format_connection_mode_cn,
             format_device_subtitle,
             normalize_device_display_name,
@@ -678,7 +686,7 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
     def test_legacy_config_migration_preserves_settings(self):
         import json
         import tempfile
-        from app_config import migrate_legacy_config
+        from battdock.app_config import migrate_legacy_config
 
         with tempfile.TemporaryDirectory() as tmp:
             tpath = Path(tmp)
@@ -694,10 +702,10 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
             self.assertFalse(migrate_legacy_config(target_path=new_cfg, legacy_path=legacy_cfg))
 
     def test_v240_icons_compact_labels_summary_and_same_volume_updater(self):
-        from device_icons import canonical_device_icon_kind, get_device_icons_svg_map, render_device_icon_pil
-        from providers.base import DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
-        from providers.device_naming import resolve_compact_device_label
-        from updater import build_windows_updater_script, extract_user_summary
+        from battdock.device_icons import canonical_device_icon_kind, get_device_icons_svg_map, render_device_icon_pil
+        from battdock.providers.base import DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+        from battdock.providers.device_naming import resolve_compact_device_label
+        from battdock.updater import build_windows_updater_script, extract_user_summary
 
         # 1. 全局设备图标统一性（6 大内置品类独立图标；浅色黑、深色白）
         self.assertEqual(canonical_device_icon_kind(KIND_EARBUDS), KIND_EARBUDS)
@@ -743,9 +751,9 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
 
     def test_v250_alert_device_names_reorder_and_ui_invariants(self):
         import os
-        from floating_widget import is_windows_11
-        from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
-        from providers.device_naming import format_alert_device_name, resolve_compact_device_label
+        from battdock.floating_widget import is_windows_11
+        from battdock.providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+        from battdock.providers.device_naming import format_alert_device_name, resolve_compact_device_label
 
         # 1. 低电量提醒设备名：优先自定义名 > 与悬浮窗统一的精简短名，完整标准名保留在第二返回值供悬停与系统通知
         d_vgn = DeviceBattery("vgn:1", "VGN Dragonfly F2 Pro Max", "VGN", KIND_MOUSE)
@@ -780,7 +788,7 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
                 os.environ["BATTDOCK_FORCE_WIN10_ROUND"] = old_env
 
         # 4. 单窗口设置视图 HTML 结构不变量：设置标题栏无齿轮图标、无底层协议名暴露、无逗号分隔阈值输入框、保留左侧导航图标
-        settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        settings_html = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("协议：", settings_html)
         self.assertNotIn("用逗号分隔百分比", settings_html)
         self.assertIn("dev-drag-handle", settings_html)
@@ -791,9 +799,9 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
         self.assertIn('data-sec="general"', settings_html)  # 保留左侧导航栏
 
         # 5. Windows 10 防 1px 白色直角外框回归校验
-        app_py = (Path(__file__).resolve().parent.parent / "mouse_battery_app.py").read_text(encoding="utf-8")
+        app_py = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "mouse_battery_app.py").read_text(encoding="utf-8")
         self.assertGreaterEqual(app_py.count("shadow=is_windows_11()"), 2)
-        flt_py = (Path(__file__).resolve().parent.parent / "floating_widget.py").read_text(encoding="utf-8")
+        flt_py = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "floating_widget.py").read_text(encoding="utf-8")
         self.assertIn("DWMNCRP_DISABLED", flt_py)
         self.assertIn("DwmExtendFrameIntoClientArea", flt_py)
 
@@ -801,7 +809,7 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
 class TestV252StabilityAndLifecycle(unittest.TestCase):
     def test_device_manager_caches_hid_snapshot_and_records_diagnostics(self):
         from unittest.mock import patch
-        from brand import APP_VERSION
+        from battdock.brand import APP_VERSION
 
         fake_hid = [
             {
@@ -817,7 +825,7 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
         dummy_dev = DeviceBattery("vgn:3554:fb3e", "VGN Dragonfly F2 Pro Max", "VGN", KIND_MOUSE, online=True, percent=88)
         mgr = DeviceManager(providers=[_DummyProvider([dummy_dev])])
 
-        with patch("providers.manager.hid.enumerate", return_value=fake_hid) as mock_enum:
+        with patch("battdock.providers.manager.hid.enumerate", return_value=fake_hid) as mock_enum:
             # 1. 首轮启动扫描必须枚举一次
             r1 = mgr.poll(reason="startup")
             self.assertEqual(len(r1), 1)
@@ -848,7 +856,7 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
 
     def test_vgn_reader_reuses_snapshot_and_applies_sleep_backoff(self):
         from unittest.mock import patch
-        from vgn_battery import VgnBatteryReader
+        from battdock.vgn_battery import VgnBatteryReader
 
         snap = [
             {
@@ -874,7 +882,7 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
                 "skipped_backoff": False,
             }
 
-        with patch("vgn_battery.hid.enumerate") as mock_enum, patch.object(reader, "_query_once", side_effect=fake_query):
+        with patch("battdock.vgn_battery.hid.enumerate") as mock_enum, patch.object(reader, "_query_once", side_effect=fake_query):
             # 连续 3 次无应答进入休眠态，且全程不调用 hid.enumerate
             for _ in range(3):
                 res = reader.read(hid_snapshot=snap, force=False)
@@ -894,7 +902,7 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
 
     def test_window_lifecycle_closing_recovery_and_ui_reset_invariants(self):
         from unittest.mock import MagicMock, patch
-        from mouse_battery_app import MouseBatteryApp
+        from battdock.mouse_battery_app import MouseBatteryApp
 
         app = MouseBatteryApp(start_hidden=False)
         app.cfg.close_to_tray = True
@@ -909,7 +917,7 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
         # 2. 关闭最小化至托盘：任务栏关闭 / Alt+F4 必须触发完整退出
         app.cfg.close_to_tray = False
         app._hide_main_window.reset_mock()
-        with patch("mouse_battery_app.threading.Thread") as mock_thr:
+        with patch("battdock.mouse_battery_app.threading.Thread") as mock_thr:
             self.assertFalse(app._on_main_window_closing())
             mock_thr.assert_called_once()
             self.assertEqual(mock_thr.call_args.kwargs.get("target"), app.quit_app)
@@ -929,8 +937,8 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
 
         # 5. 前端交互状态重置与防残留不变量校验（单窗口双视图统一于 ui/index.html）
         root = Path(__file__).resolve().parent.parent
-        idx_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
-        common_css = (root / "ui" / "common.css").read_text(encoding="utf-8")
+        idx_html = (root / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
+        common_css = (root / "src" / "battdock" / "ui" / "common.css").read_text(encoding="utf-8")
         self.assertIn("function resetInteractionState", idx_html)
         self.assertIn("ui-await-pointer", idx_html)
         self.assertIn("function enterSettingsView", idx_html)
@@ -940,9 +948,9 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
         import ctypes
         from ctypes import wintypes
         from unittest.mock import MagicMock, patch
-        import floating_widget
-        import mouse_battery_app as mba
-        from mouse_battery_app import MouseBatteryApp, _ensure_taskbar_toggle_style
+        from battdock import floating_widget
+        from battdock import mouse_battery_app as mba
+        from battdock.mouse_battery_app import MouseBatteryApp, _ensure_taskbar_toggle_style
 
         # 1. 真实 WinForms 无边框窗口 Win32 样式与 SC_MINIMIZE / SC_RESTORE 验收
         if sys.platform == "win32":
@@ -1115,8 +1123,8 @@ class TestV252StabilityAndLifecycle(unittest.TestCase):
 
 class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
     def test_wireless_keyboards_parsers_and_qmk_safety(self):
-        from providers.base import KIND_KEYBOARD
-        from providers.wireless_keyboards import (
+        from battdock.providers.base import KIND_KEYBOARD
+        from battdock.providers.wireless_keyboards import (
             WirelessKeyboardsProvider,
             build_compx_kb_request,
             build_evision_request,
@@ -1201,7 +1209,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
         self.assertIsNone(prov._get_throttled("kb-compx:3554:fa09", 1200.0, False))
 
     def test_wireless_headsets_parsers(self):
-        from providers.wireless_headsets import (
+        from battdock.providers.wireless_headsets import (
             build_centurion_frame,
             build_epos_request,
             build_razer_bridge_frame,
@@ -1284,14 +1292,14 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
         self.assertEqual(parse_mchose_v9_pro_2_reply(mc_notify), (True, 64, False))
 
     def test_upgraded_brand_providers_and_manager_registration(self):
-        from providers.corsair_hid import CORSAIR_PERIPHERALS, parse_bragi_headset_reply
-        from providers.hyperx_hid import (
+        from battdock.providers.corsair_hid import CORSAIR_PERIPHERALS, parse_bragi_headset_reply
+        from battdock.providers.hyperx_hid import (
             parse_hyperx_cloud3s_reply,
             parse_hyperx_cloud_flight_voltage,
             parse_hyperx_stinger_core_battery,
         )
-        from providers.razer_hid import RAZER_MODELS
-        from providers.steelseries_hid import HEADSET_MODELS, parse_steelseries_headset
+        from battdock.providers.razer_hid import RAZER_MODELS
+        from battdock.providers.steelseries_hid import HEADSET_MODELS, parse_steelseries_headset
 
         # Corsair Bragi 耳机（Virtuoso/HS80/wireless_v2）与新增键盘 PID
         self.assertEqual(parse_bragi_headset_reply([0x01, 0x01, 0x02, 0x00, 0x69, 0x03, 0x00, 0x00], 0x09), 873)
@@ -1327,8 +1335,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
     def test_v261_cn_mirror_update_sources_and_failover(self):
         import tempfile
         from unittest.mock import patch
-        import updater
-
+        from battdock import updater
         # 1. 前缀规范化与 HTTPS 安全约束
         self.assertEqual(updater.normalize_mirror_prefix("https://gh-proxy.org"), "https://gh-proxy.org/")
         self.assertEqual(updater.normalize_mirror_prefix("https://ghfast.top/"), "https://ghfast.top/")
@@ -1396,7 +1403,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
                 raise OSError("api blocked")
             return _FakeResp()
 
-        with patch("updater.urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("battdock.updater.urllib.request.urlopen", side_effect=fake_urlopen):
             res = updater.check_for_update("2.6.0", update_source="auto")
             self.assertTrue(res.ok)
             self.assertTrue(res.has_update)
@@ -1405,12 +1412,12 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
             self.assertEqual(res.asset_size, 37000000)
 
     def test_v270_ikf_bluetooth_aggregation_standard_hid_and_new_brands(self):
-        from providers.base import KIND_HEADSET, KIND_KEYBOARD
-        from providers.bluetooth_provider import aggregate_bluetooth_pnp_nodes, parse_bluetooth_address
-        from providers.device_naming import canonical_brand_name, normalize_device_display_name
-        from providers.manager import DeviceManager
-        from providers.standard_hid import infer_standard_hid_brand_and_kind, scale_hid_battery_value
-        from providers.wireless_headsets import (
+        from battdock.providers.base import KIND_HEADSET, KIND_KEYBOARD
+        from battdock.providers.bluetooth_provider import aggregate_bluetooth_pnp_nodes, parse_bluetooth_address
+        from battdock.providers.device_naming import canonical_brand_name, normalize_device_display_name
+        from battdock.providers.manager import DeviceManager
+        from battdock.providers.standard_hid import infer_standard_hid_brand_and_kind, scale_hid_battery_value
+        from battdock.providers.wireless_headsets import (
             parse_alienware_aw920h_reply,
             parse_fractal_scape_reply,
             parse_jabra_gn_battery,
@@ -1418,7 +1425,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
             parse_poly_bt600_reply,
             parse_sony_pulse3d_report,
         )
-        from providers.wireless_keyboards import parse_rongyuan_status, parse_urx_via_battery
+        from battdock.providers.wireless_keyboards import parse_rongyuan_status, parse_urx_via_battery
 
         # 1. iKF 蓝牙耳机按 MAC 聚合主节点名与 HFP 子节点电量（彻底解决漏识别）
         self.assertEqual(
@@ -1526,9 +1533,9 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
         import json
         import tempfile
         from unittest.mock import MagicMock, patch
-        import app_config
-        import updater
-        from providers.base import (
+        from battdock import app_config
+        from battdock import updater
+        from battdock.providers.base import (
             BatteryProvider,
             KIND_HEADSET,
             KIND_MOUSE,
@@ -1536,13 +1543,13 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
             map_range,
             round_half_up,
         )
-        from providers.corsair_hid import corsair_tenths_to_percent
-        from providers.extra_brands import parse_asus_strix_go
-        from providers.hyperx_hid import parse_hyperx_stinger_core_battery
-        from providers.manager import DeviceManager
-        from providers.razer_hid import raw_razer_level_to_percent
-        from providers.standard_hid import StandardHidBatteryProvider, scale_hid_battery_value
-        from providers.wireless_headsets import (
+        from battdock.providers.corsair_hid import corsair_tenths_to_percent
+        from battdock.providers.extra_brands import parse_asus_strix_go
+        from battdock.providers.hyperx_hid import parse_hyperx_stinger_core_battery
+        from battdock.providers.manager import DeviceManager
+        from battdock.providers.razer_hid import raw_razer_level_to_percent
+        from battdock.providers.standard_hid import StandardHidBatteryProvider, scale_hid_battery_value
+        from battdock.providers.wireless_headsets import (
             AIROHA_RACE_HEADSETS,
             WirelessHeadsetsProvider,
             collect_hid_mouse_keyboard_vps,
@@ -1626,9 +1633,9 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
                 pass
 
         wh_provider = WirelessHeadsetsProvider()
-        with patch("providers.wireless_headsets.hid.device", side_effect=_FakeMchoseHid), \
-             patch("providers.wireless_headsets.get_hid_report_lengths", return_value=(65, 65, 0)), \
-             patch("providers.wireless_headsets.get_hid_output_report_id", return_value=0):
+        with patch("battdock.providers.wireless_headsets.hid.device", side_effect=_FakeMchoseHid), \
+             patch("battdock.providers.wireless_headsets.get_hid_report_lengths", return_value=(65, 65, 0)), \
+             patch("battdock.providers.wireless_headsets.get_hid_output_report_id", return_value=0):
             found_hs = wh_provider.poll(fake_snap)
         self.assertEqual(len(found_hs), 1)
         self.assertEqual(found_hs[0].brand, "MCHOSE")
@@ -1667,7 +1674,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
             "path": b"pulse3d-path",
         }]
         wh_p3 = WirelessHeadsetsProvider()
-        with patch("providers.wireless_headsets.hid.device", side_effect=_FakePulseHid):
+        with patch("battdock.providers.wireless_headsets.hid.device", side_effect=_FakePulseHid):
             res1 = wh_p3.poll(pulse_snap)
             self.assertEqual(len(res1), 1)
             self.assertEqual(res1[0].percent, 77)
@@ -1710,8 +1717,8 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
             {"vendor_id": 0x046D, "product_id": 0x9999, "path": b"p3", "product_string": "Logitech Office Mouse"},
         ]
         mgr2 = DeviceManager(providers=[_MockDedicated(), StandardHidBatteryProvider()])
-        with patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
-             patch("providers.standard_hid.read_standard_hid_battery_strength", return_value=82):
+        with patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
+             patch("battdock.providers.standard_hid.read_standard_hid_battery_strength", return_value=82):
             merged = mgr2.poll(std_snap, force_query=True)
         ids = {d.device_id for d in merged}
         self.assertEqual(ids, {"ded:online", "ded:asleep", "stdhid:046d:9999"})
@@ -1759,7 +1766,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
                 raise OSError("cn mirror down")
             return _FakeGhResp()
 
-        with patch("updater.urllib.request.urlopen", side_effect=_fake_fallback_open):
+        with patch("battdock.updater.urllib.request.urlopen", side_effect=_fake_fallback_open):
             fb_res = updater.check_for_update("2.7.1", update_source="auto")
         self.assertTrue(fb_res.ok)
         self.assertEqual(fb_res.latest_version, "2.7.2")
@@ -1768,7 +1775,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
 
         # 关于页与托盘结构不变量
         root = Path(__file__).resolve().parent.parent
-        set_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
+        set_html = (root / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("更新下载线路", set_html)
         self.assertNotIn("cs-updSource", set_html)
         self.assertNotIn("inp-customMirror", set_html)
@@ -1777,7 +1784,7 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
         self.assertIn("doCopyDiag", set_html)
         self.assertIn("复制诊断", set_html)
 
-        app_src = (root / "mouse_battery_app.py").read_text(encoding="utf-8")
+        app_src = (root / "src" / "battdock" / "mouse_battery_app.py").read_text(encoding="utf-8")
         idx_open = app_src.index('f"打开 {APP_NAME}"')
         idx_flt = app_src.index('"显示桌面悬浮窗"')
         idx_set = app_src.index('"设置", action=lambda: self.open_settings_window')
@@ -1791,8 +1798,8 @@ class TestCoreTrayLifecycleRegression(unittest.TestCase):
     """核心受保护功能回归测试：动态系统托盘电池图标生命周期、失败自愈、并发安全与窗口解耦。"""
 
     def test_dynamic_battery_hicon_creation_and_cleanup(self):
-        from floating_widget import draw_battery_icon
-        from tray_icon import destroy_hicon_safe, pil_image_to_hicon
+        from battdock.floating_widget import draw_battery_icon
+        from battdock.tray_icon import destroy_hicon_safe, pil_image_to_hicon
 
         cases = [
             (85, False, True),   # 正常绿色
@@ -1812,8 +1819,8 @@ class TestCoreTrayLifecycleRegression(unittest.TestCase):
                 destroy_hicon_safe(hicon)
 
     def test_tray_add_retry_modify_self_heal_and_sync_delete_on_stop(self):
-        from floating_widget import draw_battery_icon
-        from tray_icon import NIM_ADD, NIM_DELETE, NIM_MODIFY, TrayIconController, TrayMenuEntry
+        from battdock.floating_widget import draw_battery_icon
+        from battdock.tray_icon import NIM_ADD, NIM_DELETE, NIM_MODIFY, TrayIconController, TrayMenuEntry
 
         calls: list[tuple[int, int]] = []
         created_icons: list[int] = []
@@ -1885,9 +1892,9 @@ class TestCoreTrayLifecycleRegression(unittest.TestCase):
     def test_tray_survives_window_lifecycle_pause_resume_and_concurrent_updates(self):
         import concurrent.futures
         from unittest.mock import MagicMock, patch
-        import mouse_battery_app as mba
-        from mouse_battery_app import MouseBatteryApp
-        from providers.base import DeviceBattery, KIND_MOUSE
+        from battdock import mouse_battery_app as mba
+        from battdock.mouse_battery_app import MouseBatteryApp
+        from battdock.providers.base import DeviceBattery, KIND_MOUSE
 
         app = MouseBatteryApp(start_hidden=False)
         fake_tray = MagicMock()
@@ -1990,8 +1997,7 @@ class TestWin10GameFocusAndWhiteScreenRegression(unittest.TestCase):
     def test_non_activating_layered_style_survives_alpha_transitions_and_preserves_foreground(self):
         import ctypes
         from ctypes import wintypes
-        import floating_widget as fw
-
+        from battdock import floating_widget as fw
         if sys.platform != "win32":
             self.skipTest("仅在 Windows 上验证 WinForms/Win32 扩展样式")
 
@@ -2038,9 +2044,9 @@ class TestWin10GameFocusAndWhiteScreenRegression(unittest.TestCase):
 
     def test_exclusive_fullscreen_detection_and_game_safe_deferral(self):
         from unittest.mock import MagicMock, patch
-        import floating_widget as fw
-        import mouse_battery_app as mba
-        from app_config import AppConfig, FloatingWidgetConfig
+        from battdock import floating_widget as fw
+        from battdock import mouse_battery_app as mba
+        from battdock.app_config import AppConfig, FloatingWidgetConfig
 
         # 1. 仅 QUNS_RUNNING_D3D_FULL_SCREEN (3) 判为独占全屏，普通窗口与无边框/忙碌态不误判
         with patch.object(fw, "query_user_notification_state", return_value=fw.QUNS_RUNNING_D3D_FULL_SCREEN):
@@ -2097,15 +2103,15 @@ class TestWin10GameFocusAndWhiteScreenRegression(unittest.TestCase):
         # 4. 手动测试低电量弹窗即使在独占全屏标志下也照常允许触发（遵循用户主动操作）
         app._tray = None
         with patch.object(mba, "is_exclusive_fullscreen_active", return_value=True), \
-             patch("mouse_battery_app.threading.Thread") as mock_thread:
+             patch("battdock.mouse_battery_app.threading.Thread") as mock_thread:
             app._dispatch_alert("VGN", 15, KIND_MOUSE, is_test=True, device_id="vgn:low", full_device_name="VGN Dragonfly F2 Pro Max")
         mock_thread.assert_called_once()
 
     def test_hidden_windows_skip_background_js_eval_and_rgn_redraw(self):
         import threading
         from unittest.mock import MagicMock, patch
-        import mouse_battery_app as mba
-        from app_config import AppConfig
+        from battdock import mouse_battery_app as mba
+        from battdock.app_config import AppConfig
 
         app = object.__new__(mba.MouseBatteryApp)
         app.cfg = AppConfig()
@@ -2138,8 +2144,7 @@ class TestWin10GameFocusAndWhiteScreenRegression(unittest.TestCase):
     def test_alert_window_independent_topmost_without_promoting_other_windows_or_focus(self):
         import ctypes
         from ctypes import wintypes
-        import floating_widget as fw
-
+        from battdock import floating_widget as fw
         if sys.platform != "win32":
             self.skipTest("仅在 Windows 上验证提醒窗口独立置顶层级")
 
@@ -2232,7 +2237,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 
     def test_vgn_17b_vs_compx_20b_isolation_and_exact_vid_pid(self) -> None:
         from unittest.mock import patch
-        from providers.vgn_provider import VgnCompxProvider
+        from battdock.providers.vgn_provider import VgnCompxProvider
 
         # 20B CompX 键盘 (3554:FA09) 排在 17B VGN 鼠标 (3554:FB3D 有线 + 3554:FB3E 2.4G) 前面
         snap = [
@@ -2279,7 +2284,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
                 "ok": True, "duration_ms": 12.0, "timeouts": 0, "retries": 0, "io_error": False, "skipped_backoff": False
             }
 
-        with patch("vgn_battery._safe_report_lengths", side_effect=fake_lengths), \
+        with patch("battdock.vgn_battery._safe_report_lengths", side_effect=fake_lengths), \
                 patch.object(prov._vgn_reader, "_query_once", side_effect=fake_query):
             devs = prov.poll(snap, force=True)
 
@@ -2296,7 +2301,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 
     def test_vgn_unplug_clears_cache_and_failures_never_fake_online_or_flip_charging(self) -> None:
         from unittest.mock import patch
-        from vgn_battery import VgnBatteryReader
+        from battdock.vgn_battery import VgnBatteryReader
 
         snap_mouse_a = [{
             "vendor_id": 0x3554, "product_id": 0xFB3E, "usage_page": 0xFF02, "usage": 0x0002,
@@ -2307,7 +2312,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         ok_stats = {"ok": True, "duration_ms": 8.0, "timeouts": 0, "retries": 0, "io_error": False, "skipped_backoff": False}
         fail_stats = {"ok": False, "duration_ms": 15.0, "timeouts": 1, "retries": 1, "io_error": False, "skipped_backoff": False}
 
-        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)):
+        with patch("battdock.vgn_battery._safe_report_lengths", return_value=(17, 17, 0)):
             # 1. 首次成功读取 60% 充电中
             with patch.object(reader, "_query_once", return_value=(self._vgn_reply(60, charging=True, mv=4050), ok_stats)):
                 r1 = reader.read(hid_snapshot=snap_mouse_a, force=True)
@@ -2347,7 +2352,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 
     def test_vgn_multi_device_no_crosstalk(self) -> None:
         from unittest.mock import patch
-        from providers.vgn_provider import VgnCompxProvider
+        from battdock.providers.vgn_provider import VgnCompxProvider
 
         snap_two = [
             {
@@ -2367,7 +2372,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
                 return self._vgn_reply(85, charging=False, mv=4020), ok_stats
             return self._vgn_reply(35, charging=True, mv=3790), ok_stats
 
-        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
+        with patch("battdock.vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
                 patch.object(prov._vgn_reader, "_query_once", side_effect=fake_query):
             devs = prov.poll(snap_two, force=True)
 
@@ -2380,7 +2385,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 
     def test_vgn_50_to_75_jump_confirmation_and_transient_spike_rejection(self) -> None:
         from unittest.mock import patch
-        from vgn_battery import VgnBatteryReader
+        from battdock.vgn_battery import VgnBatteryReader
 
         snap = [{
             "vendor_id": 0x3554, "product_id": 0xFB3E, "usage_page": 0xFF02, "usage": 0x0002,
@@ -2395,8 +2400,8 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
             (self._vgn_reply(75, charging=True, mv=4010), ok_stats),   # 首次跳变
             (self._vgn_reply(75, charging=True, mv=4012), ok_stats),   # 复核确认
         ])
-        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
-                patch("vgn_battery.time.sleep"), \
+        with patch("battdock.vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
+                patch("battdock.vgn_battery.time.sleep"), \
                 patch.object(reader_a, "_query_once", side_effect=lambda *a, **kw: next(seq_a)):
             r1 = reader_a.read(snap, force=True)
             r2 = reader_a.read(snap, force=True)
@@ -2418,8 +2423,8 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
             (self._vgn_reply(50, charging=True, mv=3820), ok_stats),   # 复核 1 回落
             (self._vgn_reply(50, charging=True, mv=3820), ok_stats),   # 复核 2 稳定
         ])
-        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
-                patch("vgn_battery.time.sleep"), \
+        with patch("battdock.vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
+                patch("battdock.vgn_battery.time.sleep"), \
                 patch.object(reader_b, "_query_once", side_effect=lambda *a, **kw: next(seq_b)):
             reader_b.read(snap, force=True)
             r_spike = reader_b.read(snap, force=True)
@@ -2434,7 +2439,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
             (self._vgn_reply(50, charging=False, mv=3810), ok_stats),
             (self._vgn_reply(50, charging=True, mv=3980), ok_stats),
         ])
-        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
+        with patch("battdock.vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), \
                 patch.object(reader_c, "_query_once", side_effect=lambda *a, **kw: next(seq_c)):
             reader_c.read(snap, force=True)
             r_chg = reader_c.read(snap, force=True)
@@ -2445,13 +2450,13 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         self.assertFalse(r_chg.diagnostic["anomaly_detected"])
 
     def test_all_adapters_cache_fallback_never_forges_timestamp_and_clears_on_unplug(self) -> None:
-        from providers.base import make_cached_device
-        from providers.razer_hid import RazerHidProvider
-        from providers.steelseries_hid import SteelSeriesHidProvider
-        from providers.corsair_hid import CorsairHidProvider
-        from providers.hyperx_hid import HyperXHidProvider
-        from providers.extra_brands import ExtraBrandsProvider
-        from providers.standard_hid import StandardHidBatteryProvider
+        from battdock.providers.base import make_cached_device
+        from battdock.providers.razer_hid import RazerHidProvider
+        from battdock.providers.steelseries_hid import SteelSeriesHidProvider
+        from battdock.providers.corsair_hid import CorsairHidProvider
+        from battdock.providers.hyperx_hid import HyperXHidProvider
+        from battdock.providers.extra_brands import ExtraBrandsProvider
+        from battdock.providers.standard_hid import StandardHidBatteryProvider
 
         old_ts = 1700000123.0
         base_dev = DeviceBattery(
@@ -2490,11 +2495,11 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         self.assertEqual(throttled[0].last_success_ts, old_ts)
 
     def test_protocol_accuracy_razer_logitech_steelseries_sony_bluetooth(self) -> None:
-        from providers.razer_hid import build_razer_request, parse_razer_reply
-        from providers.logitech_hidpp import parse_hidpp_battery
-        from providers.steelseries_hid import parse_steelseries_headset, parse_steelseries_gamebuds_sub
-        from providers.extra_brands import parse_sony_inzone_buds
-        from providers.bluetooth_provider import aggregate_bluetooth_pnp_nodes
+        from battdock.providers.razer_hid import build_razer_request, parse_razer_reply
+        from battdock.providers.logitech_hidpp import parse_hidpp_battery
+        from battdock.providers.steelseries_hid import parse_steelseries_headset, parse_steelseries_gamebuds_sub
+        from battdock.providers.extra_brands import parse_sony_inzone_buds
+        from battdock.providers.bluetooth_provider import aggregate_bluetooth_pnp_nodes
 
         # 1. Razer 拒绝 0x01 BUSY、错 TID 和坏 CRC
         req = build_razer_request(0x1F, 0x07, 0x80)
@@ -2577,8 +2582,8 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         self.assertIn("airpods:anon_", serialized)
 
     def test_stale_and_cached_data_blocked_from_alerts_and_live_ui(self) -> None:
-        from app_config import AppConfig
-        from mouse_battery_app import MouseBatteryApp, evaluate_tiered_alerts
+        from battdock.app_config import AppConfig
+        from battdock.mouse_battery_app import MouseBatteryApp, evaluate_tiered_alerts
 
         cfg = AppConfig()
         stale_dev = DeviceBattery(
@@ -2604,7 +2609,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 
     def test_charging_fast_response_tray_sync_pending_merge_and_monotonic_guard(self) -> None:
         from unittest.mock import MagicMock
-        from mouse_battery_app import MouseBatteryApp
+        from battdock.mouse_battery_app import MouseBatteryApp
 
         app = MouseBatteryApp(start_hidden=True)
         app.cfg.poll_interval_sec = 25
@@ -2650,8 +2655,8 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 
     def test_long_run_consistency_and_global_font_standards(self) -> None:
         from unittest.mock import patch
-        from floating_widget import resolve_winforms_font_family
-        from vgn_battery import VgnBatteryReader
+        from battdock.floating_widget import resolve_winforms_font_family
+        from battdock.vgn_battery import VgnBatteryReader
 
         # 1. 连续 60 轮交替（正常/丢包/休眠/唤醒/拔插/充电）数据一致性无崩溃无伪造 timestamp
         snap = [{
@@ -2662,7 +2667,7 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
         fail_stats = {"ok": False, "duration_ms": 8.0, "timeouts": 1, "retries": 0, "io_error": False, "skipped_backoff": False}
         reader = VgnBatteryReader()
 
-        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), patch("vgn_battery.time.sleep"):
+        with patch("battdock.vgn_battery._safe_report_lengths", return_value=(17, 17, 0)), patch("battdock.vgn_battery.time.sleep"):
             last_ok_ts = None
             for i in range(60):
                 if i % 15 == 10:
@@ -2688,8 +2693,8 @@ class TestV275BatteryAccuracyChargingAndFonts(unittest.TestCase):
 
         # 2. 全局字体栈与 tabular-nums 规范校验
         root = Path(__file__).resolve().parent.parent
-        common_css = (root / "ui" / "common.css").read_text(encoding="utf-8")
-        index_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
+        common_css = (root / "src" / "battdock" / "ui" / "common.css").read_text(encoding="utf-8")
+        index_html = (root / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
 
         self.assertIn('"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif', common_css)
         self.assertIn('"Cascadia Code", "JetBrains Mono", Consolas, monospace', common_css)
@@ -2706,9 +2711,9 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         from dataclasses import replace
         from unittest.mock import MagicMock, patch
 
-        from app_config import AppConfig
-        import mouse_battery_app as mba
-        from providers.base import make_cached_device
+        from battdock.app_config import AppConfig
+        from battdock import mouse_battery_app as mba
+        from battdock.providers.base import make_cached_device
 
         with patch.object(mba, "load_config", return_value=AppConfig()):
             app = mba.MouseBatteryApp(start_hidden=True)
@@ -2758,13 +2763,13 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
     def test_standard_hid_mouse_preserves_stale_reading_only_while_present(self):
         from unittest.mock import patch
 
-        from providers.standard_hid import StandardHidBatteryProvider
+        from battdock.providers.standard_hid import StandardHidBatteryProvider
 
         provider = StandardHidBatteryProvider()
         snapshot = [{"vendor_id": 0x1234, "product_id": 0x5678, "path": b"std-mouse",
                      "product_string": "Test Mouse", "usage_page": 1, "usage": 2}]
-        with patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
-             patch("providers.standard_hid.read_standard_hid_battery_strength", side_effect=[70, None, None]):
+        with patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
+             patch("battdock.providers.standard_hid.read_standard_hid_battery_strength", side_effect=[70, None, None]):
             first, = provider.poll(snapshot, force=True)
             missed = provider.poll(snapshot, force=True)
             self.assertEqual([(d.percent, d.online, d.stale) for d in missed], [(70, False, True)])
@@ -2774,7 +2779,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
             self.assertEqual(provider.poll(snapshot, force=True), [])
 
     def test_charging_keeps_battery_outline_and_fill_on_each_native_grid(self):
-        from floating_widget import draw_battery_icon
+        from battdock.floating_widget import draw_battery_icon
 
         for size in (16, 20, 24, 28, 32):
             for light_bg in (False, True):
@@ -2796,7 +2801,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
                     self.assertTrue(any(min(charging.getpixel(pt)[:3]) > 170 and charging.getpixel(pt)[3] > 155 for pt in window))
 
     def test_charging_bolt_uses_more_interior_height_on_small_tray_grids(self):
-        from floating_widget import draw_battery_icon
+        from battdock.floating_widget import draw_battery_icon
 
         for size, light, min_rows in ((16, False, 5), (20, True, 6), (24, False, 8), (32, True, 10)):
             with self.subTest(size=size, light=light):
@@ -2811,7 +2816,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
                 self.assertGreaterEqual(ink_rows, min_rows)
 
     def test_tray_fill_tracks_percent_on_each_grid_with_or_without_charging(self):
-        from floating_widget import draw_battery_icon
+        from battdock.floating_widget import draw_battery_icon
 
         def filled_span(icon):
             size = icon.width
@@ -2835,8 +2840,8 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
 
     def test_hover_status_height_only_when_needed_in_single_and_mixed_rows(self):
         from dataclasses import replace
-        from providers.base import DeviceBattery, KIND_MOUSE
-        from tray_hover_popup import build_tray_hover_rows, compute_popup_logical_size
+        from battdock.providers.base import DeviceBattery, KIND_MOUSE
+        from battdock.tray_hover_popup import build_tray_hover_rows, compute_popup_logical_size
 
         normal = DeviceBattery(device_id="vgn", name="VGN Dragonfly F2 Pro Max", brand="VGN",
                                kind=KIND_MOUSE, percent=65, connected=True, online=True)
@@ -2863,7 +2868,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         from ctypes import wintypes
 
         from PIL import Image
-        from tray_icon import _BITMAPV5HEADER, _gdi32, destroy_hicon_safe, pil_image_to_hicon
+        from battdock.tray_icon import _BITMAPV5HEADER, _gdi32, destroy_hicon_safe, pil_image_to_hicon
 
         gdi = ctypes.WinDLL("gdi32")
         user = ctypes.WinDLL("user32")
@@ -2900,8 +2905,8 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
             gdi.DeleteDC(dc)
 
     def test_hover_shows_brand_model_and_explicit_charging_state(self):
-        from providers.base import DeviceBattery, KIND_HEADSET
-        from tray_hover_popup import build_tray_hover_rows
+        from battdock.providers.base import DeviceBattery, KIND_HEADSET
+        from battdock.tray_hover_popup import build_tray_hover_rows
 
         dev = DeviceBattery(
             device_id="headset", name="SteelSeries Arctis Nova 7", brand="SteelSeries",
@@ -2924,7 +2929,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         import ctypes
         from ctypes import wintypes
 
-        from tray_hover_popup import _query_monitor_metrics_for_point
+        from battdock.tray_hover_popup import _query_monitor_metrics_for_point
 
         monitor, work_area, scale = _query_monitor_metrics_for_point((0, 0))
         self.assertGreater(monitor[2] - monitor[0], 0)
@@ -2933,8 +2938,8 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertTrue(ctypes.windll.user32.MonitorFromPoint(wintypes.POINT(0, 0), 2))
 
     def test_minimal_tray_battery_icon_sizes_states_and_taskbar_themes(self):
-        from floating_widget import draw_battery_icon
-        from tray_icon import destroy_hicon_safe, pil_image_to_hicon
+        from battdock.floating_widget import draw_battery_icon
+        from battdock.tray_icon import destroy_hicon_safe, pil_image_to_hicon
 
         sizes = (16, 20, 24, 28, 32, 64)
         states = [
@@ -3008,8 +3013,8 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertEqual(full_chg.tobytes(), full_only.tobytes())
 
     def test_tray_hover_device_name_simplification_and_duplicate_disambiguation(self):
-        from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
-        from providers.device_naming import resolve_tray_hover_device_names
+        from battdock.providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+        from battdock.providers.device_naming import resolve_tray_hover_device_names
 
         devs = [
             DeviceBattery(device_id="m1", name="VGN Dragonfly F2 Pro Max", brand="VGN", kind=KIND_MOUSE, percent=75, charging=True, connected=True, online=True, connection_mode="2.4GHz"),
@@ -3044,8 +3049,8 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertTrue(same_names[1].endswith("#2"))
 
     def test_tray_hover_rows_no_fake_cached_percent_and_size_bounds(self):
-        from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
-        from tray_hover_popup import (
+        from battdock.providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+        from battdock.tray_hover_popup import (
             POPUP_MAX_VISIBLE_ROWS,
             POPUP_MAX_WIDTH_DIP,
             POPUP_MIN_WIDTH_DIP,
@@ -3098,7 +3103,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
             self.assertGreaterEqual(im.height, 80)
 
     def test_tray_hover_state_machine_delays_and_no_flicker_on_passover(self):
-        from tray_hover_popup import TrayHoverStateMachine
+        from battdock.tray_hover_popup import TrayHoverStateMachine
 
         sm = TrayHoverStateMachine(show_delay_sec=0.30, hide_delay_sec=0.20)
         icon = (1700, 1044, 1724, 1076)
@@ -3141,7 +3146,7 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         self.assertEqual(sm.state, "idle")
 
     def test_tray_hover_positioning_win10_four_edges_autohide_overflow_multimonitor_dpi(self):
-        from tray_hover_popup import compute_hover_popup_rect
+        from battdock.tray_hover_popup import compute_hover_popup_rect
 
         pw, ph = 260, 120
 
@@ -3223,9 +3228,9 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
 
     def test_tray_hover_toggle_tooltip_suppression_and_no_extra_polling(self):
         from unittest.mock import MagicMock, patch
-        import mouse_battery_app as mba
-        from mouse_battery_app import MouseBatteryApp
-        from providers.base import DeviceBattery, KIND_MOUSE
+        from battdock import mouse_battery_app as mba
+        from battdock.mouse_battery_app import MouseBatteryApp
+        from battdock.providers.base import DeviceBattery, KIND_MOUSE
 
         app = MouseBatteryApp(start_hidden=False)
         self.assertTrue(app.cfg.tray_hover_popup_enabled)
@@ -3274,23 +3279,23 @@ class TestV276TrayIconAndHoverPopup(unittest.TestCase):
         app.manager.poll.assert_not_called()
 
         # 外观设置已精简隐藏「托盘悬停显示电量」开关（默认始终开启），但后端字段向后兼容保留
-        settings_html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        settings_html = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("托盘悬停显示电量", settings_html)
-        from app_config import AppConfig as _AppCfg
+        from battdock.app_config import AppConfig as _AppCfg
         self.assertTrue(_AppCfg().tray_hover_popup_enabled)
 
     def test_v277_unified_floating_widget_multi_device_snap_and_popup_specs(self):
-        from app_config import FloatingWidgetConfig
-        from floating_widget import (
+        from battdock.app_config import FloatingWidgetConfig
+        from battdock.floating_widget import (
             FLOATING_RADIUS_DIP,
             FloatingDeviceItem,
             compute_floating_logical_size,
             render_floating_widget_pil,
             snap_floating_position,
         )
-        from mouse_battery_app import MouseBatteryApp
-        from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
-        from tray_hover_popup import (
+        from battdock.mouse_battery_app import MouseBatteryApp
+        from battdock.providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+        from battdock.tray_hover_popup import (
             FADE_IN_MS,
             FADE_OUT_MS,
             POPUP_MIN_WIDTH_DIP,

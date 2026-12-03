@@ -7,7 +7,7 @@ APP_VERSION = "3.1.1"
 APP_VERSION_TUPLE = (3, 1, 1, 0)
 APP_DESCRIPTION_ZH = "轻量化 Windows 无线外设电量管理工具"
 
-_PRERELEASE_TAGS: tuple[str, ...] = ("-test", "-alpha", "-beta", "-rc")
+_PRERELEASE_TAGS: tuple[str, ...] = ("-test", "-layout", "-alpha", "-beta", "-rc")
 
 
 def is_prerelease_version(version: str = APP_VERSION) -> bool:

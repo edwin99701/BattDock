@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 
-from vgn_battery import KNOWN_DEVICES
+from ..vgn_battery import KNOWN_DEVICES
 
 from . import (
     battery_queries as queries, bluetooth_provider as bluetooth,
@@ -302,22 +302,24 @@ def _markdown_data(entries: list[Entry]) -> str:
     return "\n".join(lines)
 
 
-def render_catalogs(root: Path) -> dict[Path, str]:
-    """同步更新 SUPPORTED_DEVICES.md 索引块与按需加载的 ui/supported_devices.json。"""
+def render_catalogs(root: Path | None = None) -> dict[Path, str]:
+    """同步更新仓库根目录 SUPPORTED_DEVICES.md 与包内 ui/supported_devices.json。"""
+    repo_root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    package_root = Path(__file__).resolve().parents[1]
     entries = device_entries()
     result: dict[Path, str] = {}
 
-    md_path = root / "SUPPORTED_DEVICES.md"
+    md_path = repo_root / "SUPPORTED_DEVICES.md"
     md_text = md_path.read_text(encoding="utf-8")
     start, end = "<!-- BEGIN DEVICE INVENTORY -->", "<!-- END DEVICE INVENTORY -->"
     before, remainder = md_text.split(start + "\n", 1)
     _, after = remainder.split("\n" + end, 1)
     result[md_path] = f"{before}{start}\n{_markdown_data(entries)}\n{end}{after}"
 
-    result[root / "ui" / "supported_devices.json"] = _ui_json(entries)
+    result[package_root / "ui" / "supported_devices.json"] = _ui_json(entries)
     return result
 
 
 if __name__ == "__main__":
-    for target, content in render_catalogs(Path(__file__).resolve().parents[1]).items():
+    for target, content in render_catalogs().items():
         target.write_text(content, encoding="utf-8")

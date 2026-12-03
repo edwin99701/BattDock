@@ -18,12 +18,12 @@ from typing import Callable, Optional
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from app_config import FloatingWidgetConfig, normalize_tray_icon_style
-from brand import APP_FLOATING_TITLE
-from device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
-from providers import DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
-from providers.base import has_retained_battery
-from providers.device_naming import format_device_subtitle
+from .app_config import FloatingWidgetConfig, normalize_tray_icon_style
+from .brand import APP_FLOATING_TITLE
+from .device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
+from .providers import DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
+from .providers.base import has_retained_battery
+from .providers.device_naming import format_device_subtitle
 
 EDGE_MARGIN = 16
 SNAP_THRESHOLD = 14

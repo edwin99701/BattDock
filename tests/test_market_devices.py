@@ -1,10 +1,18 @@
 """按公开报文和真实集合形状验证市场增补，设备本身仍待实测。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import unittest
 from unittest.mock import Mock, patch
 
-from providers import battery_queries as queries
-from providers.extra_brands import ExtraBrandsProvider
+from battdock.providers import battery_queries as queries
+from battdock.providers.extra_brands import ExtraBrandsProvider
 from test_deep_battery_queries import collection, descriptor, padded
 
 
@@ -95,11 +103,11 @@ class MarketDevicesTests(unittest.TestCase):
                    padded([0xA0, 2, 0x25, 87], 33), 87)
 
     def test_g325_ignores_ack_and_hidpp_interface(self):
-        from providers.logitech_hidpp import LogitechHidppProvider
+        from battdock.providers.logitech_hidpp import LogitechHidppProvider
 
         self.reports(64, 0x50)
         unit = collection(0x046D, 0x0B21, 0xFFA0, 1, 3)
-        with patch("providers.logitech_hidpp.get_hid_report_lengths", return_value=(7, 7, 0)) as caps:
+        with patch("battdock.providers.logitech_hidpp.get_hid_report_lengths", return_value=(7, 7, 0)) as caps:
             self.assertEqual(LogitechHidppProvider().poll([dict(unit, usage_page=0xFF00, usage=1)]), [])
             caps.assert_not_called()
         request = padded([0x50, 0x23, 11, 0, 3, 0x1A, 0, 3, 0, 7, 10], 64)
@@ -160,8 +168,8 @@ class MarketDevicesTests(unittest.TestCase):
         self.dev.write.assert_not_called()
 
     def test_ajazz_shared_receiver_needs_exact_product_and_collection(self):
-        from providers.device_naming import normalize_device_display_name
-        from providers.wireless_keyboards import WirelessKeyboardsProvider
+        from battdock.providers.device_naming import normalize_device_display_name
+        from battdock.providers.wireless_keyboards import WirelessKeyboardsProvider
 
         self.reports(33, 0)
         vid, pid = 0x05AC, 0x024F
@@ -172,7 +180,7 @@ class MarketDevicesTests(unittest.TestCase):
         self.dev.open_path.assert_not_called()
         keyboard = WirelessKeyboardsProvider()
         self.addCleanup(keyboard.stop)
-        with patch("providers.wireless_keyboards.get_hid_report_lengths") as caps:
+        with patch("battdock.providers.wireless_keyboards.get_hid_report_lengths") as caps:
             self.assertEqual(keyboard.poll([unit, dict(unit, usage_page=0xFF02, usage=2)]), [])
             caps.assert_not_called()
         self.assertEqual(normalize_device_display_name(raw_name, vid, pid), "AJAZZ AK820 MAX")
@@ -203,8 +211,8 @@ class MarketDevicesTests(unittest.TestCase):
         self.dev.write.assert_not_called()
 
     def test_kp20_suppresses_only_xinput_from_its_own_receiver(self):
-        from providers.manager import DeviceManager
-        from providers.base import DeviceBattery
+        from battdock.providers.manager import DeviceManager
+        from battdock.providers.base import DeviceBattery
 
         self.reports(64, 2)
         vendor = dict(collection(0x20BC, 0x5128, 0xFF, 3), container_id="kp20")
@@ -219,7 +227,7 @@ class MarketDevicesTests(unittest.TestCase):
         self.dev.read.side_effect = [padded([2, 0xAD, 0x12, 8, 9], 64)]
         manager = DeviceManager()
         self.addCleanup(manager.stop)
-        with patch("providers.xinput_provider.XInputGamepadProvider.poll", return_value=[duplicate, independent]):
+        with patch("battdock.providers.xinput_provider.XInputGamepadProvider.poll", return_value=[duplicate, independent]):
             devices = manager.poll([vendor, sibling, other])
         self.assertEqual({device.hid_path: device.percent for device in devices},
                          {vendor["path"]: 74, other["path"]: 76})

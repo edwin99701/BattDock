@@ -1,5 +1,13 @@
 """更新包测速与持续低速切换回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import io
 from pathlib import Path
 import tempfile
@@ -7,9 +15,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-import updater
-
-
+from battdock import updater
 class TestUpdateDownloadSpeed(unittest.TestCase):
     def setUp(self):
         self.clock = threading.local()
@@ -52,8 +58,8 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
             self.advance(0.01 if first else 0.10)
             return self.response(self.package, 0.8 if first else 0.02)
 
-        with patch("updater.urllib.request.urlopen", side_effect=open_url), \
-             patch("updater.time.perf_counter", side_effect=self.now):
+        with patch("battdock.updater.urllib.request.urlopen", side_effect=open_url), \
+             patch("battdock.updater.time.perf_counter", side_effect=self.now):
             ranked = updater.rank_candidate_urls(self.nodes + [bad])
         self.assertEqual(ranked, [self.nodes[1], self.nodes[0], bad])
 
@@ -96,10 +102,10 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
                     return self.response(self.package, 12 if first else 0.02)
 
                 target = Path(tmp) / "update.zip"
-                with patch("updater.build_candidate_urls", return_value=self.nodes), \
-                     patch("updater.urllib.request.urlopen", side_effect=open_url), \
-                     patch("updater.time.perf_counter", side_effect=self.now), \
-                     patch("updater.time.monotonic", side_effect=self.now):
+                with patch("battdock.updater.build_candidate_urls", return_value=self.nodes), \
+                     patch("battdock.updater.urllib.request.urlopen", side_effect=open_url), \
+                     patch("battdock.updater.time.perf_counter", side_effect=self.now), \
+                     patch("battdock.updater.time.monotonic", side_effect=self.now):
                     updater.download_update_asset(
                         self.nodes[0][1], target, len(self.package), read_stall_timeout=60.0
                     )
@@ -155,8 +161,8 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "BattDock-resume.zip"
-            with patch("updater.build_candidate_urls", return_value=self.nodes), \
-                 patch("updater.urllib.request.urlopen", side_effect=open_url):
+            with patch("battdock.updater.build_candidate_urls", return_value=self.nodes), \
+                 patch("battdock.updater.urllib.request.urlopen", side_effect=open_url):
                 updater.download_update_asset(
                     self.nodes[0][1],
                     target,
@@ -198,7 +204,7 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
             return HungProbeResp()
 
         t0 = real_time.monotonic()
-        with patch("updater.urllib.request.urlopen", side_effect=open_url):
+        with patch("battdock.updater.urllib.request.urlopen", side_effect=open_url):
             ranked = updater.rank_candidate_urls(cands, probe_timeout=0.35)
         elapsed = real_time.monotonic() - t0
         self.assertLess(elapsed, 1.2, "测速必须按封顶时间返回，不得被挂死镜像拖慢")
@@ -215,8 +221,8 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "single.zip"
-            with patch("updater.build_candidate_urls", return_value=[self.nodes[0]]), \
-                 patch("updater.urllib.request.urlopen", side_effect=open_url):
+            with patch("battdock.updater.build_candidate_urls", return_value=[self.nodes[0]]), \
+                 patch("battdock.updater.urllib.request.urlopen", side_effect=open_url):
                 updater.download_update_asset(self.nodes[0][1], target, len(payload), probe_mirrors=False)
             self.assertEqual(stream_calls, [self.nodes[0][1]])
             self.assertEqual(target.read_bytes(), payload)
@@ -266,9 +272,9 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "switched.zip"
-            with patch("updater.build_candidate_urls", return_value=self.nodes), \
-                 patch("updater.urllib.request.urlopen", side_effect=open_url_slow), \
-                 patch("updater.time.monotonic", side_effect=fake_monotonic):
+            with patch("battdock.updater.build_candidate_urls", return_value=self.nodes), \
+                 patch("battdock.updater.urllib.request.urlopen", side_effect=open_url_slow), \
+                 patch("battdock.updater.time.monotonic", side_effect=fake_monotonic):
                 updater.download_update_asset(
                     self.nodes[0][1],
                     target,
@@ -327,8 +333,8 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target2 = Path(tmp) / "stall_resume.zip"
-            with patch("updater.build_candidate_urls", return_value=self.nodes), \
-                 patch("updater.urllib.request.urlopen", side_effect=open_url_stall):
+            with patch("battdock.updater.build_candidate_urls", return_value=self.nodes), \
+                 patch("battdock.updater.urllib.request.urlopen", side_effect=open_url_stall):
                 updater.download_update_asset(
                     self.nodes[0][1],
                     target2,
@@ -367,9 +373,9 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "near_end.zip"
-            with patch("updater.build_candidate_urls", return_value=self.nodes), \
-                 patch("updater.urllib.request.urlopen", side_effect=open_url), \
-                 patch("updater.time.monotonic", side_effect=fake_monotonic):
+            with patch("battdock.updater.build_candidate_urls", return_value=self.nodes), \
+                 patch("battdock.updater.urllib.request.urlopen", side_effect=open_url), \
+                 patch("battdock.updater.time.monotonic", side_effect=fake_monotonic):
                 updater.download_update_asset(
                     self.nodes[0][1],
                     target,
@@ -421,8 +427,8 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     target = Path(tmp) / "cancel.zip"
-                    with patch("updater.build_candidate_urls", return_value=[self.nodes[0]]), \
-                         patch("updater.urllib.request.urlopen", return_value=BlockingResp()):
+                    with patch("battdock.updater.build_candidate_urls", return_value=[self.nodes[0]]), \
+                         patch("battdock.updater.urllib.request.urlopen", return_value=BlockingResp()):
                         updater.download_update_asset(
                             self.nodes[0][1],
                             target,
@@ -451,8 +457,8 @@ class TestUpdateDownloadSpeed(unittest.TestCase):
 
 class TestUpdateInstallationGate(unittest.TestCase):
     def setUp(self):
-        import mouse_battery_app as mba
-        from app_config import AppConfig
+        from battdock import mouse_battery_app as mba
+        from battdock.app_config import AppConfig
 
         self.mba = mba
         with patch.object(mba, "load_config", return_value=AppConfig()):

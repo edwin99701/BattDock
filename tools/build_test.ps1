@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$Version,
     [ValidateSet('Both','Portable','Setup','None')][string]$Package = 'Both',
     [string]$QaScript,

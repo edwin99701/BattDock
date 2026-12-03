@@ -1,10 +1,18 @@
 """无线键盘和办公外设新增只读路径回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import unittest
 from unittest.mock import Mock, patch
 
-from providers import battery_queries as queries
-from providers.wireless_keyboards import WirelessKeyboardsProvider
+from battdock.providers import battery_queries as queries
+from battdock.providers.wireless_keyboards import WirelessKeyboardsProvider
 from test_deep_battery_queries import collection, descriptor, padded
 
 
@@ -110,7 +118,7 @@ class TestKeyboardPeripherals(unittest.TestCase):
                          [[0x55, 0xED], [0x55, 0x30], [0x55, 0xED]])
 
     def test_g915_hidpp_retains_keyboard_kind_without_name_feature(self):
-        from providers.logitech_hidpp import LogitechHidppProvider
+        from battdock.providers.logitech_hidpp import LogitechHidppProvider
 
         link = Mock()
         link.get_feature.side_effect = lambda index, feature: 6 if feature == 0x1001 else None

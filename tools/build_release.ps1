@@ -5,7 +5,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Tools = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Root = Split-Path -Parent $Tools
 $Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 
 if ([string]::IsNullOrWhiteSpace($PythonExe) -or !(Test-Path $PythonExe)) {
@@ -17,7 +18,7 @@ if ([string]::IsNullOrWhiteSpace($PythonExe) -or !(Test-Path $PythonExe)) {
     }
 }
 
-$AppVersion = (& $PythonExe -c "import sys; sys.path.insert(0, r'$Root'); import brand; print(brand.APP_VERSION)").Trim()
+$AppVersion = (& $PythonExe -c "import sys; sys.path.insert(0, r'$Root\src'); from battdock import brand; print(brand.APP_VERSION)").Trim()
 $BaseOut = if ([string]::IsNullOrWhiteSpace($OutputRoot)) { Join-Path $Root "release" } else { $OutputRoot }
 $BuildRunDir = Join-Path $BaseOut "build_run_v${AppVersion}_$Stamp"
 $DistTmp = Join-Path $BuildRunDir "dist"
@@ -39,29 +40,29 @@ New-Item -ItemType Directory -Force -Path $WorkTmp, $DistTmp, $ReleaseAssetsDir 
 Write-Host "[2/6] 使用 PyInstaller 构建 BattDock.exe（含品牌图标与 Windows 版本属性）..."
 & $PythonExe -m PyInstaller --noconfirm --clean --onedir --windowed `
     --name BattDock `
-    --icon (Join-Path $Root "assets\app_icon.ico") `
-    --version-file (Join-Path $Root "version_info.txt") `
-    --add-data ((Join-Path $Root "ui") + ";ui") `
-    --add-data ((Join-Path $Root "assets") + ";assets") `
+    --icon (Join-Path $Root "src\battdock\assets\app_icon.ico") `
+    --version-file (Join-Path $Tools "version_info.txt") `
+    --add-data ((Join-Path $Root "src\battdock\ui") + ";ui") `
+    --add-data ((Join-Path $Root "src\battdock\assets") + ";assets") `
     --add-data ((Join-Path $Root "SUPPORTED_DEVICES.md") + ";.") `
     --add-data ((Join-Path $Root "THIRD_PARTY_LICENSES.md") + ";.") `
     --add-data ((Join-Path $Root "CHANGELOG.md") + ";.") `
-    --hidden-import brand `
-    --hidden-import device_icons `
-    --hidden-import tray_icon `
-    --hidden-import tray_hover_popup `
-    --hidden-import taskbar_strip `
-    --hidden-import updater `
-    --hidden-import floating_widget `
-    --hidden-import providers `
-    --collect-submodules providers `
+    --hidden-import battdock.mouse_battery_app `
+    --hidden-import battdock.brand `
+    --hidden-import battdock.tray_icon `
+    --hidden-import battdock.tray_hover_popup `
+    --hidden-import battdock.taskbar_strip `
+    --hidden-import battdock.updater `
+    --hidden-import battdock.floating_widget `
+    --collect-submodules battdock `
     --collect-all webview `
     --collect-all clr_loader `
     --collect-all pythonnet `
+    --paths (Join-Path $Root "src") `
     --distpath $DistTmp `
     --workpath $WorkTmp `
     --specpath $WorkTmp `
-    (Join-Path $Root "mouse_battery_app.py")
+    (Join-Path $Root "src\battdock\__main__.py")
 
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller 构建 BattDock 失败。" }
 
@@ -70,12 +71,12 @@ $BridgeDist = Join-Path $WorkTmp "bridge_dist"
 $BridgeWork = Join-Path $WorkTmp "bridge_work"
 & $PythonExe -m PyInstaller --noconfirm --clean --onefile --windowed `
     --name VGNMouseBattery `
-    --icon (Join-Path $Root "assets\app_icon.ico") `
-    --version-file (Join-Path $Root "version_info.txt") `
+    --icon (Join-Path $Root "src\battdock\assets\app_icon.ico") `
+    --version-file (Join-Path $Tools "version_info.txt") `
     --distpath $BridgeDist `
     --workpath $BridgeWork `
     --specpath $BridgeWork `
-    (Join-Path $Root "legacy_shim.py")
+    (Join-Path $Root "src\battdock\legacy_shim.py")
 
 if ($LASTEXITCODE -ne 0) { throw "构建旧版迁移桥接器失败。" }
 
@@ -134,7 +135,7 @@ $IsccCandidates = @(
     "C:\Program Files\Inno Setup 6\ISCC.exe"
 )
 $IsccExe = $IsccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-$IssPath = Join-Path $Root "installer\BattDock.iss"
+$IssPath = Join-Path $Tools "installer\BattDock.iss"
 if ($IsccExe -and (Test-Path $IssPath)) {
     Write-Host "[5.5/6] 使用 Inno Setup 编译标准安装程序（BattDock-v$AppVersion-Setup.exe）..."
     & $IsccExe "/DMyAppVersion=$AppVersion" "/DMySourceDir=$ReleaseDir" "/DMyOutputDir=$ReleaseAssetsDir" $IssPath

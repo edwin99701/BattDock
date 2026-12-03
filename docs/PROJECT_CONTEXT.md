@@ -45,66 +45,72 @@
 
 ```text
 BattDock/
-├── brand.py                     # 品牌常量与版本号单一真值来源（BattDock / 3.1.1 / EXE / AUMID / 互斥量 / 仓库地址）
-├── mouse_battery_app.py         # 主入口与核心控制器（单窗口双视图、--pick-icon-dialog 隔离子进程、工作集修剪、提醒弹窗、JS 桥、后台服务）
-├── tray_icon.py                 # 自研独立原生 Win32 NotifyIcon 动态电池托盘控制器（含悬停回调与 Shell_NotifyIconGetRect）
-├── tray_hover_popup.py          # 原生 WinForms 非激活托盘悬停紧凑电量浮层（Win10/11 圆角、多屏/四向任务栏锚定与限高滚动）
-├── taskbar_strip.py             # 可选任务栏常显电量条（无电池框极简排版、自定义圆角头像、动态防遮挡与自愈重挂）
-├── floating_widget.py           # 原生 WinForms 桌面悬浮窗、极简动态电池绘图、Win10/11 圆角与细边工具、提示音
-├── app_config.py                # 配置持久化（%LOCALAPPDATA%\BattDock\config.json）、旧版配置与开机自启迁移
-├── updater.py                   # 在线检查更新、国内加速优选、摘要提取、SHA-256/ZIP 校验、同盘回滚与重启脚本
-├── device_icons.py              # 全局统一 24x24 黑白实心设备类型图标库（SVG + Pillow 8x 超采样）
-├── vgn_battery.py               # 已真机验证的 VGN Dragonfly F2 Pro Max 17 字节只读 HID 协议实现
-├── legacy_shim.py               # 旧版 VGNMouseBattery v2.2.0 自动升级至 BattDock 的过渡桥接启动器
-├── providers/                   # 11 大模块化外设适配器与统一设备管理层
-│   ├── __init__.py
-│   ├── base.py                  # DeviceBattery / SubBattery / BatteryProvider / Win32 只读 HidP_GetCaps 工具
-│   ├── manager.py               # DeviceManager（HID 快照缓存、串行锁、去重、专用认领表、手动识别、脱敏诊断导出）
-│   ├── hid_topology.py          # Win10/11 物理拓扑容器归组与虚拟 HID 驱动过滤
-│   ├── device_naming.py         # 官方标准名称规范化、中文连接副标题、悬浮窗品牌标签与弹窗完整名
-│   ├── vgn_provider.py          # VGN（封装 vgn_battery）/ VXE / ATK / CompX / MCHOSE / Rapoo
-│   ├── rapoo_hid.py             # Rapoo 指定型号被动状态报告读取
-│   ├── logitech_hidpp.py        # Logitech HID++ 2.0 (0x1004/0x1000/0x1001/0x1F20 + 0x0005) & G 耳机
-│   ├── razer_hid.py             # Razer 91 字节 Feature Report（鼠标 / 键盘）
-│   ├── steelseries_hid.py       # SteelSeries 鼠标 & Arctis / Nova / GameBuds 耳机
-│   ├── corsair_hid.py           # Corsair SLIPSTREAM Bragi (FF42:0001) 鼠键 & Void / HS70 / Virtuoso / HS80 耳机
-│   ├── hyperx_hid.py            # HyperX Cloud 耳机 & Pulsefire 鼠标
-│   ├── extra_brands.py          # ASUS ROG / TUF、Sony、独立手柄与零写入 HID 调度
-│   ├── controller_hid.py        # Sony 手柄被动输入及 GameSir / 8BitDo / Flydigi 只读电量查询
-│   ├── passive_hid.py           # 按集合和描述符读取被动 Input 或已知 GET_FEATURE
-│   ├── wireless_headsets.py     # Razer Audio / Logitech Centurion / ASTRO / JBL / EPOS / Airoha RACE / Alienware / Poly / Jabra / Fractal / 水月雨 / Sony PULSE 3D / MCHOSE / VGN OMNISOUND / FIFINE / Lenovo
-│   ├── wireless_keyboards.py    # CompX BY / SONiX(隔离 QMK) / Evision / Semico / 荣元 2.4G / URX Core75 / MCHOSE K87 V3 / Alienware / Apple Magic Keyboard
-│   ├── standard_hid.py          # 标准 USB HID Battery Strength (0x06:0x20) 零写操作通用兜底适配器
-│   ├── xinput_provider.py       # Windows 原生只读 XInput 游戏手柄检测与电量等级适配器
-│   └── bluetooth_provider.py    # Windows SetupAPI DEVPKEY_Device_BatteryLevel MAC 聚合 + AirPods Continuity BLE 解析
-├── ui/
-│   ├── common.css               # Fluent 设计令牌、浅/深双主题、--ui-zoom 补偿、下拉菜单与轻量动效
-│   ├── index.html               # 单窗口双视图界面（主视图设备卡/空状态/更新条 + 内嵌 6 分类设置中心/支持设备懒加载子页）
-│   ├── supported_devices.json   # 由 providers/supported_devices.py 生成的支持设备清单索引（点击「查看清单」时按需懒加载）
-│   └── alert.html               # v1.x 遗留静态提醒模板（当前运行时由原生 WinForms 弹窗替代，保留未删）
-├── assets/
-│   ├── app_logo.png             # 512x512 纯黑圆角底 + 白色无线外设主 Logo（透明背景）
-│   ├── app_icon.ico             # 9 规格多分辨率 Windows ICO（16–256px）
-│   └── icons/*.svg              # mouse / headset / earbuds / keyboard / gamepad / speaker / other 统一实心矢量图标
-├── installer/
-│   ├── BattDock.iss             # Inno Setup 6 安装脚本（UTF-8 BOM，管理员安装 + users-modify + runasoriginaluser）
-│   └── ChineseSimplified.isl    # 简体中文安装向导语言包（UTF-8 BOM，Microsoft YaHei UI）
+├── src/
+│   └── battdock/
+│       ├── __init__.py          # 包元数据与版本导出
+│       ├── __main__.py          # 运行入口（python -m battdock / 直接执行）
+│       ├── brand.py             # 品牌常量与版本号单一真值来源（BattDock / 3.1.1 / EXE / AUMID / 互斥量 / 仓库地址）
+│       ├── mouse_battery_app.py # 主入口与核心控制器（单窗口双视图、--pick-icon-dialog 隔离子进程、工作集修剪、提醒弹窗、JS 桥、后台服务）
+│       ├── tray_icon.py         # 自研独立原生 Win32 NotifyIcon 动态电池托盘控制器
+│       ├── tray_hover_popup.py  # 原生 WinForms 非激活托盘悬停紧凑电量浮层
+│       ├── taskbar_strip.py     # 可选任务栏常显电量条
+│       ├── floating_widget.py   # 原生 WinForms 桌面悬浮窗、动态电池绘图与提示音
+│       ├── app_config.py        # 配置持久化、旧版配置与开机自启迁移
+│       ├── updater.py           # 在线更新、加速优选、SHA-256/ZIP 校验与回滚重启
+│       ├── device_icons.py      # 全局统一 24x24 黑白实心设备类型图标库
+│       ├── vgn_battery.py       # 已真机验证的 VGN 17 字节只读 HID 协议实现
+│       ├── legacy_shim.py       # 旧版 VGNMouseBattery 自动升级桥接启动器
+│       ├── providers/           # 11 大模块化外设适配器与统一设备管理层
+│       │   ├── __init__.py
+│       │   ├── base.py          # DeviceBattery / BatteryProvider / Win32 只读 HID 工具
+│       │   ├── manager.py       # DeviceManager（快照缓存、去重、手动识别、脱敏诊断）
+│       │   ├── hid_topology.py  # Win10/11 物理拓扑归组与虚拟 HID 过滤
+│       │   ├── device_naming.py # 官方名称规范化与展示名
+│       │   ├── vgn_provider.py  # VGN / VXE / ATK / CompX / MCHOSE / Rapoo
+│       │   ├── rapoo_hid.py     # Rapoo 被动状态报告
+│       │   ├── logitech_hidpp.py# Logitech HID++ 2.0 与 G 系列耳机
+│       │   ├── razer_hid.py     # Razer 91 字节 Feature Report
+│       │   ├── steelseries_hid.py # SteelSeries 鼠标与耳机
+│       │   ├── corsair_hid.py   # Corsair SLIPSTREAM / Bragi / 耳机
+│       │   ├── hyperx_hid.py    # HyperX 耳机与鼠标
+│       │   ├── extra_brands.py  # ASUS / Sony / 独立手柄与零写入 HID 调度
+│       │   ├── controller_hid.py# Sony 被动输入及第三方手柄只读查询
+│       │   ├── passive_hid.py   # 被动 Input 与已知 GET_FEATURE
+│       │   ├── wireless_headsets.py  # 多品牌无线耳机
+│       │   ├── wireless_keyboards.py # 多品牌无线键盘
+│       │   ├── standard_hid.py  # 标准 USB HID Battery Strength 兜底
+│       │   ├── xinput_provider.py    # XInput 手柄电量
+│       │   └── bluetooth_provider.py # Windows 蓝牙 PnP 电量聚合
+│       ├── ui/
+│       │   ├── common.css       # Fluent 设计令牌与浅/深双主题
+│       │   ├── index.html       # 单窗口双视图界面
+│       │   ├── supported_devices.json # 按需懒加载的支持设备清单
+│       │   └── alert.html       # 历史静态提醒模板（保留）
+│       └── assets/
+│           ├── app_logo.png     # 品牌主 Logo
+│           ├── app_icon.ico     # 多分辨率 Windows ICO
+│           └── icons/*.svg      # 统一黑白实心设备图标
+├── tools/
+│   ├── installer/
+│   │   ├── BattDock.iss         # Inno Setup 6 安装脚本
+│   │   └── ChineseSimplified.isl# 简体中文安装向导语言包
+│   ├── build_release.ps1        # 单测 → PyInstaller → Inno Setup → ZIP → SHA256SUMS
+│   ├── build_test.ps1           # 日常单测、独立测试包与 QA 入口
+│   ├── cleanup_test_artifacts.ps1 # 受管理测试产物预览与回收
+│   ├── test_artifacts.py        # 测试入口与产物保留实现
+│   ├── version_info.txt         # PyInstaller EXE 文件版本属性
+│   └── 启动BattDock.vbs          # 源码模式无控制台启动脚本
 ├── tests/
-│   └── test_*.py                # 全量回归门禁（核心协议、三轮外设、设备发现、手动识别、拖拽排序、悬浮窗拖动/贴边、窗口隔离与更新提速）
+│   └── test_*.py                # 全量回归门禁
 ├── docs/
-│   ├── PROJECT_CONTEXT.md       # 技术架构
-│   ├── PROGRESS.md              # 开发进度
-│   ├── RELEASE_CHECKLIST.md     # 发布检查
-│   ├── TEST_ARTIFACTS.md        # 日常测试与产物
-│   ├── PROJECT.md               # v1.x 项目归档
-│   └── screenshots/            # README 实机截图与历史截图
-├── .github/ISSUE_TEMPLATE/      # Bug 反馈与设备适配申请模板
-├── build_release.ps1            # 一键单测 → 独立全新目录 PyInstaller → Inno Setup → ZIP 打包 → SHA256SUMS.txt（零递归删除）
-├── build_test.ps1               # 日常单测、独立测试包和 QA 入口
-├── cleanup_test_artifacts.ps1    # 受管理测试产物预览与回收
-├── version_info.txt             # PyInstaller 嵌入的 Windows EXE 文件版本属性
-├── requirements.txt             # 运行期 Python 依赖清单
-├── 启动BattDock.vbs              # 源码模式无控制台启动脚本（规范名称）
+│   ├── PROJECT_CONTEXT.md
+│   ├── PROGRESS.md
+│   ├── RELEASE_CHECKLIST.md
+│   ├── TEST_ARTIFACTS.md
+│   ├── PROJECT.md
+│   └── screenshots/             # README 实机截图与历史截图
+├── .github/ISSUE_TEMPLATE/
+├── requirements.txt
 ├── AGENTS.md / SUPPORTED_DEVICES.md / CHANGELOG.md
 ├── README.md / README_EN.md / LICENSE / THIRD_PARTY_LICENSES.md
 ├── archive/                     # 已 gitignore 的历史备份与旧构建归档
@@ -115,7 +121,7 @@ BattDock/
 
 ## 4. 程序启动及退出流程
 
-### 启动流程（`mouse_battery_app.py:main()` → `MouseBatteryApp.run()`）
+### 启动流程（`src/battdock/mouse_battery_app.py:main()` → `MouseBatteryApp.run()`）
 1. **进程初始化（模块加载期）**：调用 `SetCurrentProcessExplicitAppUserModelID("BattDock.App")` 与 `SetProcessDpiAwareness(2)`（失败降级 `SetProcessDPIAware()`）。
 2. **单实例校验（`_acquire_single_instance()`）**：同时申请 `Local\BattDock_SingleInstance` 与 `Local\VGNMouseBatteryMonitor_SingleInstance` 双互斥量；若任一已存在，则非 `--background` 模式调用 `_activate_existing_window()` 触发唤出事件后直接退出。
 3. **旧版迁移与清理（仅冻结版 `IS_FROZEN`）**：
@@ -182,7 +188,7 @@ BattDock/
 - **去重与防冲突**：
   - 单次 `hid.enumerate(0, 0)` 快照共享给全部 HID 适配器，异常隔离；
   - `DeviceManager` 优先用适配器返回的 `hid_path` 关联已认领的物理 HID 分组。路径缺失时只有 VID:PID 对应单一物理组才回退认领。标准 HID 与 XInput 跳过已认领组；
-  - 设置页和 [支持设备清单](../SUPPORTED_DEVICES.md#当前完整匹配索引) 中的匹配索引使用 `python -m providers.supported_devices` 生成；前端数据外置在 `ui/supported_devices.json` 并按需懒加载，通用协议与可选 WinRT BLE 的条件在索引中记录；
+  - 设置页和 [支持设备清单](../SUPPORTED_DEVICES.md#当前完整匹配索引) 中的匹配索引使用 `$env:PYTHONPATH="src"; python -m battdock.providers.supported_devices` 生成；前端数据外置在 `ui/supported_devices.json` 并按需懒加载，通用协议与可选 WinRT BLE 的条件在索引中记录；
   - 同 `device_id` 按 `在线 > 有电量 > 充电中 > 已验证` 评分去重；
   - `sanitize_device_reading()` 统一通过 `providers/device_naming.py` 规范化显示名并强制保护「离线/未知电量绝不伪造 `0%`」。
 - **已验证核心协议基线（`vgn_battery.py`，不可破坏）**：
@@ -239,8 +245,8 @@ BattDock/
 - **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v3.1.1`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
 - **旧仓库迁移与重定向兼容说明**：仓库已正式更名为 `BattDock`，经 Python 3.12 实网测试验证，旧版客户端（`v2.2.0–v2.7.4`）使用的旧 GitHub API、`releases/latest/download/update-summary.json`、`SHA256SUMS.txt` 及安装包/便携版直连与全部 4 个国内加速节点均通过 GitHub 301 重定向正常可用；未来版本统一使用新仓库地址（切勿在同账号下重建同名旧仓库 `wireless-peripheral-battery-monitor`，以免覆盖重定向）。
 - **标准构建与发布流程**：
-  1. 版本递增：同步更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss` 默认版本、`CHANGELOG.md`、`docs/PROGRESS.md`、`docs/PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
-  2. 一键构建：运行 `powershell -ExecutionPolicy Bypass -File .\build_release.ps1`，自动跑通全部单元测试，并在全新独立构建目录生成 `release\assets_vX.Y.Z\` 下的 `BattDock-vX.Y.Z-Setup.exe`、`BattDock-vX.Y.Z-Windows-x64-Portable.zip`、`VGNMouseBattery-vX.Y.Z-win64-UpgradeBridge.zip` 与 `SHA256SUMS.txt`（零递归删除，完整保留已有正式资产）。
+  1. 版本递增：同步更新 `src/battdock/brand.py`、`tools/version_info.txt`、`tools/installer/BattDock.iss` 默认版本、`CHANGELOG.md`、`docs/PROGRESS.md`、`docs/PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
+  2. 一键构建：运行 `powershell -ExecutionPolicy Bypass -File .\tools\build_release.ps1`，自动跑通全部单元测试，并在全新独立构建目录生成 `release\assets_vX.Y.Z\` 下的 `BattDock-vX.Y.Z-Setup.exe`、`BattDock-vX.Y.Z-Windows-x64-Portable.zip`、`VGNMouseBattery-vX.Y.Z-win64-UpgradeBridge.zip` 与 `SHA256SUMS.txt`（零递归删除，完整保留已有正式资产）。
   3. 准备 `update-summary.json`（3–5 条简明中文摘要）与纯文本 Release 正文（无 `•`/Markdown 噪音/HTML 注释）。
   4. 按 `RELEASE_CHECKLIST.md` 完成隐私扫描与回归核验，提交并打附注标签 `git tag -a vX.Y.Z -m "BattDock vX.Y.Z"`，推送 `master` 与 tag。
   5. 执行 `gh release create vX.Y.Z --draft ...` → 核验 5 个资产均已上传 → `gh release edit vX.Y.Z --draft=false --latest` → 线上验证 `updater.check_for_update()` 与资产直链 HTTP 200。

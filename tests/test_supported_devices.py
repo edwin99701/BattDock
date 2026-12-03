@@ -1,12 +1,20 @@
 """支持设备清单与运行时认领回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from providers.manager import DeviceManager
-from providers.wireless_headsets import WirelessHeadsetsProvider
+from battdock.providers.manager import DeviceManager
+from battdock.providers.wireless_headsets import WirelessHeadsetsProvider
 
 
 class TestCatalogRouting(unittest.TestCase):
@@ -16,8 +24,8 @@ class TestCatalogRouting(unittest.TestCase):
              "usage_page": 0xFF00, "usage": 1}
             for index, pid in enumerate((0x0555, 0x053A), 1)
         ]
-        with patch("providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 64, 0)), \
-                patch("providers.wireless_headsets.hid.device") as hid:
+        with patch("battdock.providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 64, 0)), \
+                patch("battdock.providers.wireless_headsets.hid.device") as hid:
             self.assertEqual(WirelessHeadsetsProvider().poll(rows), [])
             hid.assert_not_called()
 
@@ -27,10 +35,10 @@ class TestCatalogRouting(unittest.TestCase):
              "usage_page": page, "usage": usage, "product_string": "Rapoo VT9 Pro", "bus_type": 1}
             for path, page, usage in ((b"mouse", 1, 2), (b"vendor", 0xFF00, 2))
         ]
-        with patch("providers.vgn_provider.get_hid_report_lengths", return_value=(32, 32, 0)), \
-                patch("providers.rapoo_hid.get_hid_report_lengths", return_value=(32, 32, 0)), \
-                patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
-                patch("providers.standard_hid.read_standard_hid_battery_strength", return_value=72):
+        with patch("battdock.providers.vgn_provider.get_hid_report_lengths", return_value=(32, 32, 0)), \
+                patch("battdock.providers.rapoo_hid.get_hid_report_lengths", return_value=(32, 32, 0)), \
+                patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
+                patch("battdock.providers.standard_hid.read_standard_hid_battery_strength", return_value=72):
             manager = DeviceManager()
             reading, = manager.poll(rows)
             self.assertEqual((reading.provider_name, reading.percent), ("standard_hid", 72))
@@ -42,10 +50,10 @@ class TestCatalogRouting(unittest.TestCase):
                 "usage_page": 0xFF60, "usage": 0x61, "product_string": "F108Pro Dongle"}
         generic = dict(f108, path=b"keyboard", container_id="other", interface_number=1,
                        usage_page=1, usage=6, product_string="Shared VID keyboard")
-        with patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)), \
-                patch("providers.wireless_keyboards.hid.device") as hid, \
-                patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
-                patch("providers.standard_hid.read_standard_hid_battery_strength", return_value=79) as read:
+        with patch("battdock.providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)), \
+                patch("battdock.providers.wireless_keyboards.hid.device") as hid, \
+                patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8)), \
+                patch("battdock.providers.standard_hid.read_standard_hid_battery_strength", return_value=79) as read:
             hid.return_value.read.return_value = []
             manager = DeviceManager()
             readings = manager.poll([f108, generic])
@@ -57,14 +65,14 @@ class TestCatalogRouting(unittest.TestCase):
 
 
     def test_sonix_shared_receiver_reads_only_interface_three(self):
-        from providers.wireless_keyboards import WirelessKeyboardsProvider
+        from battdock.providers.wireless_keyboards import WirelessKeyboardsProvider
 
         row = {"vendor_id": 0x0C45, "product_id": 0xFEFE, "path": b"sonix",
                "interface_number": 3, "usage_page": 0xFF60, "usage": 0x61, "product_string": "EWEADN X87"}
         wrong = dict(row, interface_number=4, path=b"lighting")
-        with patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)), \
-                patch("providers.wireless_keyboards.hid_drain"), \
-                patch("providers.wireless_keyboards.hid.device") as hid:
+        with patch("battdock.providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)), \
+                patch("battdock.providers.wireless_keyboards.hid_drain"), \
+                patch("battdock.providers.wireless_keyboards.hid.device") as hid:
             hid.return_value.read.return_value = [0, 0x20, 1, 0, 80] + [0] * 27 + [0x71]
             provider = WirelessKeyboardsProvider()
             self.assertEqual(provider.poll([wrong]), [])
@@ -79,8 +87,8 @@ class TestCatalogRouting(unittest.TestCase):
             self.assertEqual(provider.poll([]), [])
 
     def test_supported_compx_mouse_uses_exact_model_name(self):
-        from providers.vgn_provider import VgnCompxProvider
-        from vgn_battery import BatteryReading
+        from battdock.providers.vgn_provider import VgnCompxProvider
+        from battdock.vgn_battery import BatteryReading
 
         model = BatteryReading(connected=True, online=True, percent=60, vid=0x3554, pid=0xF524,
                                device_name="2.4G Wireless Receiver", connection_mode="2.4G")
@@ -92,7 +100,7 @@ class TestCatalogRouting(unittest.TestCase):
 
 class TestSupportedDeviceCatalog(unittest.TestCase):
     def test_versioned_documents_match_inventory(self):
-        from providers.supported_devices import render_catalogs
+        from battdock.providers.supported_devices import render_catalogs
 
         root = Path(__file__).resolve().parents[1]
         for path, expected in render_catalogs(root).items():
@@ -101,7 +109,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                                  "请运行 python -m providers.supported_devices")
 
     def test_all_round_two_headset_and_peripheral_ids_are_in_active_inventory(self):
-        from providers.supported_devices import device_entries
+        from battdock.providers.supported_devices import device_entries
 
         root = Path(__file__).resolve().parents[1]
         notes = (root / "SUPPORTED_DEVICES.md").read_text(encoding="utf-8")
@@ -125,7 +133,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
         self.assertLessEqual(expected, {e.identifier for e in device_entries()})
 
     def test_other_published_usb_ids_remain_in_inventory(self):
-        from providers.supported_devices import device_entries
+        from battdock.providers.supported_devices import device_entries
 
         notes = (Path(__file__).resolve().parents[1] / "SUPPORTED_DEVICES.md").read_text(encoding="utf-8")
         entries = {entry.identifier for entry in device_entries()}
@@ -150,7 +158,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
 
     def test_supported_routes_use_default_manager(self):
         from test_deep_battery_queries import collection, descriptor
-        from providers import battery_queries as queries
+        from battdock.providers import battery_queries as queries
 
         # Keep routing independent of the mock device's battery protocol parser.
         # Real framing and sample validation are exercised in test_deep_battery_queries.
@@ -176,9 +184,9 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                 patch.object(queries, "_query_feature", return_value=queries.Sample(73, True)) as get_feature, \
                 patch.object(queries, "_rk_r98_reply", return_value=bytes.fromhex("0A 00 00 00 00 46")), \
                 patch.object(queries, "_query_output", return_value=queries.Sample(73, True)) as get_output, \
-                patch("providers.logitech_hidpp.get_hid_report_lengths", return_value=(0, 0, 0)), \
-                patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(0, 0, 0)), \
-                patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0)):
+                patch("battdock.providers.logitech_hidpp.get_hid_report_lengths", return_value=(0, 0, 0)), \
+                patch("battdock.providers.wireless_keyboards.get_hid_report_lengths", return_value=(0, 0, 0)), \
+                patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0)):
             for (vid, pid), model in queries.CATALOG_MODELS:
                 with self.subTest(vid=f"{vid:04X}", pid=f"{pid:04X}"):
                     shared_aula = (vid, pid) == (0x3554, 0xF5D5)
@@ -219,8 +227,8 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
                     self.assertEqual(manager.poll([]), [])
 
     def test_market_models_have_pinned_sources_and_inventory_entries(self):
-        from providers import battery_queries as queries
-        from providers.supported_devices import device_entries
+        from battdock.providers import battery_queries as queries
+        from battdock.providers.supported_devices import device_entries
 
         notes = (Path(__file__).resolve().parents[1] / "SUPPORTED_DEVICES.md").read_text(encoding="utf-8")
         sections = [notes.split(f"### {n}. ", 1)[1].split("#### 待真机抓包", 1)[0] for n in (13, 14)]
@@ -249,7 +257,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
         """验证支持设备清单完整覆盖 5 大品类（鼠标/键盘/耳机/游戏手柄/蓝牙音箱），筛选无遗漏且计数精确。"""
         import json
         from collections import Counter
-        from providers.supported_devices import device_entries
+        from battdock.providers.supported_devices import device_entries
 
         entries = device_entries()
         by_kind = Counter("headset" if e.kind == "earbuds" else e.kind for e in entries)
@@ -271,7 +279,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
 
         # 验证 ui/index.html 筛选按钮与外置 ui/supported_devices.json 计数精确闭环（前端不再静态内嵌大数组）
         root = Path(__file__).resolve().parents[1]
-        html = (root / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (root / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         seg_block = html.split('id="seg-supKind"', 1)[1].split("</div>", 1)[0]
         for kind_val, label in (
             ("all", "全部"),
@@ -287,7 +295,7 @@ class TestSupportedDeviceCatalog(unittest.TestCase):
         self.assertNotIn("const BRAND_CATALOG = [", html)
         self.assertIn("get_supported_devices_catalog", html)
 
-        catalog_path = root / "ui" / "supported_devices.json"
+        catalog_path = root / "src" / "battdock" / "ui" / "supported_devices.json"
         self.assertTrue(catalog_path.is_file(), "缺少按需加载的支持设备清单 ui/supported_devices.json")
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         ui_counts = Counter()

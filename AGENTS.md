@@ -4,6 +4,16 @@
 
 ---
 
+## 〇、仓库目录布局（v3.1.1 起）
+
+源码、运行时资源与构建脚本已彻底收拢，仓库根目录只保留入口文档与工程元数据：
+
+- `src/battdock/`：应用源码、`providers/`、`ui/` 与 `assets/` 运行时资源；入口为 `src/battdock/__main__.py`（`python -m battdock`）。
+- `tools/`：`build_release.ps1`、`build_test.ps1`、`cleanup_test_artifacts.ps1`、`test_artifacts.py`、`version_info.txt`、`installer/` 与 `启动BattDock.vbs`。
+- `tests/`：全量单元测试；根目录仅保留 `README.md`、`README_EN.md`、`LICENSE`、`THIRD_PARTY_LICENSES.md`、`CHANGELOG.md`、`SUPPORTED_DEVICES.md`、`AGENTS.md`、`requirements.txt` 等文档与配置。
+
+---
+
 ## 一、新对话启动与长期维护规则
 
 1. **先读文档，再查实况，后动手**：每次新建 BattDock 对话或经历上下文压缩后，必须按以下顺序同步上下文：
@@ -16,7 +26,7 @@
 3. **禁止重复造轮子**：严禁重复实现已在 `docs/PROGRESS.md` 标注完成的模块，或无故重写现有稳定 UI、动效与硬件协议。
 4. **阶段收尾同步文档**：每次功能迭代、Bug 修复或版本发布后，必须同步更新 `docs/PROGRESS.md`、`CHANGELOG.md`（涉及架构、规范、设备或发布检查变更时同步更新 `docs/PROJECT_CONTEXT.md`、`AGENTS.md`、`SUPPORTED_DEVICES.md`、`docs/RELEASE_CHECKLIST.md`），并在本地提交干净的 Git commit 作为回滚点。
 5. **文档精简零冲突原则**：保持文档高信息密度与跨文件一致，及时清理被新方案替代的过期表述。
-6. **日常测试入口**：Codex 和 Antigravity 均使用仓库根目录的 `build_test.ps1` 运行测试构建、独立回归和 QA。单测使用 `-Package None`，自定义 QA 使用 `-QaScript`。自动回收边界见第十节和 [测试产物说明](docs/TEST_ARTIFACTS.md)。
+6. **日常测试入口**：Codex 和 Antigravity 均使用仓库根目录的 `tools/build_test.ps1` 运行测试构建、独立回归和 QA。单测使用 `-Package None`，自定义 QA 使用 `-QaScript`。自动回收边界见第十节和 [测试产物说明](docs/TEST_ARTIFACTS.md)。
 
 ---
 
@@ -76,7 +86,7 @@
 ## 五、品牌、UI、图标与命名统一规范
 
 1. **语言规范**：交流、文档、注释、UI 文案与汇报统一使用**简体中文**；代码标识符、命令、API 与官方设备英文型号保留英文。
-2. **品牌单一真值来源**：正式产品名统一为 **`BattDock`**，主程序统一为 **`BattDock.exe`**，所有品牌常量集中于 `brand.py`，禁止在其他模块分散硬编码。
+2. **品牌单一真值来源**：正式产品名统一为 **`BattDock`**，主程序统一为 **`BattDock.exe`**，所有品牌常量集中于 `src/battdock/brand.py`，禁止在其他模块分散硬编码。
 3. **内部模块命名原则**：不为了追求表面一致而批量重命名职责清晰的内部 Python 模块（如 `mouse_battery_app.py`、`vgn_battery.py`、`app_config.py`、`tray_icon.py`、`floating_widget.py`、`updater.py`）；仅清理或规范对外暴露的产品名、程序名、安装包、快捷方式与文档。
 4. **双窗口与交互约定**：
    - 浅色 / 深色 / 跟随系统双主题；主窗口 `760×480`（工作区居中）、独立设置窗口 `840×742`（以主窗口居中、关闭隐藏复用、每次打开默认进入「常规设置」）。
@@ -85,8 +95,8 @@
    - 支持设备清单为设置窗口内独立子页面，面向用户隐藏测试状态标签；真实测试状态保留于 `SUPPORTED_DEVICES.md` 与诊断报告。
    - 全局采用轻量 Ease-Out / Ease-In-Out 动效。循环动效限于主页面自动监控运行时的绿点和充电中的闪电，遵循「界面动画」开关、Windows 系统减少动画偏好和页面可见状态。禁止弹簧回弹。
 5. **图标统一规范**：
-   - 设备类型图标（鼠标/耳机/键盘）统一由 `device_icons.py` + `assets/icons/*.svg` 提供 24×24 纯黑白单色实心剪影，全局一致应用于主窗口、悬浮窗、低电量弹窗、设备管理与支持设备清单。
-   - 保留 BattDock 黑白圆角主 Logo（`assets/app_logo.png` / `assets/app_icon.ico`）、系统托盘动态矢量电池图标与设置左侧导航图标，不得擅自替换。
+   - 设备类型图标（鼠标/耳机/键盘）统一由 `src/battdock/device_icons.py` + `src/battdock/assets/icons/*.svg` 提供 24×24 纯黑白单色实心剪影，全局一致应用于主窗口、悬浮窗、低电量弹窗、设备管理与支持设备清单。
+   - 保留 BattDock 黑白圆角主 Logo（`src/battdock/assets/app_logo.png` / `src/battdock/assets/app_icon.ico`）、系统托盘动态矢量电池图标与设置左侧导航图标，不得擅自替换。
 6. **分场景设备名称规则**：
    - 主窗口 / 设备管理 / 支持设备清单：完整标准设备名（由 `providers/device_naming.py` 规范化，别名优先），副标题仅显示简洁中文连接方式与必要状态，未知电量统一显示 `—`。
    - 桌面悬浮窗：默认「实心图标 + 品牌名 + 电量 + 进度条」，同品牌同类型多设备自动补充型号，悬停显示完整详情。
@@ -128,7 +138,7 @@
 
 ### 1. 第一阶段：生成独立测试版（默认止步于此）
 1. 完成代码修改、全量单元测试及必要的核心功能回归测试。
-2. 使用 `build_test.ps1 -Version v<目标版本>-test.<序号>` 构建独立测试包。运行输出使用第十节的受管理目录。
+2. 使用 `tools/build_test.ps1 -Version v<目标版本>-test.<序号>` 构建独立测试包。运行输出使用第十节的受管理目录。
 3. 提供测试版文件路径及本次修改说明、分级验证结果，交由用户安装与实机测试。
 4. **隔离要求**：测试版绝不覆盖当前稳定正式版资产目录（`release/assets_v<正式版>`），绝不修改正式版本号对外渠道，绝不进入正式版本的自动更新渠道（严禁推送为 GitHub `Latest` Release 或覆盖正式版 `update-summary.json`）。
 
@@ -140,7 +150,7 @@
 ### 3. 第三阶段：经用户明确批准后的正式发布流程与标准命令规范
 **仅在用户明确同意正式发布，且全部发布前置条件满足（自动化测试通过、构建成功、程序可正常启动、核心功能回归通过、配置与旧版升级兼容、资产完整无阻断问题）时**，才可执行：
 - **版本号判定与同步**：核实当前分支为 `master`、工作区状态及线上最新正式 Release Tag，按语义化版本更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss`、`CHANGELOG.md`、`docs/PROGRESS.md`、`docs/PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
-- **正式测试与构建**：运行 `powershell -NoProfile -ExecutionPolicy Bypass -File ./build_release.ps1`（自动跑通全量单元测试、PyInstaller 打包、Inno Setup 编译、ZIP 打包与 `SHA256SUMS.txt` 生成），生成 `release/assets_vX.Y.Z/update-summary.json` 与纯文本 `RELEASE_NOTES_vX.Y.Z.md`，完成编译版启动与 ZIP/SHA-256 验收。
+- **正式测试与构建**：运行 `powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/build_release.ps1`（自动跑通全量单元测试、PyInstaller 打包、Inno Setup 编译、ZIP 打包与 `SHA256SUMS.txt` 生成），生成 `release/assets_vX.Y.Z/update-summary.json` 与纯文本 `RELEASE_NOTES_vX.Y.Z.md`，完成编译版启动与 ZIP/SHA-256 验收。
 - **受控提交与打标（严禁多行拼接、`Write-Host` 包装、`$(...)` 替换、`git -c` 及 `git add -A`/`.`，严禁纳入未跟踪参考 PNG）**：
   - 显式暂存已跟踪改动及经确认的新源码文件
   - `git commit -m "<类型>: <中文说明> (vX.Y.Z)"`
@@ -193,7 +203,7 @@
 
 ## 十、Codex 与 Antigravity 共用测试产物规则
 
-1. 两个工具均以本仓库根目录的本文件为准。测试构建、独立回归及 QA 统一使用 `build_test.ps1`。纯单测使用 `-Package None`，QA 使用 `-QaScript`。任何新增测试流程都通过该入口登记。
+1. 两个工具均以本仓库根目录的本文件为准。测试构建、独立回归及 QA 统一使用 `tools/build_test.ps1`。纯单测使用 `-Package None`，QA 使用 `-QaScript`。任何新增测试流程都通过该入口登记。
 2. 主仓库和关联工作树共同使用 `release/test_builds/managed/`。解压、运行、临时配置和构建缓存写入本次 scratch，截图、日志和最小复现写入 evidence。详情见 [测试产物说明](docs/TEST_ARTIFACTS.md)。
 3. 仅授权清理器在该根目录内删除登记过、路径复核通过且未占用的 scratch 和达到配额的明确成功测试包。成功及时回收 scratch，保留最近两次成功打包。失败保留最近三次完整现场，较早失败仅回收 scratch。报告、校验记录、证据和失败包保留。
-4. `cleanup_test_artifacts.ps1` 默认预览，`-Execute` 按相同规则执行。正式发布构建、旧目录、用户配置和 Git 分支、标签、工作树沿用原有保护规则。
+4. `tools/cleanup_test_artifacts.ps1` 默认预览，`-Execute` 按相同规则执行。正式发布构建、旧目录、用户配置和 Git 分支、标签、工作树沿用原有保护规则。

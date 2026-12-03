@@ -23,7 +23,7 @@ from typing import Any, Iterable, Optional
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
-from providers.base import (
+from .providers.base import (
     KIND_EARBUDS,
     KIND_GAMEPAD,
     KIND_HEADSET,
@@ -380,7 +380,7 @@ def get_custom_icons_dir(config_path: Optional[Path] = None) -> Path:
     """返回自定义图标本地缓存目录（随配置目录隔离，源码模式下位于项目根 custom_icons/）。"""
     if config_path is not None:
         return Path(config_path).resolve().parent / "custom_icons"
-    import app_config
+    from . import app_config
 
     return Path(app_config.CONFIG_PATH).resolve().parent / "custom_icons"
 

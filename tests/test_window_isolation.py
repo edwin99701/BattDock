@@ -1,3 +1,11 @@
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
 import ctypes
 import os
 from pathlib import Path
@@ -6,10 +14,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-import floating_widget as fw
-import mouse_battery_app as mba
-
-
+from battdock import floating_widget as fw
+from battdock import mouse_battery_app as mba
 def _hwnd_int(hwnd) -> int:
     if isinstance(hwnd, ctypes.c_void_p):
         return int(hwnd.value or 0)

@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 import hid
 
-from brand import APP_VERSION
+from ..brand import APP_VERSION
 
 from .base import (
     BatteryProvider,

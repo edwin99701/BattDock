@@ -18,7 +18,9 @@ import time
 import zipfile
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = ROOT / "tools"
+PACKAGE = ROOT / "src" / "battdock"
 
 
 def repository_storage():
@@ -33,7 +35,7 @@ def repository_storage():
 
 
 MANAGED = repository_storage()
-VERSION = r"v\d+\.\d+\.\d+-test\.\d+"
+VERSION = r"v\d+\.\d+\.\d+-(?:test|layout)\.\d+"
 RUN_ID = re.compile(VERSION + r"_\d{8}T\d{12}Z")
 RECORDS = {"TEST_REPORT.md", "SHA256SUMS.txt"}
 MARKER = "battdock-test-run.json"
@@ -262,7 +264,7 @@ def build_packages(args, run, handle, env):
     version = args.version
     numeric = tuple(map(int, re.findall(r"\d+", version)))
     version_file = scratch / "version.txt"
-    version_text = (ROOT / "version_info.txt").read_text(encoding="utf-8-sig")
+    version_text = (TOOLS / "version_info.txt").read_text(encoding="utf-8-sig")
     version_text = re.sub(r"(?<=vers=)\([^)]*\)", str(numeric), version_text)
     version_text = re.sub(r"(StringStruct\('(?:FileVersion|ProductVersion)', ')[^']+",
                           lambda m: m[1] + (version[1:] if "ProductVersion" in m[1] else ".".join(map(str, numeric))),
@@ -271,22 +273,24 @@ def build_packages(args, run, handle, env):
     hook = scratch / "test_version.py"
     identity = "BattDock-" + version
     hook.write_text(
-        f"import brand\nbrand.APP_VERSION={version[1:]!r}\nbrand.APP_VERSION_TUPLE={numeric!r}\n"
+        f"import battdock.brand as brand\nbrand.APP_VERSION={version[1:]!r}\nbrand.APP_VERSION_TUPLE={numeric!r}\n"
         f"brand.CONFIG_DIR_NAME={identity!r}\nbrand.LEGACY_CONFIG_DIR_NAME={identity+'-legacy'!r}\n"
         f"brand.RUN_VALUE_NAME={identity!r}\nbrand.LEGACY_RUN_VALUE_NAME={identity+'-legacy'!r}\n",
         encoding="utf-8",
     )
     pack = [sys.executable, "-m", "PyInstaller", "--onedir", "--windowed", "--name", "BattDock",
-            "--icon", str(ROOT / "assets" / "app_icon.ico"), "--version-file", str(version_file),
+            "--icon", str(PACKAGE / "assets" / "app_icon.ico"), "--version-file", str(version_file),
+            "--paths", str(ROOT / "src"),
             "--runtime-hook", str(hook), "--workpath", str(scratch / "work"),
             "--distpath", str(scratch / "dist"), "--specpath", str(scratch),
-            "--collect-submodules", "providers"]
+            "--collect-submodules", "battdock", "--collect-submodules", "battdock.providers"]
     for module in ("webview", "clr_loader", "pythonnet"):
         pack += ["--collect-all", module]
-    for source, dest in (("ui", "ui"), ("assets", "assets"), ("SUPPORTED_DEVICES.md", "."),
-                         ("THIRD_PARTY_LICENSES.md", "."), ("CHANGELOG.md", ".")):
-        pack += ["--add-data", f"{ROOT / source};{dest}"]
-    launch([*pack, str(ROOT / "mouse_battery_app.py")], run, handle, env, "pyinstaller.log")
+    for source, dest in ((PACKAGE / "ui", "ui"), (PACKAGE / "assets", "assets"),
+                         (ROOT / "SUPPORTED_DEVICES.md", "."),
+                         (ROOT / "THIRD_PARTY_LICENSES.md", "."), (ROOT / "CHANGELOG.md", ".")):
+        pack += ["--add-data", f"{source};{dest}"]
+    launch([*pack, str(PACKAGE / "__main__.py")], run, handle, env, "pyinstaller.log")
     bundle = scratch / "dist" / "BattDock"
     if not (bundle / "BattDock.exe").is_file():
         raise RuntimeError("构建目录缺少 BattDock.exe")
@@ -318,10 +322,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=no
 OutputDir={folder}
 OutputBaseFilename=BattDock-{version}-Setup
-SetupIconFile={ROOT / 'assets' / 'app_icon.ico'}
+SetupIconFile={PACKAGE / 'assets' / 'app_icon.ico'}
 VersionInfoVersion={ver}
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "{ROOT / 'installer' / 'ChineseSimplified.isl'}"
+Name: "chinesesimplified"; MessagesFile: "{TOOLS / 'installer' / 'ChineseSimplified.isl'}"
 [Files]
 Source: "{bundle}\*"; DestDir: "{{app}}"; Flags: ignoreversion recursesubdirs createallsubdirs
 """, encoding="utf-8-sig")

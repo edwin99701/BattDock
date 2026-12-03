@@ -70,7 +70,7 @@ WIRED_PIDS = {0xFB3D, 0xF502, 0xF506, 0xF58C, 0xF58F, 0x102E, 0x11B6, 0x103F, 0x
 def _safe_report_lengths(path: bytes) -> tuple[int, int, int]:
     """只读查询 HID 报告长度（在无 Win32 描述符的测试环境下返回 (0, 0, 0)）。"""
     try:
-        from providers.base import get_hid_report_lengths
+        from .providers.base import get_hid_report_lengths
 
         return get_hid_report_lengths(path)
     except Exception:

@@ -1,3 +1,11 @@
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
 import re
 import shutil
 import subprocess
@@ -6,10 +14,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import app_config
-import mouse_battery_app as mba
-from app_config import AppConfig, get_floating_config, load_config
-from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
+from battdock import app_config
+from battdock import mouse_battery_app as mba
+from battdock.app_config import AppConfig, get_floating_config, load_config
+from battdock.providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE
 
 
 class TestDeviceReorder(unittest.TestCase):
@@ -61,7 +69,7 @@ class TestDeviceReorder(unittest.TestCase):
 
     def test_settings_drag_algorithm_and_freeze_invariants(self):
         """验证单窗口 ui/index.html 设置视图拖拽中线插入纯函数（3/4 项首中末位）、冻结重绘与防飞顶飞底不变量。"""
-        html_path = Path(__file__).resolve().parent.parent / "ui" / "index.html"
+        html_path = Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html"
         html = html_path.read_text(encoding="utf-8")
         self.assertIn("isDeviceDragging", html)
         self.assertIn("pendingDeviceMgrData", html)

@@ -1,7 +1,15 @@
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
 import unittest
 from unittest.mock import patch
 
-from providers.base import (
+from battdock.providers.base import (
     BatteryProvider,
     DEVICE_STATE_BATTERY_READ_FAILED,
     DEVICE_STATE_BATTERY_SUPPORTED,
@@ -11,12 +19,12 @@ from providers.base import (
     STATUS_PROTOCOL,
     STATUS_UNSUPPORTED,
 )
-from providers.bluetooth_provider import BluetoothBatteryProvider, aggregate_bluetooth_pnp_nodes
-from providers.hid_topology import hid_physical_groups, is_virtual_hid_device
-from providers.logitech_hidpp import LogitechHidppProvider, SW_ID, _HidppLink, _SlotCache
-from providers.manager import DeviceManager
-from providers.standard_hid import StandardHidBatteryProvider
-from providers.xinput_provider import XInputGamepadProvider
+from battdock.providers.bluetooth_provider import BluetoothBatteryProvider, aggregate_bluetooth_pnp_nodes
+from battdock.providers.hid_topology import hid_physical_groups, is_virtual_hid_device
+from battdock.providers.logitech_hidpp import LogitechHidppProvider, SW_ID, _HidppLink, _SlotCache
+from battdock.providers.manager import DeviceManager
+from battdock.providers.standard_hid import StandardHidBatteryProvider
+from battdock.providers.xinput_provider import XInputGamepadProvider
 
 
 def collection(path, container, usage, *, name="Test keyboard", bus_type=1, usage_page=None, parent_id=None, vid=0x1234, pid=0x5678):
@@ -36,7 +44,7 @@ def collection(path, container, usage, *, name="Test keyboard", bus_type=1, usag
 
 
 class TestDeviceDiscovery(unittest.TestCase):
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
     def test_virtual_hid_and_battery_less_receivers_filtered_from_main_list(self, _caps):
         """主列表彻底过滤 HID VHF Driver 与天生无电量通道的普通接收器，仅在手动识别模式可见真实外设。"""
         std = StandardHidBatteryProvider()
@@ -57,7 +65,7 @@ class TestDeviceDiscovery(unittest.TestCase):
         self.assertCountEqual([d.name for d in candidates], ["Wireless Receiver", "Generic USB Keyboard"])
         self.assertTrue(all(d.device_state == DEVICE_STATE_BATTERY_UNSUPPORTED for d in candidates))
 
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
     def test_generic_input_topology_deduplicates_collections_not_physical_devices(self, _caps):
         std = StandardHidBatteryProvider()
         mouse = collection(b"mouse", "mouse", 2, name="Test mouse")
@@ -117,7 +125,7 @@ class TestDeviceDiscovery(unittest.TestCase):
         row = collection(b"mouse", "mouse", 2, name="Sample mouse")
         provider = Provider()
         manager = DeviceManager(providers=[provider])
-        with patch("providers.manager.hid.enumerate", side_effect=[[row], OSError(), [], [row]]) as scan:
+        with patch("battdock.providers.manager.hid.enumerate", side_effect=[[row], OSError(), [], [row]]) as scan:
             first, = manager.poll()
             self.assertEqual(first.percent, 83)
             self.assertEqual(first.device_state, DEVICE_STATE_BATTERY_SUPPORTED)
@@ -172,7 +180,7 @@ class TestDeviceDiscovery(unittest.TestCase):
         headset_miss = DeviceBattery("bt:aabbccddeeff", "Sony WH-1000XM5", "Sony", kind="headset",
                                      connection_mode="蓝牙", online=True, percent=None,
                                      support_status=STATUS_UNSUPPORTED, last_success_ts=None)
-        with patch("providers.bluetooth_provider.query_windows_bluetooth_pnp_batteries",
+        with patch("battdock.providers.bluetooth_provider.query_windows_bluetooth_pnp_batteries",
                    side_effect=[[headset_ok], [headset_miss], []]):
             first, = bt.poll([])
             self.assertEqual(first.percent, 88)
@@ -182,8 +190,8 @@ class TestDeviceDiscovery(unittest.TestCase):
             self.assertEqual(retained.last_success_ts, 200.0)
             self.assertEqual(bt.poll([]), [])
 
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8))
-    @patch("providers.standard_hid.read_standard_hid_battery_strength", side_effect=[61, None, 66])
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8))
+    @patch("battdock.providers.standard_hid.read_standard_hid_battery_strength", side_effect=[61, None, 66])
     def test_standard_hid_read_failure_keeps_id_and_recovers(self, read, _caps):
         manager = DeviceManager(providers=[StandardHidBatteryProvider()])
         keyboard = collection(b"kbd", "keyboard", 6)
@@ -200,7 +208,7 @@ class TestDeviceDiscovery(unittest.TestCase):
         self.assertEqual((back.device_id, back.percent), (first.device_id, 66))
         self.assertEqual(read.call_count, 3)
 
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
     def test_keyboard_with_macro_mouse_collection_and_gamepad_classification(self, _caps):
         std = StandardHidBatteryProvider()
         # 带虚拟鼠标宏集合的键盘，且输入集合 product_string 为空、副集合带型号名
@@ -223,7 +231,7 @@ class TestDeviceDiscovery(unittest.TestCase):
         self.assertEqual(by_name["HHKB Hybrid Keyboard"].kind, "keyboard")
         self.assertEqual(by_name["HHKB Hybrid Keyboard"].connection_mode, "蓝牙")
 
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
     def test_xinput_gamepad_recognition_and_bluetooth_dedup(self, _caps):
         wired_pad = {"user_index": 0, "battery_type": 0x01, "battery_level": 0}
         wireless_pad = {"user_index": 1, "battery_type": 0x02, "battery_level": 0x02}
@@ -231,7 +239,7 @@ class TestDeviceDiscovery(unittest.TestCase):
             b"\\\\?\\hid#vid_045e&pid_02ea&ig_00#7&1234&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}",
             "xbox-c1", 5, name="Xbox Wireless Controller", vid=0x045E, pid=0x02EA,
         )
-        with patch("providers.xinput_provider.query_xinput_gamepads", return_value=[wired_pad, wireless_pad]):
+        with patch("battdock.providers.xinput_provider.query_xinput_gamepads", return_value=[wired_pad, wireless_pad]):
             # 默认主列表仅自动展示带电量的无线 XInput 手柄，有线无电池手柄不塞入主列表
             manager = DeviceManager(providers=[StandardHidBatteryProvider()])
             devices = manager.poll([xinput_hid])
@@ -252,7 +260,7 @@ class TestDeviceDiscovery(unittest.TestCase):
         bt_xbox = DeviceBattery("bt:aabbccddeeff", "Xbox Wireless Controller", "Xbox",
                                 kind="other", connection_mode="蓝牙", online=True,
                                 percent=82, provider_name="bluetooth")
-        with patch("providers.xinput_provider.query_xinput_gamepads", return_value=[wireless_pad]):
+        with patch("battdock.providers.xinput_provider.query_xinput_gamepads", return_value=[wireless_pad]):
             self.assertEqual(XInputGamepadProvider().poll([], existing_devices=[bt_xbox]), [])
 
     def test_logitech_ping_ignores_noise_and_other_sw_id_errors(self):
@@ -267,8 +275,8 @@ class TestDeviceDiscovery(unittest.TestCase):
         ]
         self.assertEqual(link.ping(1), "hidpp20")
 
-    @patch("providers.logitech_hidpp.get_hid_report_lengths", return_value=(20, 20, 0))
-    @patch("providers.logitech_hidpp._HidppLink")
+    @patch("battdock.providers.logitech_hidpp.get_hid_report_lengths", return_value=(20, 20, 0))
+    @patch("battdock.providers.logitech_hidpp._HidppLink")
     def test_logitech_timeout_open_error_and_empty_slot_are_distinct(self, open_link, _caps):
         provider = LogitechHidppProvider()
         manager = DeviceManager(providers=[provider])
@@ -318,8 +326,8 @@ class TestDeviceDiscovery(unittest.TestCase):
             devices = manager.poll([receiver])
             self.assertEqual(devices, [])
 
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8))
-    @patch("providers.standard_hid.read_standard_hid_battery_strength", return_value=72)
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 8))
+    @patch("battdock.providers.standard_hid.read_standard_hid_battery_strength", return_value=72)
     def test_claimed_source_does_not_filter_other_same_model_input(self, _read, _caps):
         class Provider(BatteryProvider):
             name = "sample"

@@ -37,7 +37,7 @@ import socket
 import time
 from urllib.parse import urlparse
 
-from brand import (
+from .brand import (
     APP_EXE_NAME,
     APP_NAME,
     CN_GITHUB_MIRRORS,

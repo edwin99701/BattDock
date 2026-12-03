@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import json
 from pathlib import Path
 import sys
@@ -16,11 +24,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import app_config
-from app_config import AppConfig, set_device_pref
-import device_icons as di
-import mouse_battery_app as mba
-from providers.base import (
+from battdock import app_config
+from battdock.app_config import AppConfig, set_device_pref
+from battdock import device_icons as di
+from battdock import mouse_battery_app as mba
+from battdock.providers.base import (
     DeviceBattery,
     KIND_EARBUDS,
     KIND_GAMEPAD,
@@ -29,8 +37,8 @@ from providers.base import (
     KIND_MOUSE,
     KIND_OTHER,
 )
-import taskbar_strip as ts
-from taskbar_strip import (
+from battdock import taskbar_strip as ts
+from battdock.taskbar_strip import (
     STRIP_BOLT_GAP_DIP,
     STRIP_BOLT_WIDTH_DIP,
     STRIP_CUSTOM_ICON_RADIUS_DIP,
@@ -144,7 +152,7 @@ class TestTaskbarStripConfigAndUI(unittest.TestCase):
                 self.assertTrue(reloaded.taskbar_strip_enabled)
 
     def test_appearance_settings_ui_switch_and_app_settings_toggle(self):
-        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         appearance = html.split('id="page-appearance"', 1)[1].split("</section>", 1)[0]
         self.assertIn("任务栏常显电量条", appearance)
         self.assertIn('id="sw-taskbarStrip"', appearance)
@@ -234,7 +242,7 @@ class TestTaskbarStripLayoutAndItems(unittest.TestCase):
         self.assertEqual([it.device_id for it in items], ["dev:c", "dev:a"])
 
     def test_no_battery_frame_and_charging_green_bolt_pixels(self):
-        src = (ROOT / "taskbar_strip.py").read_text(encoding="utf-8")
+        src = (ROOT / "src" / "battdock" / "taskbar_strip.py").read_text(encoding="utf-8")
         # 绝不调用托盘电池外框绘制函数，全程采用每像素 Alpha 纯透明分层工具窗与纤细线框图标
         self.assertNotIn("draw_battery_icon", src)
         self.assertIn("apply_non_activating_tool_style(hwnd, layered=True)", src)
@@ -662,9 +670,9 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
             strip.close()
 
     def test_vgn_idle_sleep_no_false_failure_and_all_surfaces_retain_battery(self):
-        from floating_widget import FloatingDeviceItem
-        from tray_hover_popup import build_tray_hover_rows
-        from vgn_battery import VgnBatteryReader
+        from battdock.floating_widget import FloatingDeviceItem
+        from battdock.tray_hover_popup import build_tray_hover_rows
+        from battdock.vgn_battery import VgnBatteryReader
 
         snap = [{
             "vendor_id": 0x3554, "product_id": 0xFB3E, "usage_page": 0xFF02, "usage": 0x0002,
@@ -683,7 +691,7 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
         frame[9] = 0xA0
         frame[16] = (0x55 - sum(frame[:16])) & 0xFF
 
-        with patch("vgn_battery._safe_report_lengths", return_value=(17, 17, 0)):
+        with patch("battdock.vgn_battery._safe_report_lengths", return_value=(17, 17, 0)):
             with patch.object(reader, "_query_once", return_value=(bytes(frame), ok_stats)):
                 r1 = reader.read(hid_snapshot=snap, force=True)
             self.assertEqual((r1.online, r1.percent, r1.charging), (True, 95, False))
@@ -738,7 +746,7 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
         self.assertEqual(flt_unk.value_text, "—")
 
     def test_tray_icon_auto_hides_when_strip_active_and_restores_on_fallback_or_disable(self):
-        from tray_icon import NIM_ADD, NIM_DELETE, TrayIconController
+        from battdock.tray_icon import NIM_ADD, NIM_DELETE, TrayIconController
 
         notify_ops: list[int] = []
         tray = TrayIconController(
@@ -794,9 +802,9 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
             app.taskbar_strip.close()
 
     def test_usb_charge_resets_sleep_backoff_immediately_and_max_backoff_capped_45s(self):
-        from providers.manager import DeviceManager
-        from providers.vgn_provider import VgnCompxProvider
-        from vgn_battery import VgnBatteryReader, _VgnDeviceState
+        from battdock.providers.manager import DeviceManager
+        from battdock.providers.vgn_provider import VgnCompxProvider
+        from battdock.vgn_battery import VgnBatteryReader, _VgnDeviceState
 
         # 休眠态最大退避探测上限缩短至 45s（绝不再是 180s）
         self.assertLessEqual(max(VgnBatteryReader.SLEEP_BACKOFF_STEPS_SEC), 45.0)
@@ -821,7 +829,7 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
         mock_reset.assert_called_once_with("interface_change")
 
     def test_plugged_in_bluetooth_speaker_without_battery_filtered_from_main_but_in_manual(self):
-        from providers import bluetooth_provider as bt
+        from battdock.providers import bluetooth_provider as bt
 
         xiaoai_nodes = [
             {
@@ -939,7 +947,7 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
         self.assertEqual(pl_blocked.reason, "insufficient_space")
 
     def test_win10_crisp_keyboard_icon_and_bluetooth_keyboard_classification(self):
-        from providers import bluetooth_provider as bt
+        from battdock.providers import bluetooth_provider as bt
 
         # 1) 16x16（Win10 100% DPI）下键盘图标与 other 图标清晰区分且按键镂空分明
         kb_16 = di.render_device_icon_pil(KIND_KEYBOARD, size=16, is_dark=True, color=(255, 255, 255, 255))

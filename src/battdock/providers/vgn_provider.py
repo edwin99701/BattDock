@@ -15,7 +15,7 @@ from typing import Optional
 
 import hid
 
-from vgn_battery import VgnBatteryReader
+from ..vgn_battery import VgnBatteryReader
 
 from .base import (
     BatteryProvider,

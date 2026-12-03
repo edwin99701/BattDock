@@ -78,7 +78,7 @@ python -m unittest discover -s tests -v
 - [ ] 便携版名称正确（`BattDock-v<版本号>-Windows-x64-Portable.zip`）。
 - [ ] 开始菜单快捷方式名称正确（`BattDock`，覆盖安装自动清理旧 `VGNMouseBattery.lnk`）。
 - [ ] 桌面快捷方式名称正确（`BattDock`，覆盖安装自动清理旧 `VGNMouseBattery.lnk`）。
-- [ ] 软件属性中的产品名称正确（`version_info.txt` 与安装包元数据中 `ProductName = BattDock`、版本号一致）。
+- [ ] 软件属性中的产品名称正确（`tools/version_info.txt` 与安装包元数据中 `ProductName = BattDock`、版本号一致）。
 - [ ] 更新器引用的文件名正确（`updater.py` 匹配 `BattDock-*Portable*.zip`，排除 `.exe` 与旧版桥接包，重启目标为 `BattDock.exe`）。
 - [ ] GitHub Release 附件命名正确（Setup、Portable ZIP、UpgradeBridge ZIP、`SHA256SUMS.txt`、`update-summary.json` 齐全无错字）。
 - [ ] [中文主页](../README.md)、[英文主页](../README_EN.md)、[开发进度](PROGRESS.md)、[支持设备清单](../SUPPORTED_DEVICES.md)及[技术架构](PROJECT_CONTEXT.md)无过时产品名称或过期版本直链。
@@ -87,7 +87,7 @@ python -m unittest discover -s tests -v
 
 ## 六、发布完整性
 
-- [ ] 版本号正确（`brand.py`、`version_info.txt`、`installer/BattDock.iss` 默认版本、Release Tag 完全一致）。
+- [ ] 版本号正确（`src/battdock/brand.py`、`tools/version_info.txt`、`tools/installer/BattDock.iss` 默认版本、Release Tag 完全一致）。
 - [ ] Git Tag 正确（附注标签 `vX.Y.Z` 指向正式发布提交，不篡改历史 Tag）。
 - [ ] `CHANGELOG.md` 已按规范更新且与实际提交一致。
 - [ ] `README.md` / `README_EN.md` 下载链接与功能描述已同步更新。

@@ -200,21 +200,21 @@ if __name__ == "__main__" and PICK_ICON_DIALOG_FLAG in sys.argv[1:]:
 
 import webview
 
-from tray_icon import TrayIconController, TrayMenuEntry, get_tray_icon_pixel_size
-from tray_hover_popup import (
+from .tray_icon import TrayIconController, TrayMenuEntry, get_tray_icon_pixel_size
+from .tray_hover_popup import (
     TrayHoverPopup,
     TrayHoverRow,
     build_tray_hover_rows,
     get_tray_display_percent,
     get_tray_live_percent,
 )
-from taskbar_strip import (
+from .taskbar_strip import (
     TaskbarBatteryStrip,
     TaskbarStripItem,
     build_taskbar_strip_items,
 )
 
-from app_config import (
+from .app_config import (
     APP_AUTHOR,
     APP_DIR,
     APP_VERSION,
@@ -242,7 +242,7 @@ from app_config import (
     set_device_pref,
     upsert_manual_device_rule,
 )
-from brand import (
+from .brand import (
     APP_ALERT_TITLE,
     APP_EXE_NAME,
     APP_MAIN_TITLE,
@@ -257,7 +257,7 @@ from brand import (
     SHOW_EVENT_NAME,
     is_release_build,
 )
-from updater import (
+from .updater import (
     GITHUB_REPO_URL,
     RELEASES_PAGE_URL,
     check_for_update,
@@ -269,7 +269,7 @@ from updater import (
     launch_windows_updater,
     verify_downloaded_sha256,
 )
-from device_icons import (
+from .device_icons import (
     canonical_device_icon_kind,
     cleanup_unused_custom_icons,
     clear_custom_icon_cache,
@@ -279,7 +279,7 @@ from device_icons import (
     resolve_device_icon_spec,
     save_custom_icon_image,
 )
-from floating_widget import (
+from .floating_widget import (
     DesktopFloatingWidget,
     EDGE_MARGIN,
     EXCLUDED_EXTERNAL_WINDOW_CLASSES,
@@ -300,7 +300,7 @@ from floating_widget import (
     set_layered_window_alpha,
     set_window_topmost_noactivate,
 )
-from providers import (
+from .providers import (
     DeviceBattery,
     DeviceManager,
     KIND_EARBUDS,
@@ -313,8 +313,8 @@ from providers import (
     STATUS_UNSUPPORTED,
     STATUS_VERIFIED,
 )
-from providers.base import has_retained_battery, has_retained_sleep_battery
-from providers.device_naming import (
+from .providers.base import has_retained_battery, has_retained_sleep_battery
+from .providers.device_naming import (
     format_alert_device_name,
     format_connection_mode_cn,
     format_device_subtitle,
@@ -394,7 +394,7 @@ def _build_pick_icon_dialog_cmd() -> list[str]:
     """构造隔离文件选框子进程命令行（打包版复调 BattDock.exe，源码版复调当前脚本）。"""
     if IS_FROZEN:
         return [sys.executable, PICK_ICON_DIALOG_FLAG]
-    return [sys.executable, str(Path(__file__).resolve()), PICK_ICON_DIALOG_FLAG]
+    return [sys.executable, str(Path(__file__).resolve().with_name("__main__.py")), PICK_ICON_DIALOG_FLAG]
 
 
 def _run_pick_icon_dialog_subprocess() -> str:
@@ -2577,7 +2577,7 @@ class MouseBatteryApp:
         except Exception as exc:
             logging.getLogger(__name__).warning("读取 supported_devices.json 失败，回退动态构建: %s", exc)
         try:
-            from providers.supported_devices import build_ui_catalog
+            from .providers.supported_devices import build_ui_catalog
 
             return build_ui_catalog()
         except Exception as exc:
@@ -2897,7 +2897,11 @@ class MouseBatteryApp:
         }
         if doc_name not in allowed:
             return {"ok": False, "title": "未知文档", "content": "不支持读取该文件。"}
-        for base in (APP_DIR, RESOURCE_DIR):
+        bases = [APP_DIR, RESOURCE_DIR]
+        if not IS_FROZEN:
+            # 源码模式下说明文档仍位于仓库根目录，与打包版 RESOURCE_DIR 布局不同。
+            bases.append(Path(__file__).resolve().parents[2])
+        for base in dict.fromkeys(bases):
             p = base / doc_name
             if p.exists():
                 try:

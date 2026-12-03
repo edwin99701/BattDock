@@ -1,3 +1,11 @@
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
 import json
 import tempfile
 import threading
@@ -6,13 +14,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import app_config
-import mouse_battery_app as mba
-from app_config import AppConfig, load_config
-from providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, STATUS_UNSUPPORTED
-from providers.bluetooth_provider import aggregate_bluetooth_pnp_nodes
-from providers.manager import DeviceManager
-from providers.standard_hid import StandardHidBatteryProvider
+from battdock import app_config
+from battdock import mouse_battery_app as mba
+from battdock.app_config import AppConfig, load_config
+from battdock.providers.base import DeviceBattery, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, STATUS_UNSUPPORTED
+from battdock.providers.bluetooth_provider import aggregate_bluetooth_pnp_nodes
+from battdock.providers.manager import DeviceManager
+from battdock.providers.standard_hid import StandardHidBatteryProvider
 
 
 def _hid_row(path, container, up, usage, *, name="Wireless Device", vid=0x1234, pid=0x5678, iface=0):
@@ -30,9 +38,9 @@ def _hid_row(path, container, up, usage, *, name="Wireless Device", vid=0x1234, 
 
 
 class TestManualRecognition(unittest.TestCase):
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
-    @patch("providers.manager.query_windows_bluetooth_pnp_batteries", return_value=[])
-    @patch("providers.xinput_provider.query_xinput_gamepads", return_value=[])
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
+    @patch("battdock.providers.manager.query_windows_bluetooth_pnp_batteries", return_value=[])
+    @patch("battdock.providers.xinput_provider.query_xinput_gamepads", return_value=[])
     def test_scan_candidates_filters_virtual_and_existing_includes_wireless_headset(self, _xi, _bt, _caps):
         """手动识别候选严格过滤 HID VHF Driver 与已入主列表设备，并正确包含 0x000C 无线耳机候选。"""
         vhf = _hid_row(b"\\\\?\\hid#vhf&col01#1&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", "vhf", 1, 2, name="HID VHF Driver")
@@ -50,9 +58,9 @@ class TestManualRecognition(unittest.TestCase):
         self.assertEqual(fp["vid"], "0x2222")
         self.assertNotIn("path", fp)
 
-    @patch("providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
-    @patch("providers.manager.query_windows_bluetooth_pnp_batteries", return_value=[])
-    @patch("providers.xinput_provider.query_xinput_gamepads", return_value=[])
+    @patch("battdock.providers.standard_hid.get_hid_report_lengths", return_value=(0, 0, 0))
+    @patch("battdock.providers.manager.query_windows_bluetooth_pnp_batteries", return_value=[])
+    @patch("battdock.providers.xinput_provider.query_xinput_gamepads", return_value=[])
     def test_manual_probe_bind_persist_hotplug_and_remove(self, _xi, _bt, _caps):
         """手动探测无电量设备确认添加后持久化、热插拔自动恢复与移除生效；不阻塞调用线程。"""
         kb_row = _hid_row(b"kb-1", "kb-c", 0x0001, 0x0006, name="Custom Wireless Keyboard", vid=0x3434, pid=0x0101)
@@ -127,7 +135,7 @@ class TestManualRecognition(unittest.TestCase):
         import shutil
         import subprocess
 
-        html_path = Path(__file__).resolve().parents[1] / "ui" / "index.html"
+        html_path = Path(__file__).resolve().parents[1] / "src" / "battdock" / "ui" / "index.html"
         html = html_path.read_text(encoding="utf-8")
         for token in (
             "btnManualRecognize",
@@ -164,8 +172,8 @@ class TestManualRecognition(unittest.TestCase):
 
     def test_gamepad_icon_svg_pil_and_manual_kind_support(self):
         """校验游戏手柄统一黑白实心 SVG/PIL 图标、资源文件及手动绑定 gamepad 类型保留。"""
-        from device_icons import canonical_device_icon_kind, get_device_icons_svg_map, render_device_icon_pil
-        from providers.base import KIND_GAMEPAD
+        from battdock.device_icons import canonical_device_icon_kind, get_device_icons_svg_map, render_device_icon_pil
+        from battdock.providers.base import KIND_GAMEPAD
 
         self.assertEqual(canonical_device_icon_kind(KIND_GAMEPAD), KIND_GAMEPAD)
         self.assertEqual(canonical_device_icon_kind("controller"), KIND_GAMEPAD)
@@ -181,7 +189,7 @@ class TestManualRecognition(unittest.TestCase):
         alpha_vals = im_l.getchannel("A").tobytes()
         self.assertGreater(sum(1 for a in alpha_vals if a > 128), 100)
 
-        svg_asset = Path(__file__).resolve().parents[1] / "assets" / "icons" / "gamepad.svg"
+        svg_asset = Path(__file__).resolve().parents[1] / "src" / "battdock" / "assets" / "icons" / "gamepad.svg"
         self.assertTrue(svg_asset.is_file())
         self.assertIn("viewBox=\"0 0 24 24\"", svg_asset.read_text(encoding="utf-8"))
 

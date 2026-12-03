@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import json
 import re
 import shutil
@@ -21,8 +29,8 @@ if str(ROOT) not in sys.path:
 
 class TestCustomIconsAndTrayStyles(unittest.TestCase):
     def test_config_backward_compatibility_and_normalization(self):
-        import app_config
-        from device_icons import normalize_custom_icon_value
+        from battdock import app_config
+        from battdock.device_icons import normalize_custom_icon_value
 
         with tempfile.TemporaryDirectory() as tmp:
             cfg_path = Path(tmp) / "config.json"
@@ -73,8 +81,8 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
         self.assertEqual(normalize_custom_icon_value("file:../bad.png"), "")
 
     def test_bluetooth_speaker_auto_classification(self):
-        from providers import bluetooth_provider as bt
-        from providers.base import KIND_EARBUDS, KIND_HEADSET, KIND_SPEAKER
+        from battdock.providers import bluetooth_provider as bt
+        from battdock.providers.base import KIND_EARBUDS, KIND_HEADSET, KIND_SPEAKER
 
         speaker_cases = [
             ("JBL Flip 6", "JBL"),
@@ -120,20 +128,20 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
                 self.assertEqual(devs[0].kind, exp_kind)
 
     def test_six_builtin_icons_and_assets(self):
-        from device_icons import (
+        from battdock.device_icons import (
             BUILTIN_ICON_KEYS,
             canonical_device_icon_kind,
             get_device_icons_svg_map,
             render_device_icon_pil,
         )
-        from providers.base import KIND_OTHER
+        from battdock.providers.base import KIND_OTHER
 
         self.assertEqual(len(BUILTIN_ICON_KEYS), 6)
         svg_map = get_device_icons_svg_map(20)
         for key in (*BUILTIN_ICON_KEYS, KIND_OTHER):
             self.assertEqual(canonical_device_icon_kind(key), key)
             self.assertIn(key, svg_map)
-            self.assertTrue((ROOT / "assets" / "icons" / f"{key}.svg").is_file())
+            self.assertTrue((ROOT / "src" / "battdock" / "assets" / "icons" / f"{key}.svg").is_file())
             im_l = render_device_icon_pil(key, size=24, is_dark=False)
             im_d = render_device_icon_pil(key, size=24, is_dark=True)
             self.assertEqual(im_l.size, (24, 24))
@@ -142,7 +150,7 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
         self.assertEqual(len({svg_map[k] for k in BUILTIN_ICON_KEYS}), 6)
 
     def test_local_image_crop_validation_cleanup_fallback_and_no_color_inversion(self):
-        from device_icons import (
+        from battdock.device_icons import (
             CUSTOM_ICON_SIZE,
             MAX_CUSTOM_ICON_BYTES,
             cleanup_unused_custom_icons,
@@ -151,7 +159,7 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
             resolve_device_icon_spec,
             save_custom_icon_image,
         )
-        from providers.base import KIND_MOUSE, KIND_SPEAKER
+        from battdock.providers.base import KIND_MOUSE, KIND_SPEAKER
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
@@ -232,11 +240,11 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
             self.assertEqual(fb_img.size, (24, 24))
 
     def test_four_surfaces_custom_icon_sync_and_no_path_leak_in_diagnostics(self):
-        import app_config
-        import mouse_battery_app as mba
-        from floating_widget import render_floating_widget_pil
-        from providers.base import DeviceBattery, KIND_MOUSE, KIND_SPEAKER
-        from tray_hover_popup import render_hover_popup_pil
+        from battdock import app_config
+        from battdock import mouse_battery_app as mba
+        from battdock.floating_widget import render_floating_widget_pil
+        from battdock.providers.base import DeviceBattery, KIND_MOUSE, KIND_SPEAKER
+        from battdock.tray_hover_popup import render_hover_popup_pil
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
@@ -248,7 +256,7 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
 
             with patch.object(app_config, "CONFIG_PATH", cfg_path), patch.object(
                 app_config, "LEGACY_CONFIG_PATH", cfg_path
-            ), patch("device_icons.get_custom_icons_dir", return_value=icons_dir), patch.object(
+            ), patch("battdock.device_icons.get_custom_icons_dir", return_value=icons_dir), patch.object(
                 mba, "DeviceManager"
             ) as mock_mgr_cls:
                 mock_mgr = mock_mgr_cls.return_value
@@ -315,8 +323,8 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
                 app.quit_app()
 
     def test_three_tray_icon_styles_sizes_states_and_atomic_switch(self):
-        from floating_widget import draw_battery_icon
-        from tray_icon import NIM_ADD, NIM_MODIFY, TrayIconController, destroy_hicon_safe, pil_image_to_hicon
+        from battdock.floating_widget import draw_battery_icon
+        from battdock.tray_icon import NIM_ADD, NIM_MODIFY, TrayIconController, destroy_hicon_safe, pil_image_to_hicon
 
         sizes = (16, 20, 24, 28, 32)
         styles = ("horizontal", "vertical", "number")
@@ -450,7 +458,7 @@ class TestCustomIconsAndTrayStyles(unittest.TestCase):
 
     def test_settings_and_index_html_contracts_and_js_syntax(self):
         node_bin = shutil.which("node")
-        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
         self.assertTrue(scripts, "ui/index.html 缺少 script")
         if node_bin:

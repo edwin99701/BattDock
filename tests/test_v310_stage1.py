@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 from dataclasses import replace
 from pathlib import Path
 import tempfile
@@ -10,10 +18,10 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image
 
-from app_config import AppConfig, FloatingWidgetConfig, get_device_pref, get_device_tiers, set_device_pref
-from brand import is_prerelease_version, is_release_build
-import mouse_battery_app as mba
-from providers.base import (
+from battdock.app_config import AppConfig, FloatingWidgetConfig, get_device_pref, get_device_tiers, set_device_pref
+from battdock.brand import is_prerelease_version, is_release_build
+from battdock import mouse_battery_app as mba
+from battdock.providers.base import (
     BatteryProvider,
     DeviceBattery,
     KIND_HEADSET,
@@ -23,9 +31,9 @@ from providers.base import (
     has_retained_sleep_battery,
     make_cached_device,
 )
-from providers.device_naming import format_alert_device_name
-from providers.manager import DeviceManager
-from tray_hover_popup import (
+from battdock.providers.device_naming import format_alert_device_name
+from battdock.providers.manager import DeviceManager
+from battdock.tray_hover_popup import (
     POPUP_ICON_DIP,
     POPUP_MAX_VISIBLE_ROWS,
     POPUP_MAX_WIDTH_DIP,
@@ -215,7 +223,7 @@ class TestV310Stage1SleepBatteryRetention(unittest.TestCase):
         provider = _ScriptedProvider([[live_kb], [asleep_no_pct], [], [asleep_no_pct]])
         mgr = DeviceManager(providers=[provider])
 
-        with patch("providers.manager.hid.enumerate", return_value=[]):
+        with patch("battdock.providers.manager.hid.enumerate", return_value=[]):
             r1 = mgr.poll(force_rescan=True)
             self.assertEqual(r1[0].percent, 78)
 
@@ -358,7 +366,7 @@ class TestV310Stage1DualModeMerging(unittest.TestCase):
         ])
         mgr = DeviceManager(providers=[provider])
 
-        with patch("providers.manager.hid.enumerate", return_value=[]):
+        with patch("battdock.providers.manager.hid.enumerate", return_value=[]):
             # 第 1 轮：合并为单卡，主 ID 保持 2.4G 的 vgn:3554:fb3e，优先展示 USB 充电状态与 68%
             r1 = mgr.poll(force_rescan=True)
             self.assertEqual(len(r1), 1)
@@ -410,7 +418,7 @@ class TestV310Stage1DualModeMerging(unittest.TestCase):
         g1 = DeviceBattery("gen:1", "Logitech Wireless Mouse", "Logitech", KIND_MOUSE, "2.4G", online=True, percent=70)
         g2 = DeviceBattery("gen:2", "Logitech Wired Mouse", "Logitech", KIND_MOUSE, "USB", online=True, percent=90)
         mgr = DeviceManager(providers=[_ScriptedProvider([[m1, m2, g1, g2]])])
-        with patch("providers.manager.hid.enumerate", return_value=[]):
+        with patch("battdock.providers.manager.hid.enumerate", return_value=[]):
             res = mgr.poll(force_rescan=True)
         self.assertEqual(len(res), 4)
 
@@ -466,7 +474,7 @@ class TestV310Stage1AlertIsolationAndReleaseMode(unittest.TestCase):
             self.assertIn("测试低电量弹窗", labels)
 
         # 前端合同：存在 #btnTestAlert 并按 show_test_alert_btn 控制显隐，保留提示音试听按钮
-        html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="btnTestAlert"', html)
         self.assertIn("state.show_test_alert_btn === false", html)
         self.assertIn("preview_sound", html)
@@ -531,7 +539,7 @@ class TestV310Stage1AlertIsolationAndReleaseMode(unittest.TestCase):
         self.assertEqual(get_device_tiers(cfg, "dev:legacy"), [35, 25, 10])
 
         # 2) 前端合同：设备管理独立提醒阈值与「电量提醒」页文案、下拉控件和开关完全一致
-        html = (Path(__file__).resolve().parent.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertIn("function toggleTierRule(idx)", html)
         self.assertIn("function enableDevCustomTiers(did)", html)
         self.assertIn("function updateDevTier(did, idx, newVal)", html)

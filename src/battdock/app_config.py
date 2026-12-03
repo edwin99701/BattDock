@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from brand import (
+from .brand import (
     APP_NAME,
     APP_VERSION,
     CONFIG_DIR_NAME,
@@ -185,7 +185,7 @@ def get_device_pref(
     alt_ids: tuple[str, ...] = (),
 ) -> DevicePreference:
     """读取单台设备独立偏好，支持双模合卡时自动从备用通道 device_id 无缝继承。"""
-    from device_icons import normalize_custom_icon_value
+    from .device_icons import normalize_custom_icon_value
 
     prefs_map = cfg.device_prefs if isinstance(cfg.device_prefs, dict) else {}
     raw = prefs_map.get(device_id, {}) if device_id else {}
@@ -235,7 +235,7 @@ def get_device_pref(
 
 
 def set_device_pref(cfg: AppConfig, device_id: str, updates: dict[str, Any]) -> DevicePreference:
-    from device_icons import normalize_custom_icon_value
+    from .device_icons import normalize_custom_icon_value
 
     cur = get_device_pref(cfg, device_id)
     for k, v in updates.items():

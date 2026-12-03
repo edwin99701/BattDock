@@ -1,12 +1,20 @@
 """第三轮 HID 电量协议的零写入与生命周期回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import unittest
 from unittest.mock import Mock, patch
 
-from providers import base, passive_hid
-from providers.extra_brands import ExtraBrandsProvider
-from providers.rapoo_hid import RapooInputReader
-from providers.wireless_keyboards import WirelessKeyboardsProvider
+from battdock.providers import base, passive_hid
+from battdock.providers.extra_brands import ExtraBrandsProvider
+from battdock.providers.rapoo_hid import RapooInputReader
+from battdock.providers.wireless_keyboards import WirelessKeyboardsProvider
 
 
 def entry(vid, pid, page, usage, interface=None, product="", collection=""):
@@ -130,7 +138,7 @@ class Round3ProtocolsTests(unittest.TestCase):
         current, = self.provider.poll([keyboard])
         self.assertEqual((current.name, current.percent), ("Veekos Shine 60", 82))
         self.feature.assert_called_once_with(keyboard["path"], 0x83, 65)
-        with patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(0, 0, 65)):
+        with patch("battdock.providers.wireless_keyboards.get_hid_report_lengths", return_value=(0, 0, 65)):
             self.assertEqual(WirelessKeyboardsProvider().poll([keyboard]), [])
         self.assert_no_writes()
 
@@ -215,7 +223,7 @@ class Round3ProtocolsTests(unittest.TestCase):
         self.device.get_report_descriptor.return_value = descriptor(7, 18)
         raw = [7, 0, 0, 0, 0, 0, 0, 1, 67, 0, 0, 0, 0, 0x11, 0x46, 0, 0, 0, 0x80]
         self.device.read.side_effect = [raw, [7] * 19, [], OSError("sleep"), []]
-        with patch("providers.rapoo_hid.get_hid_report_lengths", return_value=(19, 0, 0)):
+        with patch("battdock.providers.rapoo_hid.get_hid_report_lengths", return_value=(19, 0, 0)):
             current, = reader.poll([receiver], "test")
             self.assertEqual((current.name, current.percent), ("Rapoo VT3S", 67))
             sleeping, = reader.poll([receiver], "test")

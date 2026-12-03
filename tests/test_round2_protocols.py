@@ -1,11 +1,19 @@
 """第二轮上游外设协议的 Mock 回归。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import unittest
 from unittest.mock import patch
 from zlib import crc32
 
-from providers import DeviceManager, STATUS_PROTOCOL
-from providers.device_naming import normalize_device_display_name
+from battdock.providers import DeviceManager, STATUS_PROTOCOL
+from battdock.providers.device_naming import normalize_device_display_name
 
 
 class TestPlayStationBattery(unittest.TestCase):
@@ -18,8 +26,8 @@ class TestPlayStationBattery(unittest.TestCase):
             (0x0DF2, True, 0x31, 54, 0x2A, 100, False, True),
         )
         for pid, bluetooth, report_id, offset, status, percent, charging, full in cases:
-            with self.subTest(pid=pid), patch("providers.controller_hid.hid.device") as device:
-                from providers.extra_brands import ExtraBrandsProvider
+            with self.subTest(pid=pid), patch("battdock.providers.controller_hid.hid.device") as device:
+                from battdock.providers.extra_brands import ExtraBrandsProvider
 
                 provider = ExtraBrandsProvider()
                 path = b"hid#{00001124-gamepad}" if bluetooth else b"hid#vid_gamepad"
@@ -46,7 +54,7 @@ class TestPlayStationBattery(unittest.TestCase):
                 self.assertEqual(handle.close.call_count, 2)
 
     def test_minimal_bad_crc_and_disconnected_dongle_have_no_battery(self):
-        from providers.controller_hid import parse_sony_battery
+        from battdock.providers.controller_hid import parse_sony_battery
 
         for pid, rid, offset in ((0x05C4, 0x11, 32), (0x0CE6, 0x31, 54)):
             with self.subTest(pid=pid):
@@ -65,7 +73,7 @@ class TestPlayStationBattery(unittest.TestCase):
         self.assertIsNone(parse_sony_battery(0x0CE6, False, fault))
 
     def test_device_manager_uses_passive_sony_mapping(self):
-        with patch("providers.controller_hid.hid.device") as device:
+        with patch("battdock.providers.controller_hid.hid.device") as device:
             manager = DeviceManager()
             entry = {"vendor_id": 0x054C, "product_id": 0x0DF2, "usage_page": 1, "usage": 5,
                      "path": b"hid#vid_sony"}
@@ -80,13 +88,13 @@ class TestPlayStationBattery(unittest.TestCase):
 
 class TestReadOnlyControllerQueries(unittest.TestCase):
     def test_gamesir_nova2_level_charging_and_sleep(self):
-        from providers.extra_brands import ExtraBrandsProvider
+        from battdock.providers.extra_brands import ExtraBrandsProvider
 
         for pid, prefix, mode in ((0x1098, [], "2.4G"), (0x100F, [0], "有线")):
             with (
                 self.subTest(pid=pid),
-                patch("providers.controller_hid.hid.device") as device,
-                patch("providers.controller_hid.get_hid_report_lengths", return_value=(65, 65, 0)),
+                patch("battdock.providers.controller_hid.hid.device") as device,
+                patch("battdock.providers.controller_hid.get_hid_report_lengths", return_value=(65, 65, 0)),
             ):
                 provider = ExtraBrandsProvider()
                 handle = device.return_value
@@ -111,7 +119,7 @@ class TestReadOnlyControllerQueries(unittest.TestCase):
                 self.assertEqual([c.args[0] for c in handle.write.call_args_list], [[0, 1, 1] + [0] * 62] * 3)
 
     def test_8bitdo_and_flydigi_use_only_documented_query(self):
-        from providers.extra_brands import ExtraBrandsProvider
+        from battdock.providers.extra_brands import ExtraBrandsProvider
 
         tests = (
             (0x2DC8, 0x6013, 0xFFA0, 64, [0x81, 4, 0x21, 1, 0, 0, 6],
@@ -124,8 +132,8 @@ class TestReadOnlyControllerQueries(unittest.TestCase):
         for vid, pid, page, size, command, reply, percent in tests:
             with (
                 self.subTest(pid=pid),
-                patch("providers.controller_hid.hid.device") as device,
-                patch("providers.controller_hid.get_hid_report_lengths", return_value=(size, size, 0)),
+                patch("battdock.providers.controller_hid.hid.device") as device,
+                patch("battdock.providers.controller_hid.get_hid_report_lengths", return_value=(size, size, 0)),
             ):
                 provider = ExtraBrandsProvider()
                 handle = device.return_value
@@ -155,7 +163,7 @@ class TestReadOnlyControllerQueries(unittest.TestCase):
 
 class TestPassiveRapooBattery(unittest.TestCase):
     def test_both_report_families_and_cleanup(self):
-        from providers.vgn_provider import VgnCompxProvider
+        from battdock.providers.vgn_provider import VgnCompxProvider
 
         cases = (
             (0x1205, [0xBB, 0xB0, 0, 0, 0, 1, 62], 5, 2, 62),
@@ -165,8 +173,8 @@ class TestPassiveRapooBattery(unittest.TestCase):
         for pid, frame, state_offset, charge_state, percent in cases:
             with (
                 self.subTest(pid=pid),
-                patch("providers.rapoo_hid.hid.device") as device,
-                patch("providers.rapoo_hid.get_hid_report_lengths", return_value=(len(frame), 0, 0)),
+                patch("battdock.providers.rapoo_hid.hid.device") as device,
+                patch("battdock.providers.rapoo_hid.get_hid_report_lengths", return_value=(len(frame), 0, 0)),
             ):
                 provider = VgnCompxProvider()
                 handle = device.return_value
@@ -188,11 +196,11 @@ class TestPassiveRapooBattery(unittest.TestCase):
                 self.assertEqual(handle.close.call_count, 1)
 
     def test_unplug_and_resume_close_live_handles(self):
-        from providers.vgn_provider import VgnCompxProvider
+        from battdock.providers.vgn_provider import VgnCompxProvider
 
         with (
-            patch("providers.rapoo_hid.hid.device") as device,
-            patch("providers.rapoo_hid.get_hid_report_lengths", return_value=(7, 0, 0)),
+            patch("battdock.providers.rapoo_hid.hid.device") as device,
+            patch("battdock.providers.rapoo_hid.get_hid_report_lengths", return_value=(7, 0, 0)),
         ):
             provider = VgnCompxProvider()
             entry = {"vendor_id": 0x24AE, "product_id": 0x1205, "path": b"rapoo", "usage_page": 0xFF00,
@@ -209,12 +217,12 @@ class TestPassiveRapooBattery(unittest.TestCase):
 
 class TestAdditionalPeripherals(unittest.TestCase):
     def test_aula_f108_pro_exact_shared_receiver_survives_silence(self):
-        from providers.wireless_keyboards import WirelessKeyboardsProvider
+        from battdock.providers.wireless_keyboards import WirelessKeyboardsProvider
 
         with (
-            patch("providers.wireless_keyboards.hid.device") as device,
-            patch("providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)),
-            patch("providers.wireless_keyboards.hid_drain"),
+            patch("battdock.providers.wireless_keyboards.hid.device") as device,
+            patch("battdock.providers.wireless_keyboards.get_hid_report_lengths", return_value=(33, 33, 0)),
+            patch("battdock.providers.wireless_keyboards.hid_drain"),
         ):
             provider = WirelessKeyboardsProvider()
             handle = device.return_value
@@ -236,12 +244,12 @@ class TestAdditionalPeripherals(unittest.TestCase):
             self.assertEqual([c.args[0] for c in handle.write.call_args_list], [query] * 3)
 
     def test_poly_bt700_only_uses_report_07_on_interface_3(self):
-        from providers.wireless_headsets import WirelessHeadsetsProvider
+        from battdock.providers.wireless_headsets import WirelessHeadsetsProvider
 
         with (
-            patch("providers.wireless_headsets.hid.device") as device,
-            patch("providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 504, 0)),
-            patch("providers.wireless_headsets.hid_drain"),
+            patch("battdock.providers.wireless_headsets.hid.device") as device,
+            patch("battdock.providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 504, 0)),
+            patch("battdock.providers.wireless_headsets.hid_drain"),
         ):
             provider = WirelessHeadsetsProvider()
             handle = device.return_value
@@ -265,11 +273,11 @@ class TestAdditionalPeripherals(unittest.TestCase):
                              [(504, 7, 0, 1), (504, 7, 0x20, 1), (504, 7, 0x20, 2), (504, 7, 0, 1)])
 
     def test_edifier_halo_space_rejects_wrong_collection_and_checksum(self):
-        from providers.wireless_headsets import WirelessHeadsetsProvider
+        from battdock.providers.wireless_headsets import WirelessHeadsetsProvider
 
         with (
-            patch("providers.wireless_headsets.hid.device") as device,
-            patch("providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 64, 0)),
+            patch("battdock.providers.wireless_headsets.hid.device") as device,
+            patch("battdock.providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 64, 0)),
         ):
             provider = WirelessHeadsetsProvider()
             handle = device.return_value
@@ -291,13 +299,13 @@ class TestAdditionalPeripherals(unittest.TestCase):
             self.assertEqual([c.args[0] for c in handle.write.call_args_list], [query] * 2)
 
     def test_mchose_v9_turbo_plus_uses_only_confirmed_cmedia_query(self):
-        from providers.wireless_headsets import WirelessHeadsetsProvider
+        from battdock.providers.wireless_headsets import WirelessHeadsetsProvider
 
         with (
-            patch("providers.wireless_headsets.hid.device") as device,
-            patch("providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 64, 0)),
-            patch("providers.wireless_headsets.get_hid_output_report_id", return_value=0x55),
-            patch("providers.wireless_headsets.hid_drain"),
+            patch("battdock.providers.wireless_headsets.hid.device") as device,
+            patch("battdock.providers.wireless_headsets.get_hid_report_lengths", return_value=(64, 64, 0)),
+            patch("battdock.providers.wireless_headsets.get_hid_output_report_id", return_value=0x55),
+            patch("battdock.providers.wireless_headsets.hid_drain"),
         ):
             provider = WirelessHeadsetsProvider()
             handle = device.return_value
@@ -322,12 +330,12 @@ class TestAdditionalPeripherals(unittest.TestCase):
             self.assertEqual([c.args[0] for c in handle.write.call_args_list], [query] * 3)
 
     def test_hyperx_haste_usb_wired_pid_reuses_battery_heartbeat(self):
-        from providers.hyperx_hid import HyperXHidProvider
+        from battdock.providers.hyperx_hid import HyperXHidProvider
 
         with (
-            patch("providers.hyperx_hid.hid.device") as device,
-            patch("providers.hyperx_hid.get_hid_report_lengths", return_value=(65, 65, 0)),
-            patch("providers.hyperx_hid.hid_drain"),
+            patch("battdock.providers.hyperx_hid.hid.device") as device,
+            patch("battdock.providers.hyperx_hid.get_hid_report_lengths", return_value=(65, 65, 0)),
+            patch("battdock.providers.hyperx_hid.hid_drain"),
         ):
             provider = HyperXHidProvider()
             handle = device.return_value
@@ -347,11 +355,11 @@ class TestAdditionalPeripherals(unittest.TestCase):
             self.assertEqual([c.args[0] for c in handle.write.call_args_list], [query] * 3)
 
     def test_gamesir_super_nova_uses_fixed_get_device_info(self):
-        from providers.extra_brands import ExtraBrandsProvider
+        from battdock.providers.extra_brands import ExtraBrandsProvider
 
         with (
-            patch("providers.controller_hid.hid.device") as device,
-            patch("providers.controller_hid.get_hid_report_lengths", return_value=(64, 32, 0)),
+            patch("battdock.providers.controller_hid.hid.device") as device,
+            patch("battdock.providers.controller_hid.get_hid_report_lengths", return_value=(64, 32, 0)),
         ):
             provider = ExtraBrandsProvider()
             handle = device.return_value

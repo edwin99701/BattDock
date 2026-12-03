@@ -5,10 +5,10 @@
   #define MyAppVersion "3.1.1"
 #endif
 #ifndef MySourceDir
-  #define MySourceDir "..\release\BattDock"
+  #define MySourceDir "..\..\release\BattDock"
 #endif
 #ifndef MyOutputDir
-  #define MyOutputDir "..\release\assets_v" + MyAppVersion
+  #define MyOutputDir "..\..\release\assets_v" + MyAppVersion
 #endif
 
 #define MyAppName "BattDock"
@@ -37,7 +37,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#MyOutputDir}
 OutputBaseFilename=BattDock-v{#MyAppVersion}-Setup
-SetupIconFile=..\assets\app_icon.ico
+SetupIconFile=..\..\src\battdock\assets\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 Compression=lzma2/max

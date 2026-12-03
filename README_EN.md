@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app_logo.png" alt="BattDock" width="84" height="84">
+  <img src="src/battdock/assets/app_logo.png" alt="BattDock" width="84" height="84">
 </p>
 
 <h1 align="center">BattDock</h1>
@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/v3.1.1/hero-dark-taskbar.png"><img src="docs/screenshots/v3.1.1/hero-dark-taskbar.png" alt="Dark main window with the always-visible Windows taskbar battery strip" width="960"></a><br>
-  <sub>BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 85%)</sub>
+  <a href="docs/screenshots/v3.1.1/main-dark.png"><img src="docs/screenshots/v3.1.1/main-dark.png" alt="BattDock dark main window" width="800"></a><br>
+  <sub>BattDock v3.1.1 · Windows 11 · VGN F2 Pro Max (2.4GHz · 80%)</sub>
 </p>
 
 ## Key features
@@ -44,39 +44,39 @@ The single-window Fluent interface supports light, dark, and system themes. Choo
 
 ## Screenshots
 
+<p align="center">
+  <a href="docs/screenshots/v3.1.1/main-light.png"><img src="docs/screenshots/v3.1.1/main-light.png" alt="BattDock light main window" width="800"></a><br>
+  <sub>Light main window</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/light-main-floating.png"><img src="docs/screenshots/v3.1.1/light-main-floating.png" alt="Light main window and floating desktop widget" width="440"></a><br>
-      <sub>Light main window and floating desktop widget</sub>
+      <a href="docs/screenshots/v3.1.1/taskbar-hover-dark.png"><img src="docs/screenshots/v3.1.1/taskbar-hover-dark.png" alt="Dark tray hover popup and taskbar battery strip" width="220"></a><br>
+      <sub>Dark tray hover popup</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/dark-settings-hover.png"><img src="docs/screenshots/v3.1.1/dark-settings-hover.png" alt="Dark settings and tray hover popup" width="440"></a><br>
-      <sub>Dark settings and tray hover popup</sub>
+      <a href="docs/screenshots/v3.1.1/taskbar-hover-light.png"><img src="docs/screenshots/v3.1.1/taskbar-hover-light.png" alt="Light tray hover popup and taskbar battery strip" width="220"></a><br>
+      <sub>Light tray hover popup</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary>View 3 more screenshots</summary>
+<summary>View device management screenshots</summary>
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/dark-settings-devices.png"><img src="docs/screenshots/v3.1.1/dark-settings-devices.png" alt="Device management in dark mode" width="440"></a><br>
+      <a href="docs/screenshots/v3.1.1/settings-devices-dark.png"><img src="docs/screenshots/v3.1.1/settings-devices-dark.png" alt="Device management in dark mode" width="440"></a><br>
       <sub>Device management in dark mode</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="docs/screenshots/v3.1.1/light-settings-devices.png"><img src="docs/screenshots/v3.1.1/light-settings-devices.png" alt="Device management in light mode" width="440"></a><br>
+      <a href="docs/screenshots/v3.1.1/settings-devices-light.png"><img src="docs/screenshots/v3.1.1/settings-devices-light.png" alt="Device management in light mode" width="440"></a><br>
       <sub>Device management in light mode</sub>
     </td>
   </tr>
 </table>
-
-<p align="center">
-  <a href="docs/screenshots/v3.1.1/dark-floating-widget.png"><img src="docs/screenshots/v3.1.1/dark-floating-widget.png" alt="Dark floating desktop widget and taskbar battery strip" width="960"></a><br>
-  <sub>Dark floating desktop widget and taskbar battery strip</sub>
-</p>
 </details>
 
 ## Device compatibility

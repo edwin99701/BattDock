@@ -1,5 +1,13 @@
 """单窗口双视图极简 UI、直角外框与生命周期回归测试。"""
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_ROOT = _Path(__file__).resolve().parents[1]
+for _entry in (_ROOT, _ROOT / "src", _ROOT / "tools"):
+    if str(_entry) not in _sys.path:
+        _sys.path.insert(0, str(_entry))
+
 import ctypes
 import re
 import shutil
@@ -13,10 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app_config import AppConfig
-import mouse_battery_app as mba
-
-
+from battdock.app_config import AppConfig
+from battdock import mouse_battery_app as mba
 class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
     def _make_stub_app(self) -> mba.MouseBatteryApp:
         with patch.object(mba, "load_config", return_value=AppConfig()):
@@ -126,11 +132,11 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         fake_dwmapi.DwmExtendFrameIntoClientArea.assert_called_once()
 
     def test_minimalist_ui_no_statusbar_square_outer_frame_and_js_syntax(self):
-        index_html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
-        common_css = (ROOT / "ui" / "common.css").read_text(encoding="utf-8")
+        index_html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
+        common_css = (ROOT / "src" / "battdock" / "ui" / "common.css").read_text(encoding="utf-8")
 
         # 废弃的独立设置页已移除
-        self.assertFalse((ROOT / "ui" / "settings.html").exists())
+        self.assertFalse((ROOT / "src" / "battdock" / "ui" / "settings.html").exists())
 
         # 无底部常驻状态栏
         self.assertNotIn("<footer", index_html)
@@ -185,7 +191,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         self.assertEqual(app._resolve_main_logical_size(), (960, 640))
 
         # 2. Win10/11 官方标准 Fluent 视觉令牌与控件规格
-        common_css = (ROOT / "ui" / "common.css").read_text(encoding="utf-8")
+        common_css = (ROOT / "src" / "battdock" / "ui" / "common.css").read_text(encoding="utf-8")
         for token in (
             '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif',
             "--bg-app: #F3F3F3;",
@@ -214,7 +220,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             self.assertIn(token, common_css, f"common.css 缺少 Fluent 令牌: {token}")
 
         # 3. 逐页精简核验（去冗长 page-desc 副标题，外观页隐藏配色方案精简至 4 项）
-        index_html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        index_html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('class="page-desc"', index_html)
 
         def _sec(sec_id: str) -> str:
@@ -259,10 +265,9 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         """验证 WinUI 3 弹性指示条、极简空状态、悬浮窗圆角头像/ClearType 绘制与低电量直角弹窗精修。"""
         import tempfile
         from PIL import Image
-        import device_icons as di
-        import floating_widget as fw
-
-        index_html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        from battdock import device_icons as di
+        from battdock import floating_widget as fw
+        index_html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         # 1. WinUI 3 Connected Pill 弹性蓝色指示条
         for tok in (
             'id="navIndicator"',
@@ -291,7 +296,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         self.assertEqual(pal_dark["bg"], (43, 43, 43))
         self.assertEqual(pal_dark["border"], (61, 61, 61))
         self.assertEqual(pal_dark["text"], (255, 255, 255))
-        fw_src = (ROOT / "floating_widget.py").read_text(encoding="utf-8")
+        fw_src = (ROOT / "src" / "battdock" / "floating_widget.py").read_text(encoding="utf-8")
         self.assertIn("WinForms.TextRenderer.DrawText", fw_src)
         self.assertIn("iy0 + (item_h - icon_px) // 2", fw_src)
         self.assertIn("corner_radius=avatar_radius", fw_src)
@@ -313,7 +318,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             self.assertLess(cg, 60)
 
         # 5. 低电量提醒弹窗：无按钮点击任意位置即关、54px 高、190-260px 紧贴宽且右侧 16px、8px 微圆角、左侧胶囊竖条、自定义圆角头像与防抢焦点
-        app_src = (ROOT / "mouse_battery_app.py").read_text(encoding="utf-8")
+        app_src = (ROOT / "src" / "battdock" / "mouse_battery_app.py").read_text(encoding="utf-8")
         alert_fn = app_src.split("def _show_mini_alert(", 1)[1].split("def _dispatch_alert(", 1)[0]
         self.assertNotIn("知道了", alert_fn)
         self.assertIn("form.Click += lambda _s, _e: self._close_alert_window()", alert_fn)
@@ -332,10 +337,10 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         import json
         import tempfile
         import winsound
-        import app_config
-        import device_icons as di
-        import floating_widget as fw
-        from providers.base import DeviceBattery, KIND_EARBUDS, KIND_MOUSE
+        from battdock import app_config
+        from battdock import device_icons as di
+        from battdock import floating_widget as fw
+        from battdock.providers.base import DeviceBattery, KIND_EARBUDS, KIND_MOUSE
 
         # 1. 极简低电量弹窗尺寸与边距计算（1.0x 与 1.5x DPI）
         lay_short = mba.MouseBatteryApp._compute_mini_alert_layout(48, 70, (0, 0, 1920, 1040), 1.0)
@@ -395,7 +400,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
 
         # 4. 图标标签改为「蓝牙耳机」且保留内部 earbuds key；前端提示音下拉仅含 2 档
         self.assertEqual(di.BUILTIN_ICON_LABELS[KIND_EARBUDS], "蓝牙耳机")
-        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("分体耳塞", html)
         self.assertNotIn("默认提示音", html)
         self.assertIn("柔和提示音", html)
@@ -437,7 +442,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             self.assertFalse(app.toggle_taskbar_strip())
 
         # 4) 前端统一更新图标、浏览器下载、瞬时取消与剔除废话文案
-        html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("个人配置完整保留", html)
         self.assertNotIn("配置完整保留", html)
         self.assertIn('id="btnBrowserDownload"', html)
