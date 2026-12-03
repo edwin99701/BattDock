@@ -19,14 +19,16 @@
 
 ## 二、最近完成的工作与 Bug 修复
 
+- **v3.1.1 项目主页整理**。精简中英文 README，使用 [v3.1.1 正式版实机截图](screenshots/v3.1.1/)。维护资料归入 `docs/`，源码入口使用 [启动BattDock.vbs](../启动BattDock.vbs)。[第三方许可](../THIRD_PARTY_LICENSES.md)仍由根目录供程序和打包读取。
+
 - **BattDock v3.1.1 正式发布（2026-12-03）**：
-  - **外设支持扩充至 478 项 / 789 个独立 VID:PID（[providers/](providers/)、[SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md)、[ui/supported_devices.json](ui/supported_devices.json)）**：合入 RK R98Pro V2、RK MG6 Pro、Ninjutso Sora V3、CROCIRIS X7、Darmoshark N5、Waizowl OGM 8K、Motospeed X6、Vancer Akitsu 系列及此前增补外设，覆盖 72 个品牌分组、478 个条目与 789 个独立 VID:PID（新增条目均为协议已实现，待真机验证）。
-  - **在线更新引擎跨节点断点续传与秒级取消（[updater.py](updater.py)、[mouse_battery_app.py](mouse_battery_app.py)、[ui/index.html](ui/index.html)）**：单流写入统一 `.part` 文件并跨节点 `Range` 续传不回零；并发测速总耗时严格封顶 `2.5s` 且 GitHub 直连与国内镜像平等竞速；连接 `3s` / 停滞 `4s` 及 `< 85%` 持续 `6s < 80 KB/s` 无感切源；前端展示 `% · 速率` 与「浏览器下载」兜底，取消下载即时强关活跃连接并显示「正在取消…」。
-  - **三段式右键菜单与 UI 精修（[mouse_battery_app.py](mouse_battery_app.py)、[ui/index.html](ui/index.html)）**：托盘与任务栏电量条共用三段式右键菜单并新增「任务栏常显电量条」勾选开关（正式版隐藏「测试低电量弹窗」）；统一更新图标为细线圆形箭头，外观设置隐藏冗余的「托盘悬停显示电量」开关并移除冗余更新文案套话。
-  - **可选任务栏常显电量条（[taskbar_strip.py](taskbar_strip.py)、[device_icons.py](device_icons.py)）**：纯透明无底框与 4x 超采样柔和悬停微底色、全端一致精致修长实心图标（含 16×16 清晰键盘图标与原色圆角自定义头像）+ 2x 超采样 SemiBold 百分比与绿色充电小闪电；开启自动隐藏重复托盘图标并在关闭/避让时先恢复托盘实现零空档「秒回填」（`40–420ms` 快速贴齐 + 380ms 通知区变化监测）；双通道检测并避让 QQ 音乐任务栏模式 / 任务栏歌词 / DeskBand 等第三方任务栏插件，点击 `^` 托盘箭头后 380ms 内自动浮回上方，遵循 Direct3D 全屏自动隐藏与退出零句柄泄漏。
-  - **双模合卡、全端休眠保电量与充电免动鼠标识别（[providers/manager.py](providers/manager.py)、[vgn_battery.py](vgn_battery.py)、[providers/bluetooth_provider.py](providers/bluetooth_provider.py)）**：同一外设有线 + 2.4G 自动合卡并继承偏好；VGN 2.4G 静止无应答归类为正常休眠且全端持续保留上次有效电量；插线/电源变化清零退避且无线休眠最大探测上限缩短至 `45s`；过滤从未读到电量的插电蓝牙音箱，四重硬件识别蓝牙键盘（CoD / 子节点提示 / 蓝牙 HID Usage / 型号词）。
-  - **紧凑悬停浮层、单设备三级开关同步与提醒隔离（[tray_hover_popup.py](tray_hover_popup.py)、[app_config.py](app_config.py)、[ui/index.html](ui/index.html)）**：悬停浮层紧凑单行重构；设备管理「独立提醒阈值 → 自定义」全面同步「电量提醒」页文案、Fluent 下拉选项与每级独立开关，并补齐全局页三级开关实现；正式版自动隐藏测试提醒入口且测试状态严格隔离。
-  - **在线更新全覆盖零残留与启动自愈扫尾（[updater.py](updater.py)、[mouse_battery_app.py](mouse_battery_app.py)）**：升级成功、失败回滚或取消后 100% 清理临时压缩包、分片、解压目录、脚本与回滚目录；新版启动后执行严格白名单扫尾清理中断遗留目录与旧版 `VGNMouseBattery.lnk`，绝不触碰用户配置与自定义图标。
+  - **外设支持扩充至 478 项 / 789 个独立 VID:PID（[providers/](../providers/)、[SUPPORTED_DEVICES.md](../SUPPORTED_DEVICES.md)、[ui/supported_devices.json](../ui/supported_devices.json)）**：合入 RK R98Pro V2、RK MG6 Pro、Ninjutso Sora V3、CROCIRIS X7、Darmoshark N5、Waizowl OGM 8K、Motospeed X6、Vancer Akitsu 系列及此前增补外设，覆盖 72 个品牌分组、478 个条目与 789 个独立 VID:PID（新增条目均为协议已实现，待真机验证）。
+  - **在线更新引擎跨节点断点续传与秒级取消（[updater.py](../updater.py)、[mouse_battery_app.py](../mouse_battery_app.py)、[ui/index.html](../ui/index.html)）**：单流写入统一 `.part` 文件并跨节点 `Range` 续传不回零；并发测速总耗时严格封顶 `2.5s` 且 GitHub 直连与国内镜像平等竞速；连接 `3s` / 停滞 `4s` 及 `< 85%` 持续 `6s < 80 KB/s` 无感切源；前端展示 `% · 速率` 与「浏览器下载」兜底，取消下载即时强关活跃连接并显示「正在取消…」。
+  - **三段式右键菜单与 UI 精修（[mouse_battery_app.py](../mouse_battery_app.py)、[ui/index.html](../ui/index.html)）**：托盘与任务栏电量条共用三段式右键菜单并新增「任务栏常显电量条」勾选开关（正式版隐藏「测试低电量弹窗」）；统一更新图标为细线圆形箭头，外观设置隐藏冗余的「托盘悬停显示电量」开关并移除冗余更新文案套话。
+  - **可选任务栏常显电量条（[taskbar_strip.py](../taskbar_strip.py)、[device_icons.py](../device_icons.py)）**：纯透明无底框与 4x 超采样柔和悬停微底色、全端一致精致修长实心图标（含 16×16 清晰键盘图标与原色圆角自定义头像）+ 2x 超采样 SemiBold 百分比与绿色充电小闪电；开启自动隐藏重复托盘图标并在关闭/避让时先恢复托盘实现零空档「秒回填」（`40–420ms` 快速贴齐 + 380ms 通知区变化监测）；双通道检测并避让 QQ 音乐任务栏模式 / 任务栏歌词 / DeskBand 等第三方任务栏插件，点击 `^` 托盘箭头后 380ms 内自动浮回上方，遵循 Direct3D 全屏自动隐藏与退出零句柄泄漏。
+  - **双模合卡、全端休眠保电量与充电免动鼠标识别（[providers/manager.py](../providers/manager.py)、[vgn_battery.py](../vgn_battery.py)、[providers/bluetooth_provider.py](../providers/bluetooth_provider.py)）**：同一外设有线 + 2.4G 自动合卡并继承偏好；VGN 2.4G 静止无应答归类为正常休眠且全端持续保留上次有效电量；插线/电源变化清零退避且无线休眠最大探测上限缩短至 `45s`；过滤从未读到电量的插电蓝牙音箱，四重硬件识别蓝牙键盘（CoD / 子节点提示 / 蓝牙 HID Usage / 型号词）。
+  - **紧凑悬停浮层、单设备三级开关同步与提醒隔离（[tray_hover_popup.py](../tray_hover_popup.py)、[app_config.py](../app_config.py)、[ui/index.html](../ui/index.html)）**：悬停浮层紧凑单行重构；设备管理「独立提醒阈值 → 自定义」全面同步「电量提醒」页文案、Fluent 下拉选项与每级独立开关，并补齐全局页三级开关实现；正式版自动隐藏测试提醒入口且测试状态严格隔离。
+  - **在线更新全覆盖零残留与启动自愈扫尾（[updater.py](../updater.py)、[mouse_battery_app.py](../mouse_battery_app.py)）**：升级成功、失败回滚或取消后 100% 清理临时压缩包、分片、解压目录、脚本与回滚目录；新版启动后执行严格白名单扫尾清理中断遗留目录与旧版 `VGNMouseBattery.lnk`，绝不触碰用户配置与自定义图标。
 
 - **BattDock v3.0.0 正式发布（2026-12-02）**：
   - **单窗口双视图 Fluent 极简 UI**：合并设置窗口至单一无边框直角窗口（`800×520`），采用 WinUI 3 弹性蓝色导航条、一屏设置布局、全端无衬线等宽对齐数字、统一三级阈值下拉框、精简手动识别面板及无按钮极简低电量弹窗，主页面与弹窗自动裁剪冗余名称后缀。
@@ -90,5 +92,5 @@
 
 ## 五、下一阶段开发建议
 
-1. **补齐 Windows 10 22H2 实体机人工验收**：按 `RELEASE_CHECKLIST.md` 逐项验证 Win10 圆角、DPI 缩放、托盘图标与任务栏切换，形成双平台实机闭环。
+1. **补齐 Windows 10 22H2 实体机人工验收**：按 [发布检查清单](RELEASE_CHECKLIST.md)逐项验证 Win10 圆角、DPI 缩放、托盘图标与任务栏切换，形成双平台实机闭环。
 2. **收集真实外设脱敏诊断报告并推进实测晋升**：基于社区提交的 `diagnostics_*.json`，逐步将高频品牌（如罗技、雷蛇、迈从、iKF、漫步者、Keychron 等）从「缺少实体设备验证」晋升为「已通过实体设备验证」，并评估雷柏 2.4G 安全只读协议可行性。

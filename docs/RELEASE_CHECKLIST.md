@@ -81,7 +81,7 @@ python -m unittest discover -s tests -v
 - [ ] 软件属性中的产品名称正确（`version_info.txt` 与安装包元数据中 `ProductName = BattDock`、版本号一致）。
 - [ ] 更新器引用的文件名正确（`updater.py` 匹配 `BattDock-*Portable*.zip`，排除 `.exe` 与旧版桥接包，重启目标为 `BattDock.exe`）。
 - [ ] GitHub Release 附件命名正确（Setup、Portable ZIP、UpgradeBridge ZIP、`SHA256SUMS.txt`、`update-summary.json` 齐全无错字）。
-- [ ] README 及相关文档无过时产品名称或过期版本直链（`README.md`、`README_EN.md`、`PROGRESS.md`、`SUPPORTED_DEVICES.md`、`PROJECT_CONTEXT.md`）。
+- [ ] [中文主页](../README.md)、[英文主页](../README_EN.md)、[开发进度](PROGRESS.md)、[支持设备清单](../SUPPORTED_DEVICES.md)及[技术架构](PROJECT_CONTEXT.md)无过时产品名称或过期版本直链。
 
 ---
 

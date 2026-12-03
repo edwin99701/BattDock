@@ -447,7 +447,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
 
         # 5) 发版规范文档明确写入禁废话要求
         agents_md = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        checklist_md = (ROOT / "RELEASE_CHECKLIST.md").read_text(encoding="utf-8")
+        checklist_md = (ROOT / "docs" / "RELEASE_CHECKLIST.md").read_text(encoding="utf-8")
         self.assertIn("完整保留个人配置", agents_md)
         self.assertIn("完整保留个人配置", checklist_md)
 

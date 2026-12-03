@@ -118,7 +118,7 @@
 - **修复托盘悬停浮层与多 DPI/主题自愈细节（`tray_icon.py`、`tray_hover_popup.py`、`floating_widget.py`）**：
   - 修复鼠标进入悬停浮层后共享 Win32 坐标类型冲突问题；
   - Explorer 托盘重建（`WM_TASKBARCREATED`）后自动重新检查当前任务栏主题与 DPI，桌面悬浮窗按所在任务栏工作区 DPI 计算窗口尺寸。
-- **发布构建与治理规范加固（`build_release.ps1`、`installer/BattDock.iss`、`AGENTS.md`、`RELEASE_CHECKLIST.md`）**：
+- **发布构建与治理规范加固（`build_release.ps1`、`installer/BattDock.iss`、`AGENTS.md`、[发布检查清单](docs/RELEASE_CHECKLIST.md)）**：
   - 固化「先独立测试版 → 用户实测批准 → 正式发布 → 单文件安全清理」流程；改造构建脚本移除递归删除命令，改用独立时间戳全新构建与产物目录，完整保留历史正式版本资产；
   - 新增托盘像素渲染、充电闪电、按需悬停布局、悬浮窗 DPI 与主页面状态动效自动化测试（全量 `71 / 71` 项单元测试全部通过）。
 
@@ -192,7 +192,7 @@
   - 排查定位旧版 `pystray 0.19.5` 导致托盘动态电池图标消失的四项根因（无线程锁 `HICON`/`HMENU` 竞态、忽略 `Shell_NotifyIcon(NIM_ADD)` 返回值且永不重试、`ChangeWindowMessageFilterEx` 权限失败崩溃以及自动更新 `os._exit(0)` 前未同步执行 `NIM_DELETE`）；
   - 改用独立顶层隐藏消息窗口与 `RLock` 线程安全架构，与主窗口/设置窗口生命周期彻底解耦（关闭、隐藏、最小化、恢复及监控暂停/恢复均不影响托盘图标），完整保留原有动态矢量电池图标与三级电量颜色映射；
   - 纯内存 32 位 ARGB `HICON` 生成（零磁盘临时文件、先新后旧原子替换），补齐 `NIM_ADD` 退避重试、`NIM_MODIFY` 失败自动补注册、`WM_TASKBARCREATED`/`WM_DISPLAYCHANGE` 自愈、右键现场实时勾选菜单及退出同步 `NIM_DELETE`；显式保持 `uID=0` 兼容既有 Windows 11 托盘置顶偏好（`IsPromoted=1`），并在诊断报告中新增 `tray` 健康状态快照。
-- **建立长期回归保护机制与发布前检查清单（`AGENTS.md`、`RELEASE_CHECKLIST.md`、`tests/test_providers.py`）**：明确 9 大核心受保护功能，新增 3 组托盘生命周期回归自动化测试（全量 43/43 通过），并完成 Windows 11 交互桌面实机验证（托盘动态图标、菜单、任务栏切换与 VGN 真机电量 `75%` 全通过）。
+- **建立长期回归保护机制与发布前检查清单（`AGENTS.md`、[发布检查清单](docs/RELEASE_CHECKLIST.md)、`tests/test_providers.py`）**：明确 9 大核心受保护功能，新增 3 组托盘生命周期回归自动化测试（全量 43/43 通过），并完成 Windows 11 交互桌面实机验证（托盘动态图标、菜单、任务栏切换与 VGN 真机电量 `75%` 全通过）。
 
 ---
 
@@ -415,7 +415,7 @@
   - 引入滞回防抖（回升 `+5%` 或充电重置），同一周期跨多级时仅弹出最紧急档位，杜绝重复弹窗轰炸。
 - **设备诊断报告导出**：支持从主界面底部与托盘右键菜单一键导出脱敏 JSON 诊断报告。
 - **自动化测试体系**：新增 `tests/test_providers.py`，包含 21 项单元测试，全面覆盖全部品牌协议报文解析、去重逻辑、防伪造 0% 与三级防抖状态机。
-- **持久化项目上下文管理**：在项目根目录建立 `AGENTS.md`、`PROJECT_CONTEXT.md`、`PROGRESS.md`，并与 `CHANGELOG.md`、`SUPPORTED_DEVICES.md` 联动，支持跨会话/压缩后无损续接。
+- **持久化项目上下文管理**：建立 `AGENTS.md`、[技术架构文档](docs/PROJECT_CONTEXT.md)与[开发进度看板](docs/PROGRESS.md)，并与 `CHANGELOG.md`、`SUPPORTED_DEVICES.md` 联动，支持跨会话/压缩后无损续接。
 
 ### 保留与兼容
 - **VGN Dragonfly F2 Pro Max（`3554:FB3E`）零破坏兼容**：保留 `vgn_battery.py` 原有协议实现并在本机真实硬件上完成回归验证。
