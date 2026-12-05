@@ -2786,11 +2786,12 @@ class DesktopFloatingWidget:
                 sub = format_device_subtitle(
                     device.connection_mode, device.connected, device.online,
                     device.asleep, device.charging, device.full, pct_d,
+                    lang=lang,
                 )
                 pct_txt = f"{pct_d}%" if pct_d is not None else "—"
                 hover_detail = f"{device.name}\n{sub} · {pct_txt}" if sub else f"{device.name} · {pct_txt}"
             else:
-                hover_detail = "BattDock · 当前未检测到已连接外设"
+                hover_detail = f"BattDock · {tr('hover.no_devices', lang)}"
 
         scale = max(1.0, float(self._get_dpi_scale() or 1.0))
         base_w, base_h, metrics = compute_floating_logical_size(fcfg.size, render_items)
@@ -3114,6 +3115,7 @@ def render_floating_widget_pil(
     size_key: str = "medium",
     is_dark: bool = False,
     scale: float = 1.0,
+    lang: str = "zh-CN",
 ) -> Image.Image:
     """高保真离屏渲染桌面悬浮窗（与线上 WinForms 布局/颜色/进度条完全同源，用于多 DPI 视觉核验）。"""
     sc = max(1.0, float(scale or 1.0))
@@ -3152,7 +3154,7 @@ def render_floating_widget_pil(
     pct_font = _load_f(True, max(10, int(round(m["pct_px"] * sc))))
 
     eff_items = (items or [])[:FLOATING_MAX_DEVICES] or [
-        FloatingDeviceItem("_empty", KIND_MOUSE, "未连接外设", None, False, False, False, False, False, False)
+        FloatingDeviceItem("_empty", KIND_MOUSE, tr("flt.no_devices", lang), None, False, False, False, False, False, False, lang=lang)
     ]
     pad_x = int(round(m["pad_x"] * sc))
     pad_y = int(round(m["pad_y"] * sc))

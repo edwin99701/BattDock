@@ -440,6 +440,7 @@ class DeviceManager:
             t0 = time.perf_counter()
             now_mono = time.monotonic()
 
+            external_snapshot = hid_snapshot is not None
             hid_scanned = False
             scan_reason = "external_snapshot"
             hid_enum_ms = 0.0
@@ -457,45 +458,91 @@ class DeviceManager:
                 else:
                     hid_snapshot = list(self._cached_hid_snapshot or [])
 
-            hid_snapshot = [row for row in hid_snapshot if not is_virtual_hid_device(row)]
+            def _prepare_hid_groups(snap: list[dict]):
+                clean = [row for row in snap if not is_virtual_hid_device(row)]
+                grps = hid_physical_groups(clean)
+                by_vp: dict[tuple[int, int], list[tuple[int, int, str]]] = {}
+                by_path = {}
+                for k, rows in grps.items():
+                    by_vp.setdefault(k[:2], []).append(k)
+                    by_path.update((row["path"], k) for row in rows)
+                return clean, grps, by_vp, by_path
+
+            hid_snapshot, groups, groups_by_vp, groups_by_path = _prepare_hid_groups(hid_snapshot)
             self._last_hid_count = len(hid_snapshot)
             self._last_poll_ts = time.time()
             raw_devices: list[DeviceBattery] = []
-            groups = hid_physical_groups(hid_snapshot)
-            groups_by_vp: dict[tuple[int, int], list[tuple[int, int, str]]] = {}
-            groups_by_path = {}
-            for key, rows in groups.items():
-                groups_by_vp.setdefault(key[:2], []).append(key)
-                groups_by_path.update((row["path"], key) for row in rows)
 
             round_timeouts = 0
             round_retries = 0
             round_io_error = False
+            round_healed_rescan = False
             round_skipped_backoff = False
 
             # 先查专用与蓝牙适配器，再按已认领的物理设备运行通用 HID / XInput 兜底适配器。
             dedicated_providers = [p for p in self.providers if p.name != "standard_hid"]
             fallback_providers = [p for p in self.providers if p.name == "standard_hid"]
 
-            for provider in dedicated_providers:
-                try:
-                    found = self._invoke_provider(provider, hid_snapshot, force_query)
-                    if found:
-                        raw_devices.extend(found)
-                    get_stats = getattr(provider, "get_last_query_stats", None)
-                    if callable(get_stats):
-                        pstats = get_stats() or {}
-                        round_timeouts += int(pstats.get("timeouts", 0) or 0)
-                        round_retries += int(pstats.get("retries", 0) or 0)
-                        if pstats.get("io_error"):
+            def _run_dedicated(snap: list[dict], fq: bool):
+                nonlocal round_timeouts, round_retries, round_io_error, round_healed_rescan, round_skipped_backoff
+                out: list[DeviceBattery] = []
+                for provider in dedicated_providers:
+                    try:
+                        found = self._invoke_provider(provider, snap, fq)
+                        if found:
+                            out.extend(found)
+                        get_stats = getattr(provider, "get_last_query_stats", None)
+                        if callable(get_stats):
+                            pstats = get_stats() or {}
+                            round_timeouts += int(pstats.get("timeouts", 0) or 0)
+                            round_retries += int(pstats.get("retries", 0) or 0)
+                            if pstats.get("io_error"):
+                                round_io_error = True
+                            if pstats.get("healed_rescan"):
+                                round_healed_rescan = True
+                            if pstats.get("skipped_backoff"):
+                                round_skipped_backoff = True
+                    except Exception as exc:
+                        self._provider_errors[provider.name] = f"{type(exc).__name__}: {exc}"
+                        _logger.warning("适配器 %s 轮询异常: %s", provider.name, exc)
+                        if isinstance(exc, OSError):
                             round_io_error = True
-                        if pstats.get("skipped_backoff"):
-                            round_skipped_backoff = True
-                except Exception as exc:
-                    self._provider_errors[provider.name] = f"{type(exc).__name__}: {exc}"
-                    _logger.warning("适配器 %s 轮询异常: %s", provider.name, exc)
-                    if isinstance(exc, OSError):
-                        round_io_error = True
+                return out
+
+            raw_devices = _run_dedicated(hid_snapshot, force_query)
+
+            # 同轮无感自愈：若本轮复用了缓存 HID 快照，却发生句柄 I/O 错误、内部自愈切换或已知专用 HID 设备失联/读空，
+            # 立即刷新一次全量 HID 快照并重试专用适配器（单轮至多 1 次），杜绝插线充电需手动刷新。
+            if not external_snapshot and not hid_scanned:
+                reported_now = {d.device_id for d in raw_devices}
+                prev_hid_missing = any(
+                    prev.connected
+                    and prev.provider_name not in ("bluetooth", "standard_hid", "xinput_gamepad")
+                    and prev.device_id not in reported_now
+                    and not any(aid in reported_now for aid in (getattr(prev, "alt_device_ids", ()) or ()))
+                    for prev in self._last_devices
+                )
+                wired_stale_fail = any(
+                    d.connected
+                    and (d.stale or not d.online)
+                    and (not d.asleep)
+                    and (d.charging or "有线" in str(d.connection_mode or "") or "usb" in str(d.connection_mode or "").lower())
+                    for d in raw_devices
+                )
+                if round_io_error or round_healed_rescan or prev_hid_missing or wired_stale_fail:
+                    te0 = time.perf_counter()
+                    fresh_snap, hid_scan_error = self._scan_hid()
+                    hid_enum_ms = round(hid_enum_ms + (time.perf_counter() - te0) * 1000.0, 2)
+                    hid_scanned = True
+                    scan_reason = "self_heal_rescan"
+                    self._total_full_scans += 1
+                    hid_snapshot, groups, groups_by_vp, groups_by_path = _prepare_hid_groups(fresh_snap)
+                    self._last_hid_count = len(hid_snapshot)
+                    # 若仅是 VGN 自身已完成定向自愈且已在线，只需同步刷新缓存快照无需重复查硬件；
+                    # 若有未解决的失联/I/O错误/有线读空，则立即基于新快照再查一次。
+                    if prev_hid_missing or wired_stale_fail or (round_io_error and not round_healed_rescan):
+                        self._provider_errors.clear()
+                        raw_devices = _run_dedicated(hid_snapshot, True)
 
             assigned = {}
             for dev in raw_devices:

@@ -26,6 +26,13 @@ HEARTBEAT_INTERVAL_SEC = 3600
 OFFLINE_RECHARGE_DELTA_PCT = 15
 MAX_POINTS_PER_DEVICE = 2400
 _OFFLINE_REAPPEAR_GAP_SEC = 120.0
+# 抗无线鼠标插线瞬时电压虚高参数（如 60% 插线 1 分钟内跳报 95%，拔线后回落至 64%）
+CHARGE_SPIKE_WINDOW_SEC = 180.0
+CHARGE_SPIKE_JUMP_PCT = 15
+CHARGE_FULL_CONFIRM_SEC = 120.0
+POST_UNPLUG_SETTLE_SEC = 120.0
+BRIEF_PLUG_MAX_SEC = 120.0
+MIN_EFFECTIVE_CHARGE_GAIN_PCT = 3
 
 
 def _clean_ts(ts: float) -> float | int:
@@ -78,6 +85,14 @@ class BatteryHistoryStore:
             "last_charged_at": None,
             "was_charging": False,
             "charge_peak_pct": None,
+            "charge_start_ts": None,
+            "charge_start_pct": None,
+            "charge_sustained_peak_pct": None,
+            "charge_full_since_ts": None,
+            "charge_settle_until_ts": None,
+            "charge_session_dur_sec": None,
+            "charge_prev_last_pct": None,
+            "charge_prev_last_at": None,
             "full_recorded": False,
             "prev_live_pct": None,
             "last_live_ts": None,
@@ -141,6 +156,14 @@ class BatteryHistoryStore:
                             "last_charged_at": v.get("last_charged_at"),
                             "was_charging": bool(v.get("was_charging", False)),
                             "charge_peak_pct": v.get("charge_peak_pct"),
+                            "charge_start_ts": v.get("charge_start_ts"),
+                            "charge_start_pct": v.get("charge_start_pct"),
+                            "charge_sustained_peak_pct": v.get("charge_sustained_peak_pct"),
+                            "charge_full_since_ts": v.get("charge_full_since_ts"),
+                            "charge_settle_until_ts": v.get("charge_settle_until_ts"),
+                            "charge_session_dur_sec": v.get("charge_session_dur_sec"),
+                            "charge_prev_last_pct": v.get("charge_prev_last_pct"),
+                            "charge_prev_last_at": v.get("charge_prev_last_at"),
                             "full_recorded": bool(v.get("full_recorded", False)),
                             "prev_live_pct": v.get("prev_live_pct"),
                             "last_live_ts": v.get("last_live_ts"),
@@ -268,36 +291,153 @@ class BatteryHistoryStore:
                     prev_ts = bucket.get("last_live_ts")
                     saw_gap = bool(bucket.get("saw_gap", False))
 
-                    # 1. 充电完成判定（插线充电结束 / 充满 / 离线充电回血 >= 15%）
+                    # 1. 充电完成判定（插线充电结束 / 充满 / 离线充电回血 >= 15%，含抗插线瞬时电压虚高保护）
                     if is_chg:
+                        if not was_chg:
+                            bucket["charge_start_ts"] = ts_val
+                            bucket["charge_start_pct"] = int(prev_pct) if prev_pct is not None else pct
+                            bucket["charge_sustained_peak_pct"] = None
+                            bucket["charge_full_since_ts"] = None
+                            bucket["charge_settle_until_ts"] = None
+                            bucket["charge_session_dur_sec"] = None
+                            bucket["charge_prev_last_pct"] = None
+                            bucket["charge_prev_last_at"] = None
+                        start_ts = bucket.get("charge_start_ts")
+                        start_pct = bucket.get("charge_start_pct")
+                        elapsed = (now - float(start_ts)) if start_ts is not None else 0.0
+                        jump = (pct - int(start_pct)) if start_pct is not None else 0
+                        is_transient_spike = (
+                            start_pct is not None
+                            and elapsed < CHARGE_SPIKE_WINDOW_SEC
+                            and jump >= CHARGE_SPIKE_JUMP_PCT
+                        )
+                        if not is_transient_spike:
+                            prev_sust = bucket.get("charge_sustained_peak_pct")
+                            bucket["charge_sustained_peak_pct"] = (
+                                max(pct, int(prev_sust)) if prev_sust is not None else pct
+                            )
                         bucket["was_charging"] = True
                         bucket["charge_peak_pct"] = max(pct, int(peak)) if peak is not None else pct
+                        bucket["charge_full_since_ts"] = None
                         bucket["full_recorded"] = False
                     elif is_full_now and (was_chg or bool(dev.charging) or bool(dev.full)):
-                        if not bucket.get("full_recorded"):
+                        if not was_chg and bucket.get("charge_start_ts") is None:
+                            bucket["charge_start_ts"] = ts_val
+                            bucket["charge_start_pct"] = int(prev_pct) if prev_pct is not None else pct
+                        start_ts = bucket.get("charge_start_ts")
+                        start_pct = bucket.get("charge_start_pct")
+                        elapsed = (now - float(start_ts)) if start_ts is not None else 0.0
+                        is_spike_full = (
+                            start_pct is not None
+                            and int(start_pct) <= (100 - CHARGE_SPIKE_JUMP_PCT)
+                            and elapsed < CHARGE_SPIKE_WINDOW_SEC
+                        )
+                        can_commit_full = True
+                        if is_spike_full:
+                            full_since = bucket.get("charge_full_since_ts")
+                            if full_since is None:
+                                bucket["charge_full_since_ts"] = ts_val
+                                can_commit_full = False
+                            elif (now - float(full_since)) < CHARGE_FULL_CONFIRM_SEC:
+                                can_commit_full = False
+                        if can_commit_full and not bucket.get("full_recorded"):
                             bucket["last_charged_pct"] = 100 if pct >= 100 else pct
                             bucket["last_charged_at"] = ts_val
                             bucket["full_recorded"] = True
+                            bucket["charge_sustained_peak_pct"] = 100 if pct >= 100 else pct
+                            bucket["charge_settle_until_ts"] = None
                             changed = True
                         bucket["was_charging"] = bool(dev.charging)
                         bucket["charge_peak_pct"] = max(pct, int(peak)) if peak is not None else pct
                     else:
                         if was_chg:
-                            final_pct = max(pct, int(peak)) if peak is not None else pct
-                            bucket["last_charged_pct"] = final_pct
-                            bucket["last_charged_at"] = ts_val
+                            start_ts = bucket.get("charge_start_ts")
+                            start_pct = bucket.get("charge_start_pct")
+                            chg_dur = max(0.0, (now - float(start_ts)) if start_ts is not None else 0.0)
+                            sust_peak = bucket.get("charge_sustained_peak_pct")
+                            # 优先采用拔线后真实电量，杜绝采信插线瞬时电压虚高 peak；
+                            # 仅当已持续稳定充电 >= 180s 且回落幅度 <= 3% 时才保留稳定峰值。
+                            if (
+                                sust_peak is not None
+                                and chg_dur >= CHARGE_SPIKE_WINDOW_SEC
+                                and pct <= int(sust_peak) <= pct + 3
+                            ):
+                                final_pct = int(sust_peak)
+                            else:
+                                final_pct = pct
+
+                            net_gain = (final_pct - int(start_pct)) if start_pct is not None else MIN_EFFECTIVE_CHARGE_GAIN_PCT
+                            is_negligible_brief = (
+                                start_pct is not None
+                                and chg_dur < BRIEF_PLUG_MAX_SEC
+                                and final_pct < 95
+                                and net_gain < MIN_EFFECTIVE_CHARGE_GAIN_PCT
+                                and bucket.get("last_charged_pct") is not None
+                            )
+                            if not is_negligible_brief:
+                                bucket["charge_prev_last_pct"] = bucket.get("last_charged_pct")
+                                bucket["charge_prev_last_at"] = bucket.get("last_charged_at")
+                                bucket["last_charged_pct"] = final_pct
+                                bucket["last_charged_at"] = ts_val
+                                bucket["charge_settle_until_ts"] = _clean_ts(now + POST_UNPLUG_SETTLE_SEC)
+                                bucket["charge_session_dur_sec"] = round(chg_dur, 1)
+                                changed = True
+                            else:
+                                bucket["charge_settle_until_ts"] = None
+                                bucket["charge_session_dur_sec"] = None
+                                bucket["charge_prev_last_pct"] = None
+                                bucket["charge_prev_last_at"] = None
                             bucket["was_charging"] = False
                             bucket["charge_peak_pct"] = None
+                            bucket["charge_sustained_peak_pct"] = None
+                            bucket["charge_full_since_ts"] = None
                             bucket["full_recorded"] = False
-                            changed = True
-                        elif prev_pct is not None and (pct - int(prev_pct)) >= OFFLINE_RECHARGE_DELTA_PCT:
-                            long_absence = prev_ts is not None and (now - float(prev_ts)) >= _OFFLINE_REAPPEAR_GAP_SEC
-                            if saw_gap or long_absence:
-                                bucket["last_charged_pct"] = pct
-                                bucket["last_charged_at"] = ts_val
-                                changed = True
+                        else:
+                            # 拔线后 120s 稳定回落观测窗口：若刚拔线时电压尚未回落，随真实电量稳定自动修正 last_charged_pct
+                            settle_until = bucket.get("charge_settle_until_ts")
+                            if settle_until is not None:
+                                if now <= float(settle_until):
+                                    cur_last = bucket.get("last_charged_pct")
+                                    if cur_last is not None and pct < int(cur_last):
+                                        start_pct = bucket.get("charge_start_pct")
+                                        chg_dur = float(bucket.get("charge_session_dur_sec") or 0.0)
+                                        net_gain = (pct - int(start_pct)) if start_pct is not None else MIN_EFFECTIVE_CHARGE_GAIN_PCT
+                                        prev_saved_pct = bucket.get("charge_prev_last_pct")
+                                        prev_saved_at = bucket.get("charge_prev_last_at")
+                                        if (
+                                            start_pct is not None
+                                            and chg_dur < BRIEF_PLUG_MAX_SEC
+                                            and pct < 95
+                                            and net_gain < MIN_EFFECTIVE_CHARGE_GAIN_PCT
+                                            and prev_saved_pct is not None
+                                        ):
+                                            bucket["last_charged_pct"] = prev_saved_pct
+                                            bucket["last_charged_at"] = prev_saved_at
+                                            bucket["charge_settle_until_ts"] = None
+                                            bucket["charge_prev_last_pct"] = None
+                                            bucket["charge_prev_last_at"] = None
+                                        else:
+                                            bucket["last_charged_pct"] = pct
+                                        changed = True
+                                else:
+                                    bucket["charge_settle_until_ts"] = None
+                                    bucket["charge_start_ts"] = None
+                                    bucket["charge_start_pct"] = None
+                                    bucket["charge_session_dur_sec"] = None
+                                    bucket["charge_prev_last_pct"] = None
+                                    bucket["charge_prev_last_at"] = None
+
+                            if prev_pct is not None and (pct - int(prev_pct)) >= OFFLINE_RECHARGE_DELTA_PCT:
+                                long_absence = prev_ts is not None and (now - float(prev_ts)) >= _OFFLINE_REAPPEAR_GAP_SEC
+                                if saw_gap or long_absence:
+                                    bucket["last_charged_pct"] = pct
+                                    bucket["last_charged_at"] = ts_val
+                                    bucket["charge_settle_until_ts"] = None
+                                    changed = True
                         bucket["was_charging"] = False
                         bucket["charge_peak_pct"] = None
+                        bucket["charge_sustained_peak_pct"] = None
+                        bucket["charge_full_since_ts"] = None
                         bucket["full_recorded"] = False
 
                     bucket["prev_live_pct"] = pct

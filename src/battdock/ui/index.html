@@ -2358,7 +2358,7 @@
             <div id="updateProgWrap" class="update-prog-wrap">
               <div class="update-prog-track"><div id="updateProgFill" class="update-prog-fill"></div></div>
               <div class="update-prog-meta">
-                <div id="updateProgText" class="update-prog-text">正在下载更新…</div>
+                <div id="updateProgText" class="update-prog-text" data-i18n="upd.downloading_default">正在下载更新…</div>
                 <button id="btnBrowserDownload" type="button" class="update-link-btn" data-i18n="upd.browser_dl" onclick="openBrowserDownload()">浏览器下载</button>
               </div>
             </div>
@@ -2439,7 +2439,7 @@
   const cardRegistry = new Map();
 
   const ICONS = {
-    mouse: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M12 2.2C15.2 2.2 17.35 4.25 17.35 7.25C17.35 8.85 16.55 10.1 16.55 11.45C16.55 12.95 17.95 14.35 17.95 16.45C17.95 19.65 15.45 21.8 12 21.8C8.55 21.8 6.05 19.65 6.05 16.45C6.05 14.35 7.45 12.95 7.45 11.45C7.45 10.1 6.65 8.85 6.65 7.25C6.65 4.25 8.8 2.2 12 2.2Z M12 4.85C11.34 4.85 10.8 5.39 10.8 6.05V8.75C10.8 9.41 11.34 9.95 12 9.95C12.66 9.95 13.2 9.41 13.2 8.75V6.05C13.2 5.39 12.66 4.85 12 4.85Z"/></svg>`,
+    mouse: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M12 2.5 C8.686 2.5 6 5.186 6 8.5 V15.5 C6 18.814 8.686 21.5 12 21.5 C15.314 21.5 18 18.814 18 15.5 V8.5 C18 5.186 15.314 2.5 12 2.5 Z M12 6 C11.448 6 11 6.448 11 7 V9.2 C11 9.752 11.448 10.2 12 10.2 C12.552 10.2 13 9.752 13 9.2 V7 C13 6.448 12.552 6 12 6 Z"/></svg>`,
     headset: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 13.3C3.3 7.0 6.8 2.7 12 2.7C17.2 2.7 20.7 7.0 20.6 13.3H18.1C18.2 8.3 15.7 5.1 12 5.1C8.3 5.1 5.8 8.3 5.9 13.3H3.4Z"/><rect x="2.6" y="11.9" width="4.8" height="8.8" rx="2.4" transform="rotate(-6 5.0 16.3)"/><rect x="16.6" y="11.9" width="4.8" height="8.8" rx="2.4" transform="rotate(6 19.0 16.3)"/></svg>`,
     earbuds: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7.0" cy="7.6" r="3.25"/><rect x="2.35" y="6.35" width="3.5" height="2.55" rx="1.27" transform="rotate(-16 4.1 7.62)"/><rect x="7.55" y="8.2" width="2.65" height="11.3" rx="1.32"/><circle cx="17.0" cy="7.6" r="3.25"/><rect x="18.15" y="6.35" width="3.5" height="2.55" rx="1.27" transform="rotate(16 19.9 7.62)"/><rect x="13.8" y="8.2" width="2.65" height="11.3" rx="1.32"/></svg>`,
     keyboard: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M3.8 4.8H20.2C21.47 4.8 22.5 5.83 22.5 7.1V16.9C22.5 18.17 21.47 19.2 20.2 19.2H3.8C2.53 19.2 1.5 18.17 1.5 16.9V7.1C1.5 5.83 2.53 4.8 3.8 4.8Z M4.1 6.7H5.7C6.03 6.7 6.3 6.97 6.3 7.3V8.5C6.3 8.83 6.03 9.1 5.7 9.1H4.1C3.77 9.1 3.5 8.83 3.5 8.5V7.3C3.5 6.97 3.77 6.7 4.1 6.7Z M8.8 6.7H10.4C10.73 6.7 11.0 6.97 11.0 7.3V8.5C11.0 8.83 10.73 9.1 10.4 9.1H8.8C8.47 9.1 8.2 8.83 8.2 8.5V7.3C8.2 6.97 8.47 6.7 8.8 6.7Z M13.6 6.7H15.2C15.53 6.7 15.8 6.97 15.8 7.3V8.5C15.8 8.83 15.53 9.1 15.2 9.1H13.6C13.27 9.1 13.0 8.83 13.0 8.5V7.3C13.0 6.97 13.27 6.7 13.6 6.7Z M18.3 6.7H19.9C20.23 6.7 20.5 6.97 20.5 7.3V8.5C20.5 8.83 20.23 9.1 19.9 9.1H18.3C17.97 9.1 17.7 8.83 17.7 8.5V7.3C17.7 6.97 17.97 6.7 18.3 6.7Z M4.1 10.8H5.7C6.03 10.8 6.3 11.07 6.3 11.4V12.6C6.3 12.93 6.03 13.2 5.7 13.2H4.1C3.77 13.2 3.5 12.93 3.5 12.6V11.4C3.5 11.07 3.77 10.8 4.1 10.8Z M8.8 10.8H10.4C10.73 10.8 11.0 11.07 11.0 11.4V12.6C11.0 12.93 10.73 13.2 10.4 13.2H8.8C8.47 13.2 8.2 12.93 8.2 12.6V11.4C8.2 11.07 8.47 10.8 8.8 10.8Z M13.6 10.8H15.2C15.53 10.8 15.8 11.07 15.8 11.4V12.6C15.8 12.93 15.53 13.2 15.2 13.2H13.6C13.27 13.2 13.0 12.93 13.0 12.6V11.4C13.0 11.07 13.27 10.8 13.6 10.8Z M18.3 10.8H19.9C20.23 10.8 20.5 11.07 20.5 11.4V12.6C20.5 12.93 20.23 13.2 19.9 13.2H18.3C17.97 13.2 17.7 12.93 17.7 12.6V11.4C17.7 11.07 17.97 10.8 18.3 10.8Z M4.1 14.8H5.7C6.03 14.8 6.3 15.07 6.3 15.4V16.6C6.3 16.93 6.03 17.2 5.7 17.2H4.1C3.77 17.2 3.5 16.93 3.5 16.6V15.4C3.5 15.07 3.77 14.8 4.1 14.8Z M8.8 14.8H15.2C15.53 14.8 15.8 15.07 15.8 15.4V16.6C15.8 16.93 15.53 17.2 15.2 17.2H8.8C8.47 17.2 8.2 16.93 8.2 16.6V15.4C8.2 15.07 8.47 14.8 8.8 14.8Z M18.3 14.8H19.9C20.23 14.8 20.5 15.07 20.5 15.4V16.6C20.5 16.93 20.23 17.2 19.9 17.2H18.3C17.97 17.2 17.7 16.93 17.7 16.6V15.4C17.7 15.07 17.97 14.8 18.3 14.8Z"/></svg>`,
@@ -2456,12 +2456,12 @@
   // 支持设备清单数据已外置至 ui/supported_devices.json，通过 get_supported_devices_catalog() 按需懒加载
 
   const LICENSE_ITEMS = [
-    { name: "BatteryTray / BatteryMonitor", role: "公开硬件只读报文规范参考（本项目为独立 Python 实现）", lic: "MIT" },
-    { name: "hidapi", role: "免驱 USB HID 外设只读通信库", lic: "BSD-3-Clause" },
-    { name: "pywebview", role: "基于 Edge WebView2 的轻量桌面窗口", lic: "BSD-3-Clause" },
-    { name: "pystray", role: "Windows 系统托盘图标、右键菜单与系统通知", lic: "LGPL-3.0" },
-    { name: "Pillow", role: "矢量电池图标渲染", lic: "MIT-CMU" },
-    { name: "pythonnet / clr-loader", role: "原生 WinForms 悬浮窗与低电量提醒弹窗", lic: "MIT" },
+    { name: "BatteryTray / BatteryMonitor", roleKey: "lic.role_bt", lic: "MIT" },
+    { name: "hidapi", roleKey: "lic.role_hidapi", lic: "BSD-3-Clause" },
+    { name: "pywebview", roleKey: "lic.role_pywebview", lic: "BSD-3-Clause" },
+    { name: "pystray", roleKey: "lic.role_pystray", lic: "LGPL-3.0" },
+    { name: "Pillow", roleKey: "lic.role_pillow", lic: "MIT-CMU" },
+    { name: "pythonnet / clr-loader", roleKey: "lic.role_pythonnet", lic: "MIT" },
   ];
 
   const KIND_ICONS = {
@@ -2522,6 +2522,8 @@
     "dev.kind.gamepad": "游戏手柄",
     "dev.kind.speaker": "蓝牙音箱",
     "dev.kind.other": "其他",
+    "alerts.sound_soft": "柔和提示音",
+    "alerts.sound_alert": "警示提示音",
   };
 
   function T(key, vars) {
@@ -2558,6 +2560,22 @@
 
   function getKindLabel(kind) {
     return T(`dev.kind.${kind || "other"}`);
+  }
+
+  function localizeConnText(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if ((appState?.effective_language || "zh-CN") !== "en-US") return s;
+    const parts = s.split("/").map((p) => {
+      const t = p.trim();
+      const low = t.toLowerCase();
+      if (low.includes("usb") || t.includes("\u6709\u7ebf")) return T("conn.usb_wired");
+      if (low.includes("2.4")) return T("conn.wireless_24g");
+      if (t.includes("\u84dd\u7259") || low.includes("bluetooth") || low.includes("ble")) return T("conn.bluetooth");
+      if (t.includes("\u65e0\u7ebf") || low.includes("wireless")) return T("conn.wireless");
+      return t;
+    }).filter(Boolean);
+    return Array.from(new Set(parts)).join(" / ");
   }
 
   let supKind = "all";
@@ -3576,7 +3594,7 @@
         const itemKind = it.kind === "earbuds" ? "headset" : it.kind;
         if (supKind !== "all" && itemKind !== supKind) return false;
         if (!q || brandMatch) return true;
-        return (it.name + " " + it.conn + " " + getKindLabel(it.kind)).toLowerCase().includes(q);
+        return (it.name + " " + localizeConnText(it.conn) + " " + getKindLabel(it.kind)).toLowerCase().includes(q);
       });
       if (matchedItems.length === 0) continue;
       totalMatchedCount += matchedItems.length;
@@ -3588,7 +3606,7 @@
           <button type="button" class="brand-trigger" onclick="toggleBrand('${esc(grp.brand)}', this.parentElement)">
             <div class="brand-head-left">
               <span class="brand-name">${esc(grp.brand)}</span>
-              <span class="brand-count">${isEn ? matchedItems.length : `${matchedItems.length} 项`}</span>
+              <span class="brand-count">${escHtml(T("sup.brands_count", { count: matchedItems.length }))}</span>
             </div>
             <span class="brand-chevron">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -3604,7 +3622,7 @@
                   </div>
                   <div class="model-meta">
                     <span class="neutral-pill">${esc(getKindLabel(it.kind))}</span>
-                    <span class="neutral-pill">${esc(it.conn)}</span>
+                    <span class="neutral-pill">${esc(localizeConnText(it.conn))}</span>
                   </div>
                 </div>`).join("")}
             </div>
@@ -3613,7 +3631,7 @@
     }
 
     const sumEl = document.getElementById("supSummaryText");
-    if (sumEl) sumEl.textContent = isEn ? `${totalMatchedCount} entries` : `共 ${totalMatchedCount} 项`;
+    if (sumEl) sumEl.textContent = T("sup.total_count", { count: totalMatchedCount });
     if (groupsHtml.length === 0) {
       wrap.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--text-secondary);font-size:13px">${escHtml(T("sup.empty"))}</div>`;
     } else {
@@ -3629,7 +3647,7 @@
       <div class="lic-item">
         <div style="min-width:0">
           <div style="font-weight:600;font-size:13px;color:var(--text-primary)">${esc(it.name)}</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">${esc(it.role)}</div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">${esc(T(it.roleKey))}</div>
         </div>
         <span class="neutral-pill" style="flex-shrink:0;font-weight:600">${esc(it.lic)}</span>
       </div>`).join("");
@@ -4118,18 +4136,18 @@
   initCustomSelect("cs-tier-1", buildTierSelectOptions(1, 20), (v) => updateTier(1, Number(v)));
   initCustomSelect("cs-tier-2", buildTierSelectOptions(2, 10), (v) => updateTier(2, Number(v)));
   initCustomSelect("cs-sound", [
-    { value: "asterisk", label: "柔和提示音" },
-    { value: "exclamation", label: "警示提示音" },
+    { value: "asterisk", label: T("alerts.sound_soft") },
+    { value: "exclamation", label: T("alerts.sound_alert") },
   ], (v) => patchSettings({ sound_name: v }));
   initCustomSelect("cs-repeat", [
-    { value: "5", label: "5 分钟" },
-    { value: "10", label: "10 分钟" },
-    { value: "15", label: "15 分钟" },
-    { value: "30", label: "30 分钟" },
+    { value: "5", label: T("alerts.min", { n: 5 }) },
+    { value: "10", label: T("alerts.min", { n: 10 }) },
+    { value: "15", label: T("alerts.min", { n: 15 }) },
+    { value: "30", label: T("alerts.min", { n: 30 }) },
   ], (v) => patchSettings({ repeat_interval_min: Number(v) }));
   initCustomSelect("cs-scale", [
     { value: "90", label: "90%" },
-    { value: "100", label: "100%（默认）" },
+    { value: "100", label: T("app.scale_default") },
     { value: "110", label: "110%" },
     { value: "125", label: "125%" },
   ], (v) => patchSettings({ ui_scale: Number(v) }));
@@ -4181,7 +4199,7 @@
     const v = Math.max(1, Math.min(95, Number(document.getElementById("customValInput").value) || 15));
     const list = Array.from(new Set([...(appState.config.custom_thresholds || []), v])).sort((a, b) => b - a);
     patchSettings({ custom_thresholds: list });
-    showToast(`已添加自定义提醒阈值 ${v}%`);
+    showToast(T("alerts.toast_added_custom", { v }));
   }
 
   function removeCustomThreshold(v) {
@@ -4433,7 +4451,7 @@
   function runManualProbe(commitIfNoBattery) {
     const cand = _getManualSelectedCandidate();
     if (!cand) {
-      showToast("请先从列表中选择一个外设");
+      showToast(T("manual.toast_select_first"));
       return;
     }
     clearManualProbeState(false);
@@ -4458,7 +4476,7 @@
     if (p) {
       p.then((st) => {
         applyState(st);
-        showToast("已移除手动绑定设备");
+        showToast(T("manual.toast_removed"));
       });
     }
   }
@@ -4470,16 +4488,16 @@
     if (!p) return;
     p.then(async (res) => {
       if (res && res.ok) {
-        showToast("已复制设备信息到剪贴板");
+        showToast(T("manual.toast_copied"));
       } else if (navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(text);
-          showToast("已复制设备信息到剪贴板");
+          showToast(T("manual.toast_copied"));
         } catch (_e) {
-          showToast("复制失败，请稍后重试");
+          showToast(T("manual.toast_copy_fail"));
         }
       } else {
-        showToast("复制失败，请稍后重试");
+        showToast(T("manual.toast_copy_fail"));
       }
     });
   }
@@ -4534,7 +4552,7 @@
         const cidJs = JSON.stringify(c.candidate_id || "").replace(/"/g, "&quot;");
         const isSel = c.candidate_id === manualSelectedId;
         const iconSvg = KIND_ICONS[c.suggested_kind] || KIND_ICONS.other;
-        const metaParts = [c.connection_mode || "", c.vid_pid_text || ""].filter(Boolean).join(" · ");
+        const metaParts = [localizeConnText(c.connection_mode || ""), c.vid_pid_text || ""].filter(Boolean).join(" · ");
         return `
           <div class="manual-cand-item ${isSel ? "selected" : ""}" data-cid="${cid}" onclick="selectManualCandidate(${cidJs})">
             <div class="manual-cand-main">
@@ -4575,7 +4593,7 @@
         ${rules.map((r) => {
           const ridJs = JSON.stringify(r.rule_id || "").replace(/"/g, "&quot;");
           const rMeta = [
-            r.connection_mode || "",
+            localizeConnText(r.connection_mode || ""),
             r.vid ? `${Number(r.vid).toString(16).toUpperCase().padStart(4, "0")}:${Number(r.pid || 0).toString(16).toUpperCase().padStart(4, "0")}` : "",
             r.battery_detected ? T("manual.support_bat") : T("manual.no_bat_dash"),
           ].filter(Boolean).join(" · ");

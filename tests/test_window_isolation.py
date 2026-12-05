@@ -300,7 +300,8 @@ class TestWindowIsolation(unittest.TestCase):
 
         form = WinForms.Form()
         try:
-            form.Text = mba.WINDOW_TITLE
+            test_title = f"{mba.WINDOW_TITLE} [SelfTest-{os.getpid()}]"
+            form.Text = test_title
             form.FormBorderStyle = getattr(WinForms.FormBorderStyle, "None")
             form.ShowInTaskbar = False
             real_hwnd = int(form.Handle.ToInt64())
@@ -309,11 +310,11 @@ class TestWindowIsolation(unittest.TestCase):
 
             app = mba.MouseBatteryApp(start_hidden=True)
             win = SimpleNamespace(native=form)
-            self.assertEqual(app._find_hwnd_for(win, mba.WINDOW_TITLE), real_hwnd)
-            self.assertEqual(mba._find_own_window_hwnd_by_title(mba.WINDOW_TITLE), real_hwnd)
+            self.assertEqual(app._find_hwnd_for(win, test_title), real_hwnd)
+            self.assertEqual(mba._find_own_window_hwnd_by_title(test_title), real_hwnd)
 
             # 当前进程自身窗口不应被 _find_existing_app_window_for_activation 当作“另一个已运行实例”
-            self.assertEqual(mba._find_existing_app_window_for_activation((mba.WINDOW_TITLE,)), 0)
+            self.assertEqual(mba._find_existing_app_window_for_activation((test_title,)), 0)
 
             # 真实系统外壳窗口（若存在）绝不允许被判定为自身窗口或执行圆角修改
             tray_hwnd = int(ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None) or 0)

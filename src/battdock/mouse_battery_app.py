@@ -250,6 +250,7 @@ from .battery_history import BatteryHistoryStore
 from .i18n import (
     format_relative_charge_time,
     get_ui_translations,
+    localize_status_text,
     tr,
 )
 from .brand import (
@@ -1378,6 +1379,7 @@ class MouseBatteryApp:
         self._device_change_hwnd: int = 0
         self._device_watch_error: str = ""
         self._device_change_timer: Optional[threading.Timer] = None
+        self._device_settle_timer: Optional[threading.Timer] = None
         self._device_change_first_mono: float = 0.0
         self._session_hooked = False
 
@@ -1475,7 +1477,8 @@ class MouseBatteryApp:
         return resolve_effective_theme(self.cfg.theme)
 
     def _effective_language(self) -> str:
-        return resolve_effective_language(getattr(self.cfg, "language", "system"))
+        cfg = getattr(self, "cfg", None)
+        return resolve_effective_language(getattr(cfg, "language", "system"))
 
     def _effective_sort_mode(self) -> str:
         return normalize_device_sort_mode(getattr(self.cfg, "device_sort_mode", DEVICE_SORT_CUSTOM))
@@ -1559,7 +1562,9 @@ class MouseBatteryApp:
             d["retained_sleep"] = retained_sleep
             d["retained_battery"] = retained_battery
             d["live_percent"] = live_pct
-            d["battery_status_text"] = dev.battery_status_text
+            localized_bat_status = localize_status_text(dev.battery_status_text, lang)
+            d["battery_status_text"] = localized_bat_status
+            d["status_detail"] = localize_status_text(dev.status_detail, lang)
             d["last_success_str"] = (
                 datetime.fromtimestamp(last_ok_ts).strftime("%H:%M") if last_ok_ts else ""
             )
@@ -1574,7 +1579,7 @@ class MouseBatteryApp:
                 charging=dev.charging if not is_stale else False,
                 full=dev.full if not is_stale else False,
                 percent=live_pct,
-                battery_status=dev.battery_status_text,
+                battery_status=localized_bat_status,
                 lang=lang,
             )
             d["support_label"] = _support_label(dev.support_status, lang=lang)
@@ -2620,7 +2625,7 @@ class MouseBatteryApp:
         """校验本地图片并裁切缩放为 128x128 透明 PNG 缓存，随后同步更新四端显示。"""
         did = str(device_id or "").strip()
         if not did:
-            return {"ok": False, "error": "未指定设备"}
+            return {"ok": False, "error": tr("dev.err_no_device", self._effective_language())}
         try:
             custom_val = save_custom_icon_image(file_path)
         except Exception as exc:
@@ -2653,12 +2658,13 @@ class MouseBatteryApp:
 
     def choose_device_icon_file(self, device_id: str) -> dict[str, Any]:
         """拉起短命隔离子进程弹出原生文件选择框（不污染主进程内存），选定后即时更新并推送状态。"""
+        lang = self._effective_language()
         did = str(device_id or "").strip()
         if not did:
-            return {"ok": False, "error": "未指定设备"}
+            return {"ok": False, "error": tr("dev.err_no_device", lang)}
         with self._icon_picker_lock:
             if self._icon_picker_busy:
-                return {"ok": False, "busy": True, "error": "文件选择窗口已打开"}
+                return {"ok": False, "busy": True, "error": tr("dev.toast_picker_busy", lang)}
             self._icon_picker_busy = True
 
         def _worker() -> None:
@@ -2667,7 +2673,11 @@ class MouseBatteryApp:
                 if not selected:
                     return
                 res = self.set_device_custom_icon_from_path(did, selected)
-                msg = "设备图标已更新" if res.get("ok") else str(res.get("error") or "图片处理失败")
+                msg = (
+                    tr("dev.toast_icon_updated", lang)
+                    if res.get("ok")
+                    else str(res.get("error") or tr("dev.err_icon_process", lang))
+                )
                 if _is_window_alive(self.window, self.hwnd):
                     payload = json.dumps({"ok": bool(res.get("ok")), "error": res.get("error", "")}, ensure_ascii=False)
                     _safe_eval_js(
@@ -2780,7 +2790,7 @@ class MouseBatteryApp:
                         "probing": False,
                         "candidates": [],
                         "probe_result": None,
-                        "error": f"枚举失败：{exc}",
+                        "error": tr("manual.err_enum", self._effective_language(), err=exc),
                     }
             finally:
                 if not self._quitting:
@@ -2806,7 +2816,7 @@ class MouseBatteryApp:
     ) -> dict[str, Any]:
         """在后台线程对选中外设执行只读探测；探测到电量或用户明确确认时持久化规则并立即刷新。"""
         if not isinstance(candidate, dict):
-            return {"ok": False, "message": "无效的候选设备"}
+            return {"ok": False, "message": tr("manual.err_invalid_candidate", self._effective_language())}
         with self._manual_scan_lock:
             if self._manual_scan_state["probing"]:
                 return dict(self._manual_scan_state)
@@ -2849,7 +2859,7 @@ class MouseBatteryApp:
                 with self._manual_scan_lock:
                     self._manual_scan_state["probing"] = False
                     self._manual_scan_state["probe_result"] = None
-                    self._manual_scan_state["error"] = f"只读探测失败：{exc}"
+                    self._manual_scan_state["error"] = tr("manual.err_probe", self._effective_language(), err=exc)
             finally:
                 if not self._quitting:
                     if committed:
@@ -3068,11 +3078,7 @@ class MouseBatteryApp:
                 return
 
             if res.has_update:
-                found_msg = (
-                    f"New version v{res.latest_version}"
-                    if lang == "en-US"
-                    else f"发现新版本 v{res.latest_version}"
-                )
+                found_msg = tr("upd.found_ver", lang, ver=res.latest_version)
                 self._set_update_state(
                     skip_if_installing=True,
                     status="available",
@@ -3141,7 +3147,7 @@ class MouseBatteryApp:
                     progress=0,
                     downloaded_mb=0.0,
                     total_mb=round(asset_size / (1024 * 1024), 2) if asset_size else 0.0,
-                    message=tr("upd.verifying_msg", self._effective_language()) if False else ("Connecting to download server..." if self._effective_language() == "en-US" else "正在连接下载节点…"),
+                    message=tr("upd.connecting_msg", self._effective_language()),
                 )
 
         if not asset_url:
@@ -3158,7 +3164,7 @@ class MouseBatteryApp:
             return self._set_update_state(
                 status="available",
                 cancelling=False,
-                message="当前为源码开发模式，已在浏览器打开 Release 页面",
+                message=tr("upd.dev_mode_opened", self._effective_language()),
             )
 
         self._push_state_to_ui()
@@ -3242,7 +3248,7 @@ class MouseBatteryApp:
                         custom_mirror=upd_mirror,
                     )
                     if sha_ok is False:
-                        raise ValueError("SHA-256 verification failed" if self._effective_language() == "en-US" else "安装包 SHA-256 校验失败，已中止更新")
+                        raise ValueError(tr("upd.sha256_failed", self._effective_language()))
                 self._set_update_state(status="preparing", cancelling=False, progress=100, message=tr("upd.preparing_msg", self._effective_language()))
                 staged_dir = extract_and_verify_update(zip_path, extract_dir)
                 self._set_update_state(status="restarting", cancelling=False, progress=100, message=tr("upd.restarting_msg", self._effective_language()))
@@ -3754,6 +3760,12 @@ class MouseBatteryApp:
                 except Exception:
                     pass
                 self._device_change_timer = None
+            if self._device_settle_timer is not None:
+                try:
+                    self._device_settle_timer.cancel()
+                except Exception:
+                    pass
+                self._device_settle_timer = None
             if self._device_change_hwnd and sys.platform == "win32":
                 try:
                     ctypes.windll.user32.PostMessageW(wintypes.HWND(self._device_change_hwnd), 0x0010, 0, 0)
@@ -3966,6 +3978,13 @@ class MouseBatteryApp:
         if self._device_change_first_mono <= 0.0:
             self._device_change_first_mono = now_mono
 
+        if self._device_settle_timer is not None:
+            try:
+                self._device_settle_timer.cancel()
+            except Exception:
+                pass
+            self._device_settle_timer = None
+
         delay_sec = 0.25 if fast else 0.40
 
         def _fire() -> None:
@@ -3974,6 +3993,19 @@ class MouseBatteryApp:
             self._device_change_timer = None
             self._device_change_first_mono = 0.0
             self._poll_once(reason="device_change", force_rescan=True, force_query=True)
+            # USB/HID 切口（如 VGN 0xFB3E <-> 0xFB3D 插线充电）在部分主板/集线器上可能延迟 1~2s 才就绪，
+            # 安排一次轻量 2.0s 兜底复检，彻底避免短暂失联后必须手动刷新。
+            if not self._stop_event.is_set() and self.cfg.auto_monitor:
+                def _settle_fire() -> None:
+                    if self._device_settle_timer is not settle_timer or self._stop_event.is_set():
+                        return
+                    self._device_settle_timer = None
+                    self._poll_once(reason="device_change_settle", force_rescan=True, force_query=True)
+
+                settle_timer = threading.Timer(2.0, _settle_fire)
+                settle_timer.daemon = True
+                self._device_settle_timer = settle_timer
+                settle_timer.start()
 
         timer = threading.Timer(delay_sec, _fire)
         timer.daemon = True

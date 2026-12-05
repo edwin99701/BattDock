@@ -42,6 +42,13 @@ _ZH: dict[str, str] = {
     "status.asleep_short": "休眠",
     "status.charging_short": "充电",
     "status.read_failed": "读取失败",
+    "status.battery_unreadable": "电量不可读",
+    "status.battery_read_failed": "电量读取失败",
+    "status.reading": "电量读取中",
+    "status.no_reply": "未收到有效电量回复",
+    "status.offline_or_asleep": "离线或休眠",
+    "status.headset_asleep": "耳机离线或休眠",
+    "status.in_case": "未连接耳机 / 充电盒内",
     "status.last_pct": "上次 {pct}%",
     "status.last_pct_time": "上次 {pct}% ({time})",
     "badge.tier3": "电量紧急",
@@ -123,6 +130,8 @@ _ZH: dict[str, str] = {
     "dev.toast_icon_updated": "设备图标已更新",
     "dev.toast_icon_reset": "已恢复默认设备图标",
     "dev.toast_picker_busy": "文件选择窗口已打开",
+    "dev.err_no_device": "未指定设备",
+    "dev.err_icon_process": "图片处理失败",
     "dev.kind.mouse": "鼠标",
     "dev.kind.keyboard": "键盘",
     "dev.kind.headset": "头戴耳机",
@@ -158,10 +167,14 @@ _ZH: dict[str, str] = {
     "manual.toast_removed": "已移除手动绑定设备",
     "manual.toast_copied": "已复制设备信息到剪贴板",
     "manual.toast_copy_fail": "复制失败，请稍后重试",
+    "manual.err_enum": "枚举失败：{err}",
+    "manual.err_invalid_candidate": "无效的候选设备",
+    "manual.err_probe": "只读探测失败：{err}",
 
     # 电量提醒
     "alerts.test_btn": "测试提醒",
     "alerts.test_toast": "已触发测试低电量提醒",
+    "alerts.toast_added_custom": "已添加自定义提醒阈值 {v}%",
     "alerts.master": "低电量提醒",
     "alerts.master_aria": "低电量提醒总开关",
     "alerts.tier1": "一级预警",
@@ -196,13 +209,13 @@ _ZH: dict[str, str] = {
     "flt.enable": "启用桌面悬浮窗",
     "flt.opacity": "透明度",
     "flt.size": "悬浮窗尺寸",
-    "flt.size_small": "小",
-    "flt.size_medium": "中",
-    "flt.size_large": "大",
+    "flt.size_s": "小",
+    "flt.size_m": "中",
+    "flt.size_l": "大",
     "flt.device": "显示设备",
     "flt.dev_auto": "自动（全部已连接设备）",
     "flt.dev_lowest": "仅最低电量设备（单设备）",
-    "flt.lock_pos": "锁定位置",
+    "flt.lock": "锁定位置",
     "flt.lock_hint": "解除锁定后可自由拖动",
     "flt.reset_pos": "重置位置",
     "flt.toast_reset": "已重置悬浮窗位置",
@@ -210,39 +223,44 @@ _ZH: dict[str, str] = {
     "flt.auto_hide_hint": "靠边缘缩进为细胶囊条",
 
     # 关于与更新
-    "about.check_latest_hint": "检查最新稳定版本",
-    "about.check_update": "检查更新",
-    "about.checking": "正在检查更新…",
-    "about.checking_btn": "检查中…",
-    "about.recheck": "重新检查",
-    "about.retry_check": "重试检查",
-    "about.up_to_date": "已是最新版本",
-    "about.cancel_download": "取消下载",
-    "about.cancelling": "正在取消…",
-    "about.found_ver": "发现新版本",
-    "about.found_ver_size": "发现新版本 v{ver}{size}",
-    "about.ver_diff": "当前 {cur} → 最新 {lat}",
-    "about.view_changelog": "查看完整更新日志",
-    "about.whats_new": "本次更新",
-    "about.downloading": "正在下载更新…",
-    "about.processing_update": "正在处理更新…",
-    "about.update_failed": "更新失败，请重试",
-    "about.update_failed_hint": "更新失败，可点击重试或使用浏览器下载",
-    "about.browser_download": "浏览器下载",
-    "about.later_update": "稍后更新",
-    "about.install_now": "立即更新",
-    "about.retry_update": "重试更新",
-    "about.notice_prefix": "提示：{msg}",
-    "about.supported_devices": "支持设备清单",
+    "about.check_hint": "检查最新稳定版本",
+    "about.check_btn": "检查更新",
+    "about.cancel_btn": "取消下载",
+    "about.supported_list": "支持设备清单",
     "about.view_list": "查看清单",
-    "about.repo": "项目主页",
-    "about.local_folder": "本地目录",
+    "about.homepage": "项目主页",
+    "about.local_dir": "本地目录",
     "about.licenses": "开源许可",
     "about.copy_diag": "复制诊断",
     "about.export_diag": "导出诊断",
     "about.diag_copied": "已复制脱敏诊断报告到剪贴板",
     "about.diag_copy_fail": "复制失败，请改用「导出诊断」",
     "about.diag_exported": "诊断报告已导出：{file}",
+    "upd.checking": "正在检查更新…",
+    "upd.checking_btn": "检查中…",
+    "upd.recheck_btn": "重新检查",
+    "upd.retry_check_btn": "重试检查",
+    "upd.up_to_date": "已是最新版本",
+    "upd.cancelling": "正在取消…",
+    "upd.available": "发现新版本",
+    "upd.found_ver": "发现新版本 v{ver}",
+    "upd.ver_diff": "当前 {cur} → 最新 {latest}",
+    "upd.view_notes": "查看完整更新日志",
+    "upd.whats_new": "本次更新",
+    "upd.default_item1": "优化性能与稳定性",
+    "upd.default_item2": "修复已知问题，建议更新",
+    "upd.downloading_default": "正在下载更新…",
+    "upd.processing": "正在处理更新…",
+    "upd.error": "更新失败，请重试",
+    "upd.fail_fallback": "更新失败，可点击重试或使用浏览器下载",
+    "upd.browser_dl": "浏览器下载",
+    "upd.later": "稍后更新",
+    "upd.install": "立即更新",
+    "upd.retry_install": "重试更新",
+    "upd.notice_prefix": "提示：{text}",
+    "upd.connecting_msg": "正在连接下载节点…",
+    "upd.dev_mode_opened": "当前为源码开发模式，已在浏览器打开 Release 页面",
+    "upd.sha256_failed": "安装包 SHA-256 校验失败，已中止更新",
 
     # 支持设备清单与许可弹窗
     "sup.back": "返回",
@@ -255,9 +273,16 @@ _ZH: dict[str, str] = {
     "sup.empty": "未找到匹配的设备型号",
     "sup.loading": "正在加载设备清单...",
     "sup.brands_count": "{count} 项",
-    "lic.title": "开源许可与协议声明",
+    "sup.total_count": "共 {count} 项",
+    "lic.title": "开源组件与许可声明",
     "lic.close": "关闭",
-    "lic.note": "BattDock 自身代码基于 MIT License 发布；底层无线外设仅执行只读电量/状态查询，不改动鼠标固件、DPI、灯光或系统内核驱动。",
+    "lic.note": "第三方运行库与公开协议参考说明",
+    "lic.role_bt": "公开硬件只读报文规范参考（本项目为独立 Python 实现）",
+    "lic.role_hidapi": "免驱 USB HID 外设只读通信库",
+    "lic.role_pywebview": "基于 Edge WebView2 的轻量桌面窗口",
+    "lic.role_pystray": "Windows 系统托盘图标、右键菜单与系统通知",
+    "lic.role_pillow": "矢量电池图标渲染",
+    "lic.role_pythonnet": "原生 WinForms 悬浮窗与低电量提醒弹窗",
 
     # 托盘/任务栏右键菜单、悬停浮层、悬浮窗、低电量弹窗
     "menu.open": "打开 {app}",
@@ -340,6 +365,13 @@ _EN: dict[str, str] = {
     "status.asleep_short": "Asleep",
     "status.charging_short": "Charging",
     "status.read_failed": "Read failed",
+    "status.battery_unreadable": "Battery unavailable",
+    "status.battery_read_failed": "Battery read failed",
+    "status.reading": "Reading battery",
+    "status.no_reply": "No battery reply",
+    "status.offline_or_asleep": "Offline or asleep",
+    "status.headset_asleep": "Headset offline or asleep",
+    "status.in_case": "Earbuds disconnected / in case",
     "status.last_pct": "Last {pct}%",
     "status.last_pct_time": "Last {pct}% ({time})",
     "badge.tier3": "Critical",
@@ -421,6 +453,8 @@ _EN: dict[str, str] = {
     "dev.toast_icon_updated": "Device icon updated",
     "dev.toast_icon_reset": "Default device icon restored",
     "dev.toast_picker_busy": "File picker is already open",
+    "dev.err_no_device": "No device specified",
+    "dev.err_icon_process": "Failed to process image",
     "dev.kind.mouse": "Mouse",
     "dev.kind.keyboard": "Keyboard",
     "dev.kind.headset": "Headset",
@@ -456,10 +490,14 @@ _EN: dict[str, str] = {
     "manual.toast_removed": "Manual device removed",
     "manual.toast_copied": "Device info copied to clipboard",
     "manual.toast_copy_fail": "Copy failed, please try again",
+    "manual.err_enum": "Enumeration failed: {err}",
+    "manual.err_invalid_candidate": "Invalid candidate device",
+    "manual.err_probe": "Read-only probe failed: {err}",
 
     # Alerts
     "alerts.test_btn": "Test Alert",
     "alerts.test_toast": "Test low-battery alert triggered",
+    "alerts.toast_added_custom": "Custom alert threshold {v}% added",
     "alerts.master": "Low battery alerts",
     "alerts.master_aria": "Master low battery alerts toggle",
     "alerts.tier1": "Level 1 Warning",
@@ -494,13 +532,13 @@ _EN: dict[str, str] = {
     "flt.enable": "Enable desktop overlay",
     "flt.opacity": "Opacity",
     "flt.size": "Overlay size",
-    "flt.size_small": "S",
-    "flt.size_medium": "M",
-    "flt.size_large": "L",
+    "flt.size_s": "S",
+    "flt.size_m": "M",
+    "flt.size_l": "L",
     "flt.device": "Displayed device",
     "flt.dev_auto": "Auto (all connected devices)",
     "flt.dev_lowest": "Lowest battery only (single)",
-    "flt.lock_pos": "Lock position",
+    "flt.lock": "Lock position",
     "flt.lock_hint": "Unlock to drag freely",
     "flt.reset_pos": "Reset",
     "flt.toast_reset": "Overlay position reset",
@@ -508,39 +546,44 @@ _EN: dict[str, str] = {
     "flt.auto_hide_hint": "Collapses into a slim edge pill",
 
     # About & updates
-    "about.check_latest_hint": "Check for latest stable release",
-    "about.check_update": "Check Updates",
-    "about.checking": "Checking for updates…",
-    "about.checking_btn": "Checking…",
-    "about.recheck": "Check Again",
-    "about.retry_check": "Retry",
-    "about.up_to_date": "Up to date",
-    "about.cancel_download": "Cancel",
-    "about.cancelling": "Cancelling…",
-    "about.found_ver": "Update available",
-    "about.found_ver_size": "Update available v{ver}{size}",
-    "about.ver_diff": "Current {cur} → Latest {lat}",
-    "about.view_changelog": "Full release notes",
-    "about.whats_new": "What's new",
-    "about.downloading": "Downloading update…",
-    "about.processing_update": "Processing update…",
-    "about.update_failed": "Update failed, please retry",
-    "about.update_failed_hint": "Update failed. Retry or download via browser.",
-    "about.browser_download": "Browser Download",
-    "about.later_update": "Later",
-    "about.install_now": "Update Now",
-    "about.retry_update": "Retry Update",
-    "about.notice_prefix": "Notice: {msg}",
-    "about.supported_devices": "Supported devices",
+    "about.check_hint": "Check for latest stable release",
+    "about.check_btn": "Check Updates",
+    "about.cancel_btn": "Cancel",
+    "about.supported_list": "Supported devices",
     "about.view_list": "View catalog",
-    "about.repo": "GitHub",
-    "about.local_folder": "Folder",
+    "about.homepage": "GitHub",
+    "about.local_dir": "Folder",
     "about.licenses": "Licenses",
     "about.copy_diag": "Copy Diag",
     "about.export_diag": "Export Diag",
     "about.diag_copied": "Sanitized diagnostic report copied",
     "about.diag_copy_fail": "Copy failed, please use Export Diag",
     "about.diag_exported": "Diagnostic report exported: {file}",
+    "upd.checking": "Checking for updates…",
+    "upd.checking_btn": "Checking…",
+    "upd.recheck_btn": "Check Again",
+    "upd.retry_check_btn": "Retry",
+    "upd.up_to_date": "Up to date",
+    "upd.cancelling": "Cancelling…",
+    "upd.available": "Update available",
+    "upd.found_ver": "New version v{ver}",
+    "upd.ver_diff": "Current {cur} → Latest {latest}",
+    "upd.view_notes": "Full release notes",
+    "upd.whats_new": "What's new",
+    "upd.default_item1": "Performance and stability improvements",
+    "upd.default_item2": "Bug fixes and general improvements",
+    "upd.downloading_default": "Downloading update…",
+    "upd.processing": "Processing update…",
+    "upd.error": "Update failed, please retry",
+    "upd.fail_fallback": "Update failed. Retry or download via browser.",
+    "upd.browser_dl": "Browser Download",
+    "upd.later": "Later",
+    "upd.install": "Update Now",
+    "upd.retry_install": "Retry Update",
+    "upd.notice_prefix": "Notice: {text}",
+    "upd.connecting_msg": "Connecting to download server...",
+    "upd.dev_mode_opened": "Development mode: opened GitHub Releases in browser",
+    "upd.sha256_failed": "Package SHA-256 verification failed, update aborted",
 
     # Supported devices & license modal
     "sup.back": "Back",
@@ -553,9 +596,16 @@ _EN: dict[str, str] = {
     "sup.empty": "No matching device models found",
     "sup.loading": "Loading device catalog...",
     "sup.brands_count": "{count}",
+    "sup.total_count": "{count} entries",
     "lic.title": "Open Source Licenses",
     "lic.close": "Close",
-    "lic.note": "BattDock is released under the MIT License; all wireless queries are strictly read-only and never modify firmware, DPI, lighting, or kernel drivers.",
+    "lic.note": "Third-party libraries and open protocol references",
+    "lic.role_bt": "Public read-only hardware protocol reference (independent Python implementation)",
+    "lic.role_hidapi": "Driverless read-only USB HID peripheral communication",
+    "lic.role_pywebview": "Lightweight desktop window powered by Edge WebView2",
+    "lic.role_pystray": "Windows system tray icon, context menu, and notifications",
+    "lic.role_pillow": "Vector battery icon rendering",
+    "lic.role_pythonnet": "Native WinForms desktop overlay and low-battery popups",
 
     # Tray / taskbar menu, hover popup, overlay, alerts
     "menu.open": "Open {app}",
@@ -655,3 +705,55 @@ def format_relative_charge_time(
     if delta_days == 1:
         return f"{tr('history.yesterday', lang)} {hm}"
     return dt.strftime("%m-%d %H:%M")
+
+
+_STATUS_TEXT_KEY_MAP: dict[str, str] = {
+    "读取失败": "status.read_failed",
+    "电量不可读": "status.battery_unreadable",
+    "电量读取失败": "status.battery_read_failed",
+    "电量读取中": "status.reading",
+    "未收到有效电量回复": "status.no_reply",
+    "休眠中": "status.asleep",
+    "离线或休眠": "status.offline_or_asleep",
+    "未响应 / 休眠": "status.offline_or_asleep",
+    "耳机离线或休眠": "status.headset_asleep",
+    "未连接耳机 / 充电盒内": "status.in_case",
+    "暂不支持读取电量": "manual.no_battery",
+    "充电中": "status.charging",
+    "已充满": "status.full",
+    "未连接": "status.disconnected",
+    "离线": "status.offline",
+}
+
+
+def localize_status_text(text: str, lang: str = LANG_ZH_CN) -> str:
+    """将底层 provider 产生的已知中文状态文案按当前界面语言本地化。"""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    key = _STATUS_TEXT_KEY_MAP.get(raw)
+    if key:
+        return tr(key, lang)
+    return raw
+
+
+def localize_connection_text(text: str, lang: str = LANG_ZH_CN) -> str:
+    """将常见连接方式标签（如 '2.4GHz 无线' / '蓝牙' / 'USB 有线'）按当前语言本地化。"""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    eff = resolve_effective_language(lang) if lang == "system" else (
+        LANG_EN_US if str(lang or "").lower().startswith("en") else LANG_ZH_CN
+    )
+    if eff != LANG_EN_US:
+        return raw
+    low = raw.lower()
+    if "usb" in low or "有线" in raw:
+        return tr("conn.usb_wired", eff)
+    if "2.4" in low:
+        return tr("conn.wireless_24g", eff)
+    if "蓝牙" in raw or "bluetooth" in low or "ble" in low:
+        return tr("conn.bluetooth", eff)
+    if "无线" in raw or "wireless" in low:
+        return tr("conn.wireless", eff)
+    return raw

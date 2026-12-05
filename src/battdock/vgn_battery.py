@@ -202,8 +202,11 @@ class VgnBatteryReader:
             self._consecutive_misses = 0
             self._last_query_mono = 0.0
 
-    def _collect_logical_candidates(self, devices: list[dict]) -> list[tuple[str, dict, str, str]]:
-        """按逻辑设备分组并隔离多只 CompX 鼠标；同款鼠标有线与 2.4G 共存时优先有线直连。"""
+    def _collect_logical_groups(
+        self,
+        devices: list[dict],
+    ) -> list[tuple[str, list[tuple[dict, str, str]]]]:
+        """按逻辑设备分组并保留同设备所有候选接口（有线优先、2.4G 兄弟通道作为热切换兜底）。"""
         grouped: dict[str, list[tuple[int, dict, str, str]]] = {}
         seen_paths: set[bytes] = set()
         vp_counts: dict[tuple[int, int], int] = {}
@@ -251,14 +254,20 @@ class VgnBatteryReader:
 
             grouped.setdefault(logical_key, []).append((priority, d, name, mode))
 
-        selected: list[tuple[int, str, dict, str, str]] = []
+        selected: list[tuple[int, str, list[tuple[dict, str, str]]]] = []
         for lkey, items in grouped.items():
             items.sort(key=lambda it: it[0])
-            prio, dev_info, name, mode = items[0]
-            selected.append((prio, lkey, dev_info, name, mode))
+            best_prio = items[0][0]
+            ordered_items = [(dev_info, name, mode) for _, dev_info, name, mode in items]
+            selected.append((best_prio, lkey, ordered_items))
 
         selected.sort(key=lambda it: (it[0], it[1]))
-        return [(lkey, dev_info, name, mode) for _, lkey, dev_info, name, mode in selected]
+        return [(lkey, ordered_items) for _, lkey, ordered_items in selected]
+
+    def _collect_logical_candidates(self, devices: list[dict]) -> list[tuple[str, dict, str, str]]:
+        """按逻辑设备分组并隔离多只 CompX 鼠标；同款鼠标有线与 2.4G 共存时优先有线直连。"""
+        groups = self._collect_logical_groups(devices)
+        return [(lkey, items[0][0], items[0][1], items[0][2]) for lkey, items in groups if items]
 
     def _select_candidate(self, devices: list[dict]) -> Optional[tuple[dict, str, str]]:
         """兼容方法：返回优先级最高的一只 VGN/CompX 鼠标。"""
@@ -414,6 +423,8 @@ class VgnBatteryReader:
         mode: str,
         *,
         force: bool = False,
+        fallback_candidates: tuple[tuple[dict, str, str], ...] = (),
+        allow_self_heal: bool = True,
     ) -> tuple[BatteryReading, dict[str, object]]:
         vid = int(dev_info.get("vendor_id", VENDOR_COMPX))
         pid = int(dev_info.get("product_id", 0))
@@ -541,6 +552,91 @@ class VgnBatteryReader:
         already_asleep = state.consecutive_misses >= self.SLEEP_MISS_THRESHOLD
         max_attempts = 1 if (already_asleep and not force and not interface_switched) else 2
         reply, qstats = self._query_once(path, max_attempts=max_attempts)
+
+        def _merge_qstats(base: dict[str, object], extra: dict[str, object]) -> None:
+            base["duration_ms"] = round(
+                float(base.get("duration_ms", 0.0) or 0.0) + float(extra.get("duration_ms", 0.0) or 0.0),
+                2,
+            )
+            base["timeouts"] = int(base.get("timeouts", 0) or 0) + int(extra.get("timeouts", 0) or 0)
+            base["retries"] = int(base.get("retries", 0) or 0) + int(extra.get("retries", 0) or 0)
+            if extra.get("ok"):
+                base["ok"] = True
+            if extra.get("io_error"):
+                base["io_error"] = True
+
+        tried_paths: set[bytes] = {bytes(path)} if isinstance(path, (bytes, bytearray)) else set()
+        was_charging_prev = bool(state.last_valid is not None and state.last_valid.charging)
+
+        # 1) 同快照兄弟通道兜底：有线/2.4G 热切换瞬间若主接口读空或句柄失效，立即回退同逻辑组兄弟接口
+        if reply is None and fallback_candidates:
+            for alt_dev, alt_name, alt_mode in fallback_candidates:
+                alt_path = alt_dev.get("path")
+                if not alt_path:
+                    continue
+                if isinstance(alt_path, (bytes, bytearray)):
+                    bp = bytes(alt_path)
+                    if bp in tried_paths:
+                        continue
+                    tried_paths.add(bp)
+                alt_reply, alt_stats = self._query_once(alt_path, max_attempts=1)
+                _merge_qstats(qstats, alt_stats)
+                if alt_reply is not None:
+                    reply = alt_reply
+                    dev_info, name, mode = alt_dev, alt_name, alt_mode
+                    vid = int(dev_info.get("vendor_id", VENDOR_COMPX))
+                    pid = int(dev_info.get("product_id", 0))
+                    iface = int(dev_info.get("interface_number", -1))
+                    path = alt_path
+                    is_wired_pid = pid in WIRED_PIDS
+                    src_if = f"{'wired' if is_wired_pid else '2.4G'}({vid:04X}:{pid:04X}/if{iface})"
+                    state.last_vid = vid
+                    state.last_pid = pid
+                    qstats["healed_rescan"] = True
+                    break
+
+        # 2) 定向无感自愈重枚举：仅在 I/O 错误、有线/通道切换或充电态读空时重新枚举 VGN HID 路径并重试
+        if (
+            reply is None
+            and allow_self_heal
+            and (bool(qstats.get("io_error")) or is_wired_pid or interface_switched or was_charging_prev)
+        ):
+            fresh_devices = self._enumerate_if_needed(None)
+            fresh_groups = dict(self._collect_logical_groups(fresh_devices))
+            fresh_items = fresh_groups.get(lkey, [])
+            # 优先尝试尚未尝试过的新路径（如 0xFB3E <-> 0xFB3D 刚切换出的新句柄），再视情况复试同路径
+            ordered_heal: list[tuple[dict, str, str]] = []
+            same_path_heal: list[tuple[dict, str, str]] = []
+            for f_dev, f_name, f_mode in fresh_items:
+                f_path = f_dev.get("path")
+                if not f_path:
+                    continue
+                if isinstance(f_path, (bytes, bytearray)) and bytes(f_path) in tried_paths:
+                    same_path_heal.append((f_dev, f_name, f_mode))
+                else:
+                    ordered_heal.append((f_dev, f_name, f_mode))
+            if not ordered_heal and bool(qstats.get("io_error")) and same_path_heal:
+                ordered_heal.append(same_path_heal[0])
+            for f_dev, f_name, f_mode in ordered_heal:
+                f_path = f_dev.get("path")
+                if not f_path:
+                    continue
+                f_reply, f_stats = self._query_once(f_path, max_attempts=1)
+                _merge_qstats(qstats, f_stats)
+                if f_reply is not None:
+                    reply = f_reply
+                    dev_info, name, mode = f_dev, f_name, f_mode
+                    vid = int(dev_info.get("vendor_id", VENDOR_COMPX))
+                    pid = int(dev_info.get("product_id", 0))
+                    iface = int(dev_info.get("interface_number", -1))
+                    path = f_path
+                    is_wired_pid = pid in WIRED_PIDS
+                    src_if = f"{'wired' if is_wired_pid else '2.4G'}({vid:04X}:{pid:04X}/if{iface})"
+                    state.last_vid = vid
+                    state.last_pid = pid
+                    qstats["healed_rescan"] = True
+                    break
+
         state.last_query_mono = time.monotonic()
         sample_ts = time.time()
 
@@ -807,18 +903,34 @@ class VgnBatteryReader:
         )
 
     def read_all(self, hid_snapshot: Optional[list[dict]] = None, force: bool = False) -> list[BatteryReading]:
-        """读取当前所有已接入的 VGN / CompX 17B 鼠标（多设备隔离、拔出自动清空对应缓存）。"""
+        """读取当前所有已接入的 VGN / CompX 17B 鼠标（多设备隔离、拔出自动清空对应缓存、充电切换自动自愈）。"""
         with self._lock:
             devices = self._enumerate_if_needed(hid_snapshot)
-            candidates = self._collect_logical_candidates(devices)
-            present_keys = {lkey for lkey, _, _, _ in candidates}
+            groups = self._collect_logical_groups(devices)
+            healed_from_empty_snapshot = False
+
+            # 若缓存快照中原本跟踪的 VGN 消失（如 0xFB3E <-> 0xFB3D 有线插拔切换瞬间快照过期），
+            # 在非空快照场景下做一次定向 VGN HID 复核，避免未到全量重扫周期前误判为未检测到设备。
+            if (
+                not groups
+                and hid_snapshot is not None
+                and len(hid_snapshot) > 0
+                and bool(self._device_states)
+            ):
+                fresh_devices = self._enumerate_if_needed(None)
+                fresh_groups = self._collect_logical_groups(fresh_devices)
+                if fresh_groups:
+                    groups = fresh_groups
+                    healed_from_empty_snapshot = True
+
+            present_keys = {lkey for lkey, _ in groups}
 
             # 设备拔出时立刻清理已不存在设备的 _last_valid 与失联计数，防止重插/换设备缓存污染
             for old_key in list(self._device_states.keys()):
                 if old_key not in present_keys:
                     del self._device_states[old_key]
 
-            if not candidates:
+            if not groups:
                 self._last_valid = None
                 self._consecutive_misses = 0
                 self._last_query_mono = 0.0
@@ -828,6 +940,7 @@ class VgnBatteryReader:
                     "timeouts": 0,
                     "retries": 0,
                     "io_error": False,
+                    "healed_rescan": False,
                     "skipped_backoff": False,
                     "consecutive_misses": 0,
                 }
@@ -839,12 +952,23 @@ class VgnBatteryReader:
                 "duration_ms": 0.0,
                 "timeouts": 0,
                 "retries": 0,
-                "io_error": False,
+                "io_error": healed_from_empty_snapshot,
+                "healed_rescan": healed_from_empty_snapshot,
                 "skipped_backoff": False,
                 "consecutive_misses": 0,
             }
-            for idx, (lkey, dev_info, name, mode) in enumerate(candidates):
-                r, st = self._read_single_logical(lkey, dev_info, name, mode, force=force)
+            for idx, (lkey, items) in enumerate(groups):
+                dev_info, name, mode = items[0]
+                fallbacks = tuple(items[1:])
+                r, st = self._read_single_logical(
+                    lkey,
+                    dev_info,
+                    name,
+                    mode,
+                    force=force,
+                    fallback_candidates=fallbacks,
+                    allow_self_heal=True,
+                )
                 readings.append(r)
                 agg_stats["duration_ms"] = round(float(agg_stats["duration_ms"]) + float(st.get("duration_ms", 0.0) or 0.0), 2)
                 agg_stats["timeouts"] = int(agg_stats["timeouts"]) + int(st.get("timeouts", 0) or 0)
@@ -853,6 +977,8 @@ class VgnBatteryReader:
                     agg_stats["ok"] = True
                 if st.get("io_error"):
                     agg_stats["io_error"] = True
+                if st.get("healed_rescan"):
+                    agg_stats["healed_rescan"] = True
                 if st.get("skipped_backoff"):
                     agg_stats["skipped_backoff"] = True
                 if idx == 0:
