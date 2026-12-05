@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import locale
 import os
 import shutil
 import sys
@@ -47,7 +48,69 @@ APP_SCRIPT = APP_DIR / "mouse_battery_app.py"
 
 DEFAULT_ALERT_TIERS: list[int] = [30, 20, 10]
 TRAY_ICON_STYLES: tuple[str, ...] = ("horizontal", "vertical", "number")
+LANG_SYSTEM = "system"
+LANG_ZH_CN = "zh-CN"
+LANG_EN_US = "en-US"
+SUPPORTED_LANGUAGES: tuple[str, ...] = (LANG_SYSTEM, LANG_ZH_CN, LANG_EN_US)
+DEVICE_SORT_CUSTOM = "custom"
+DEVICE_SORT_LOW_BATTERY = "low_battery"
+DEVICE_SORT_MODES: tuple[str, ...] = (DEVICE_SORT_CUSTOM, DEVICE_SORT_LOW_BATTERY)
 _CONFIG_WRITE_LOCK = threading.Lock()
+
+
+def normalize_language(lang: Any) -> str:
+    """规范化界面语言配置（system | zh-CN | en-US）。"""
+    raw = str(lang or "").strip().lower().replace("_", "-")
+    if raw in ("zh", "zh-cn", "zh-hans", "zh-sg"):
+        return LANG_ZH_CN
+    if raw in ("en", "en-us", "en-gb", "en-au", "en-ca"):
+        return LANG_EN_US
+    if raw in ("system", "auto", ""):
+        return LANG_SYSTEM
+    if raw.startswith("zh"):
+        return LANG_ZH_CN
+    if raw.startswith("en"):
+        return LANG_EN_US
+    return LANG_SYSTEM
+
+
+def detect_windows_ui_language() -> str:
+    """检测当前 Windows 系统显示语言，返回 'zh-CN' 或 'en-US'。"""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            lang_id = int(ctypes.windll.kernel32.GetUserDefaultUILanguage() or 0)
+            # Windows LANGID 主语言标识 0x04 为中文（LANG_CHINESE）
+            if (lang_id & 0x3FF) == 0x04:
+                return LANG_ZH_CN
+            if lang_id:
+                return LANG_EN_US
+        except Exception:
+            pass
+    try:
+        loc_code = (locale.getlocale()[0] or locale.getdefaultlocale()[0] or "").lower()
+        if loc_code.startswith("zh"):
+            return LANG_ZH_CN
+        if loc_code:
+            return LANG_EN_US
+    except Exception:
+        pass
+    return LANG_ZH_CN
+
+
+def resolve_effective_language(lang_pref: Any) -> str:
+    """结合用户偏好与系统语言解析最终生效语言（zh-CN 或 en-US）。"""
+    norm = normalize_language(lang_pref)
+    if norm in (LANG_ZH_CN, LANG_EN_US):
+        return norm
+    return detect_windows_ui_language()
+
+
+def normalize_device_sort_mode(mode: Any) -> str:
+    """规范化设备排序模式（custom | low_battery）。"""
+    val = str(mode or "").strip().lower()
+    return DEVICE_SORT_LOW_BATTERY if val == DEVICE_SORT_LOW_BATTERY else DEVICE_SORT_CUSTOM
 
 
 def normalize_tray_icon_style(style: Any) -> str:
@@ -123,6 +186,7 @@ class AppConfig:
     update_source: str = "auto"  # auto | cn | github | custom
     update_custom_mirror: str = ""
     debug_logging: bool = False
+    language: str = LANG_SYSTEM  # system | zh-CN | en-US
 
     # 电量提醒（全局）
     alerts_master_enabled: bool = True
@@ -147,6 +211,7 @@ class AppConfig:
     tray_hover_popup_enabled: bool = True  # 系统托盘悬停显示紧凑设备电量浮层（默认开启）
     taskbar_strip_enabled: bool = False  # 任务栏常显电量条（默认关闭，保留系统托盘图标兜底）
     tray_icon_style: str = "horizontal"  # horizontal | vertical | number
+    device_sort_mode: str = DEVICE_SORT_CUSTOM  # custom | low_battery
 
     # 桌面悬浮窗
     floating: dict[str, Any] = field(default_factory=lambda: asdict(FloatingWidgetConfig()))
@@ -480,6 +545,8 @@ def load_config() -> AppConfig:
         # v2.7.1 起移除界面线路选项，统一走后台默认国内高速优先并静默兜底，防止老配置残留慢源或失效自定义镜像锁死
         cfg.update_source = "auto"
         cfg.update_custom_mirror = ""
+        cfg.language = normalize_language(getattr(cfg, "language", LANG_SYSTEM))
+        cfg.device_sort_mode = normalize_device_sort_mode(getattr(cfg, "device_sort_mode", DEVICE_SORT_CUSTOM))
         cfg.sound_name = normalize_sound_name(getattr(cfg, "sound_name", "asterisk"))
         cfg.tray_icon_style = normalize_tray_icon_style(getattr(cfg, "tray_icon_style", "horizontal"))
         cfg.taskbar_strip_enabled = bool(getattr(cfg, "taskbar_strip_enabled", False))

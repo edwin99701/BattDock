@@ -949,6 +949,7 @@ class FloatingDeviceItem:
     low_t3: int = 10
     hover_detail: str = ""
     custom_icon: str = ""
+    lang: str = "zh-CN"
 
     @property
     def is_retained_sleep(self) -> bool:
@@ -974,12 +975,14 @@ class FloatingDeviceItem:
 
     @property
     def value_text(self) -> str:
+        from .i18n import tr
+
         if not self.connected:
-            return "离线"
+            return tr("status.offline", self.lang)
         if self.is_retained_battery:
             return f"{max(0, min(100, int(self.percent)))}%"
         if self.asleep:
-            return "休眠"
+            return tr("status.asleep_short", self.lang)
         if self.is_inactive:
             return "—"
         return f"{max(0, min(100, int(self.percent)))}%"
@@ -1599,6 +1602,7 @@ class DesktopFloatingWidget:
             Callable[[int, int, int, int], tuple[tuple[int, int, int, int], float]]
         ] = None,
         on_dock_edge_changed: Optional[Callable[[str], None]] = None,
+        get_language: Optional[Callable[[], str]] = None,
     ) -> None:
         self._get_host = get_native_host
         self._get_work_area = get_work_area
@@ -1607,6 +1611,7 @@ class DesktopFloatingWidget:
         self._on_double_click = on_double_click
         self._get_work_area_for_rect = get_work_area_for_rect
         self._on_dock_edge_changed = on_dock_edge_changed
+        self._get_language = get_language or (lambda: "zh-CN")
         self._lock = threading.Lock()
         self._form = None
         self._tooltip = None
@@ -2525,11 +2530,14 @@ class DesktopFloatingWidget:
         finally:
             bg_b.Dispose()
 
+        from .i18n import tr
+
+        lang = self._get_language()
         items = self._items if self._items else [
             FloatingDeviceItem(
                 device_id="_empty",
                 kind=KIND_MOUSE,
-                label="未连接外设",
+                label=tr("flt.no_devices", lang),
                 percent=None,
                 charging=False,
                 full=False,
@@ -2537,6 +2545,7 @@ class DesktopFloatingWidget:
                 online=False,
                 asleep=False,
                 stale=False,
+                lang=lang,
             )
         ]
 
@@ -2715,6 +2724,9 @@ class DesktopFloatingWidget:
             self._hide_for_fullscreen()
             return
 
+        from .i18n import tr
+
+        lang = self._get_language()
         # 构建最终渲染条目列表（传入 items 时原生多设备显示；未传时完全兼容既有单设备调用）
         if items is not None:
             render_items = list(items)[:FLOATING_MAX_DEVICES]
@@ -2724,7 +2736,7 @@ class DesktopFloatingWidget:
             pct = None if (device is None or (is_stale and not retained)) else device.percent
             chg = bool(device.charging) if (device is not None and not is_stale) else False
             full = bool(device.full) if (device is not None and not is_stale) else False
-            title = (display_name or (device.name if device else "未连接外设")).strip()
+            title = (display_name or (device.name if device else tr("flt.no_devices", lang))).strip()
             render_items = [
                 FloatingDeviceItem(
                     device_id=(device.device_id if device else "_empty"),
@@ -2741,6 +2753,7 @@ class DesktopFloatingWidget:
                     low_t2=low_t2,
                     low_t3=low_t3,
                     hover_detail=hover_detail,
+                    lang=lang,
                 )
             ]
 
@@ -2749,7 +2762,7 @@ class DesktopFloatingWidget:
                 FloatingDeviceItem(
                     device_id="_empty",
                     kind=KIND_MOUSE,
-                    label="未连接外设",
+                    label=tr("flt.no_devices", lang),
                     percent=None,
                     charging=False,
                     full=False,
@@ -2757,7 +2770,8 @@ class DesktopFloatingWidget:
                     online=False,
                     asleep=False,
                     stale=False,
-                    hover_detail="BattDock · 当前未检测到已连接外设",
+                    hover_detail=f"BattDock · {tr('hover.no_devices', lang)}",
+                    lang=lang,
                 )
             ]
 

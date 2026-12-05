@@ -9,40 +9,40 @@
   --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-fluent: cubic-bezier(0.2, 0.9, 0.2, 1);
 
-  /* 浅色主题（Windows Light 官方标准中性 Fluent 色阶） */
-  --bg-app: #F3F3F3;
-  --bg-titlebar: #F3F3F3;
-  --bg-sidebar: #F3F3F3;
+  /* 浅色主题（高对比冷灰底 + 纯白卡片 + 清晰侧栏分区） */
+  --bg-app: #F0F2F5;
+  --bg-titlebar: #F0F2F5;
+  --bg-sidebar: #E8ECF1;
   --bg-card: #FFFFFF;
-  --bg-card-hover: #F9F9F9;
-  --bg-subpanel: #F9F9F9;
-  --bg-subtle: #F7F7F7;
-  --bg-icon-box: #F3F3F3;
-  --bg-hover: rgba(0, 0, 0, 0.04);
-  --bg-active: rgba(0, 0, 0, 0.07);
-  --nav-active-bg: rgba(0, 0, 0, 0.04);
-  --bg-input: #FFFFFF;
+  --bg-card-hover: #F7F8FA;
+  --bg-subpanel: #EEF1F5;
+  --bg-subtle: #EAECEF;
+  --bg-icon-box: #F0F2F5;
+  --bg-hover: rgba(0, 0, 0, 0.045);
+  --bg-active: rgba(0, 0, 0, 0.08);
+  --nav-active-bg: rgba(0, 0, 0, 0.065);
+  --bg-input: #F4F5F7;
   --win-cap-hover: rgba(0, 0, 0, 0.055);
   --win-cap-active: rgba(0, 0, 0, 0.095);
 
-  --border-window: #D6D8DE;
-  --border-card: rgba(0, 0, 0, 0.06);
-  --border-hairline: rgba(0, 0, 0, 0.06);
-  --border-subtle: rgba(0, 0, 0, 0.06);
-  --border-input: #D6D8DE;
+  --border-window: #C9CFD9;
+  --border-card: rgba(0, 0, 0, 0.09);
+  --border-hairline: rgba(0, 0, 0, 0.09);
+  --border-subtle: rgba(0, 0, 0, 0.09);
+  --border-input: #CFD5DE;
 
   --text-primary: #1B1B1B;
-  --text-secondary: #606060;
-  --text-muted: #7A7A7A;
+  --text-secondary: #5C616B;
+  --text-muted: #767C87;
 
   --brand: #005FB8;
   --brand-hover: #0052A3;
-  --brand-soft: rgba(0, 95, 184, 0.10);
+  --brand-soft: rgba(0, 95, 184, 0.11);
   --brand-text: #005FB8;
   --brand-on: #FFFFFF;
 
-  --track-bg: #E5E5E5;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.024);
+  --track-bg: #E1E4EA;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-popover: 0 8px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
 
   /* 标准电量状态色 */

@@ -1,0 +1,442 @@
+"""BattDock 轻量级外设电量历史记录与自适应上次充电完成检测模块。
+
+设计约束：
+1. 仅在电量/充电状态变化、休眠/断连状态切换或达到 1 小时心跳间隔时记录点位并落盘，避免高频写盘；
+2. 滚动保留最近 7 天（7 * 86400s）历史记录，按合卡后统一设备 ID（canonical_id）归档；
+3. 自动记录最近一次充电完成（last_charged_pct + last_charged_at），同时覆盖：
+   - 插线/底座充电结束或充满；
+   - 设备断连/休眠重连后电量净上涨 >= 15% 的离线充电回血。
+4. 休眠或断连仅写入一次断线标记（gap=True），绝不记录或伪造 0%。
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+from .app_config import DATA_DIR
+from .providers.base import DeviceBattery, has_retained_battery
+
+HISTORY_PATH = DATA_DIR / "battery_history.json"
+RETENTION_SECONDS = 7 * 24 * 3600
+HEARTBEAT_INTERVAL_SEC = 3600
+OFFLINE_RECHARGE_DELTA_PCT = 15
+MAX_POINTS_PER_DEVICE = 2400
+_OFFLINE_REAPPEAR_GAP_SEC = 120.0
+
+
+def _clean_ts(ts: float) -> float | int:
+    t = float(ts)
+    it = int(t)
+    return it if abs(t - it) < 0.005 else round(t, 2)
+
+
+def canonical_device_history_id(
+    device_id: str,
+    alt_ids: Iterable[str] = (),
+    existing_keys: Iterable[str] = (),
+) -> str:
+    """将双模（有线 + 2.4G）通道解析为统一的持久化历史设备 ID。"""
+    did = str(device_id or "").strip()
+    if not did:
+        return ""
+    alts = [str(a).strip() for a in (alt_ids or ()) if str(a).strip() and str(a).strip() != did]
+    candidates = [did, *alts]
+    # 优先选择非 USB 有线的无线主 ID（与 DeviceManager 双模合卡主键策略一致）
+    non_usb = [c for c in candidates if ":usb:" not in c.lower()]
+    if non_usb:
+        return non_usb[0]
+    existing_set = set(existing_keys or ())
+    for c in candidates:
+        if c in existing_set:
+            return c
+    return did
+
+
+class BatteryHistoryStore:
+    """线程安全的 7 天外设电量历史与最近充电记录管理器（按变化/心跳节流写盘）。"""
+
+    def __init__(self, path: Optional[Path] = None) -> None:
+        self._path = Path(path) if path is not None else HISTORY_PATH
+        self._lock = threading.RLock()
+        self._dirty = False
+        self._devices: dict[str, dict[str, Any]] = {}
+        self._aliases: dict[str, str] = {}
+        self._load()
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    def _empty_bucket(self) -> dict[str, Any]:
+        return {
+            "points": [],
+            "last_charged_pct": None,
+            "last_charged_at": None,
+            "was_charging": False,
+            "charge_peak_pct": None,
+            "full_recorded": False,
+            "prev_live_pct": None,
+            "last_live_ts": None,
+            "saw_gap": False,
+        }
+
+    def _prune_bucket_locked(self, bucket: dict[str, Any], now_ts: float) -> bool:
+        cutoff = float(now_ts) - float(RETENTION_SECONDS)
+        pts = bucket.get("points")
+        if not isinstance(pts, list):
+            bucket["points"] = []
+            return True
+        orig_len = len(pts)
+        cleaned: list[dict[str, Any]] = []
+        for p in pts:
+            if not isinstance(p, dict):
+                continue
+            try:
+                pts_ts = float(p.get("ts", 0))
+            except Exception:
+                continue
+            if pts_ts < cutoff or pts_ts > now_ts + 300.0:
+                continue
+            if p.get("gap"):
+                if cleaned and not cleaned[-1].get("gap"):
+                    cleaned.append({"ts": _clean_ts(pts_ts), "gap": True})
+            else:
+                raw_pct = p.get("pct")
+                if raw_pct is None:
+                    continue
+                pct = max(0, min(100, int(raw_pct)))
+                cleaned.append({"ts": _clean_ts(pts_ts), "pct": pct, "chg": bool(p.get("chg"))})
+        if len(cleaned) > MAX_POINTS_PER_DEVICE:
+            cleaned = cleaned[-MAX_POINTS_PER_DEVICE:]
+            while cleaned and cleaned[0].get("gap"):
+                cleaned.pop(0)
+        bucket["points"] = cleaned
+        return len(cleaned) != orig_len
+
+    def _load(self) -> None:
+        with self._lock:
+            if not self._path.is_file():
+                return
+            try:
+                raw = json.loads(self._path.read_text(encoding="utf-8"))
+                if not isinstance(raw, dict):
+                    return
+                aliases = raw.get("aliases")
+                if isinstance(aliases, dict):
+                    self._aliases = {str(k): str(v) for k, v in aliases.items() if k and v}
+                devs = raw.get("devices")
+                now_ts = time.time()
+                if isinstance(devs, dict):
+                    for k, v in devs.items():
+                        if not isinstance(v, dict) or not k:
+                            continue
+                        bucket = self._empty_bucket()
+                        bucket.update({
+                            "points": v.get("points") if isinstance(v.get("points"), list) else [],
+                            "last_charged_pct": v.get("last_charged_pct"),
+                            "last_charged_at": v.get("last_charged_at"),
+                            "was_charging": bool(v.get("was_charging", False)),
+                            "charge_peak_pct": v.get("charge_peak_pct"),
+                            "full_recorded": bool(v.get("full_recorded", False)),
+                            "prev_live_pct": v.get("prev_live_pct"),
+                            "last_live_ts": v.get("last_live_ts"),
+                            "saw_gap": bool(v.get("saw_gap", False)),
+                        })
+                        self._prune_bucket_locked(bucket, now_ts)
+                        self._devices[str(k)] = bucket
+            except Exception:
+                self._devices = {}
+                self._aliases = {}
+
+    def _save_locked(self) -> None:
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "version": 1,
+                "aliases": self._aliases,
+                "devices": self._devices,
+            }
+            tmp_path = self._path.with_name(f".{self._path.name}.tmp")
+            tmp_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            tmp_path.replace(self._path)
+            self._dirty = False
+        except Exception:
+            pass
+
+    def flush(self) -> None:
+        """若存在未落盘变更，立即原子写入磁盘。"""
+        with self._lock:
+            if self._dirty:
+                self._save_locked()
+
+    def _merge_buckets_locked(self, target_id: str, source_id: str) -> None:
+        src = self._devices.pop(source_id, None)
+        if not src:
+            return
+        dst = self._devices.setdefault(target_id, self._empty_bucket())
+        merged_pts = list(dst.get("points") or []) + list(src.get("points") or [])
+        merged_pts.sort(key=lambda item: float(item.get("ts", 0)))
+        # 相邻重复 gap 去重
+        dedup_pts: list[dict[str, Any]] = []
+        for p in merged_pts:
+            if p.get("gap") and (not dedup_pts or dedup_pts[-1].get("gap")):
+                continue
+            dedup_pts.append(p)
+        dst["points"] = dedup_pts
+
+        src_at = src.get("last_charged_at")
+        dst_at = dst.get("last_charged_at")
+        if src_at is not None and (dst_at is None or float(src_at) > float(dst_at)):
+            dst["last_charged_at"] = src_at
+            dst["last_charged_pct"] = src.get("last_charged_pct")
+        if src.get("last_live_ts") is not None and (
+            dst.get("last_live_ts") is None or float(src["last_live_ts"]) > float(dst["last_live_ts"])
+        ):
+            dst["prev_live_pct"] = src.get("prev_live_pct")
+            dst["last_live_ts"] = src.get("last_live_ts")
+            dst["was_charging"] = src.get("was_charging")
+            dst["charge_peak_pct"] = src.get("charge_peak_pct")
+            dst["saw_gap"] = src.get("saw_gap")
+        self._dirty = True
+
+    def resolve_canonical_id(self, device_id: str, alt_ids: Iterable[str] = ()) -> str:
+        with self._lock:
+            canon = canonical_device_history_id(device_id, alt_ids, self._devices.keys())
+            if not canon:
+                return ""
+            all_ids = [str(device_id or "").strip(), *(str(a).strip() for a in (alt_ids or ()))]
+            for cid in all_ids:
+                if not cid or cid == canon:
+                    continue
+                if cid in self._devices:
+                    self._merge_buckets_locked(canon, cid)
+                if self._aliases.get(cid) != canon:
+                    self._aliases[cid] = canon
+                    self._dirty = True
+            return canon
+
+    def record_poll(
+        self,
+        devices: Iterable[DeviceBattery],
+        now_ts: Optional[float] = None,
+        *,
+        persist: bool = True,
+    ) -> bool:
+        """处理一轮轮询设备快照；仅在变化/心跳/充电状态变迁时更新历史并落盘，返回是否写入磁盘。"""
+        now = float(time.time() if now_ts is None else now_ts)
+        ts_val = _clean_ts(now)
+        wrote = False
+        with self._lock:
+            changed = False
+            seen_canons: set[str] = set()
+
+            for dev in devices or ():
+                did = str(getattr(dev, "device_id", "") or "").strip()
+                if not did:
+                    continue
+                alt_ids = tuple(getattr(dev, "alt_device_ids", ()) or ())
+                canon = self.resolve_canonical_id(did, alt_ids)
+                if not canon or canon in seen_canons:
+                    continue
+                seen_canons.add(canon)
+                bucket = self._devices.setdefault(canon, self._empty_bucket())
+                if self._prune_bucket_locked(bucket, now):
+                    changed = True
+
+                retained = has_retained_battery(dev)
+                is_live = bool(
+                    dev.connected
+                    and dev.online
+                    and (not dev.asleep)
+                    and (not getattr(dev, "stale", False))
+                    and (not retained)
+                    and dev.percent is not None
+                )
+
+                pts: list[dict[str, Any]] = bucket["points"]
+                if is_live:
+                    pct = max(0, min(100, int(dev.percent)))
+                    is_full_now = bool(dev.full or (dev.charging and pct >= 100))
+                    is_chg = bool(dev.charging and not is_full_now)
+                    was_chg = bool(bucket.get("was_charging", False))
+                    peak = bucket.get("charge_peak_pct")
+                    prev_pct = bucket.get("prev_live_pct")
+                    prev_ts = bucket.get("last_live_ts")
+                    saw_gap = bool(bucket.get("saw_gap", False))
+
+                    # 1. 充电完成判定（插线充电结束 / 充满 / 离线充电回血 >= 15%）
+                    if is_chg:
+                        bucket["was_charging"] = True
+                        bucket["charge_peak_pct"] = max(pct, int(peak)) if peak is not None else pct
+                        bucket["full_recorded"] = False
+                    elif is_full_now and (was_chg or bool(dev.charging) or bool(dev.full)):
+                        if not bucket.get("full_recorded"):
+                            bucket["last_charged_pct"] = 100 if pct >= 100 else pct
+                            bucket["last_charged_at"] = ts_val
+                            bucket["full_recorded"] = True
+                            changed = True
+                        bucket["was_charging"] = bool(dev.charging)
+                        bucket["charge_peak_pct"] = max(pct, int(peak)) if peak is not None else pct
+                    else:
+                        if was_chg:
+                            final_pct = max(pct, int(peak)) if peak is not None else pct
+                            bucket["last_charged_pct"] = final_pct
+                            bucket["last_charged_at"] = ts_val
+                            bucket["was_charging"] = False
+                            bucket["charge_peak_pct"] = None
+                            bucket["full_recorded"] = False
+                            changed = True
+                        elif prev_pct is not None and (pct - int(prev_pct)) >= OFFLINE_RECHARGE_DELTA_PCT:
+                            long_absence = prev_ts is not None and (now - float(prev_ts)) >= _OFFLINE_REAPPEAR_GAP_SEC
+                            if saw_gap or long_absence:
+                                bucket["last_charged_pct"] = pct
+                                bucket["last_charged_at"] = ts_val
+                                changed = True
+                        bucket["was_charging"] = False
+                        bucket["charge_peak_pct"] = None
+                        bucket["full_recorded"] = False
+
+                    bucket["prev_live_pct"] = pct
+                    bucket["last_live_ts"] = ts_val
+                    bucket["saw_gap"] = False
+
+                    # 2. 点位采样节流：仅首点 / 恢复活跃 / 电量变化 / 充电状态变化 / 每小时心跳才落点
+                    last_pt = pts[-1] if pts else None
+                    need_point = (
+                        last_pt is None
+                        or bool(last_pt.get("gap"))
+                        or int(last_pt.get("pct", -1)) != pct
+                        or bool(last_pt.get("chg")) != is_chg
+                        or (now - float(last_pt.get("ts", 0))) >= float(HEARTBEAT_INTERVAL_SEC)
+                    )
+                    if need_point:
+                        pts.append({"ts": ts_val, "pct": pct, "chg": is_chg})
+                        self._prune_bucket_locked(bucket, now)
+                        changed = True
+                else:
+                    if not bucket.get("saw_gap"):
+                        bucket["saw_gap"] = True
+                        changed = True
+                    # 仅从有效活跃段切换至休眠/断连时写入一次断线标记，绝不写入 0%
+                    if pts and not pts[-1].get("gap"):
+                        pts.append({"ts": ts_val, "gap": True})
+                        changed = True
+
+            # 对当前未出现在快照中的历史设备同样推进 7 天过期清理
+            for canon, bucket in list(self._devices.items()):
+                if canon not in seen_canons:
+                    if self._prune_bucket_locked(bucket, now):
+                        changed = True
+
+            if changed:
+                self._dirty = True
+            if persist and self._dirty:
+                self._save_locked()
+                wrote = True
+        return wrote
+
+    def get_charge_summary(
+        self,
+        device_id: str,
+        alt_ids: Iterable[str] = (),
+    ) -> tuple[Optional[int], Optional[float]]:
+        """返回最近一次充电完成电量与时间戳。"""
+        with self._lock:
+            canon = self._resolve_existing_key_locked(device_id, alt_ids)
+            if not canon:
+                return None, None
+            bucket = self._devices.get(canon)
+            if not bucket:
+                return None, None
+            pct = bucket.get("last_charged_pct")
+            at = bucket.get("last_charged_at")
+            return (int(pct) if pct is not None else None), (float(at) if at is not None else None)
+
+    def _resolve_existing_key_locked(self, device_id: str, alt_ids: Iterable[str] = ()) -> str:
+        did = str(device_id or "").strip()
+        if not did:
+            return ""
+        for cand in (did, *(str(a).strip() for a in (alt_ids or ()))):
+            if not cand:
+                continue
+            if cand in self._devices:
+                return cand
+            mapped = self._aliases.get(cand)
+            if mapped and mapped in self._devices:
+                return mapped
+        canon = canonical_device_history_id(did, alt_ids, self._devices.keys())
+        return canon if canon in self._devices else ""
+
+    def get_history_series(
+        self,
+        device_id: str,
+        alt_ids: Iterable[str] = (),
+        *,
+        range_hours: int = 24,
+        now_ts: Optional[float] = None,
+    ) -> dict[str, Any]:
+        """提取指定时间窗口（24 小时 / 7 天）内的折线点位、有效点数及上次充电摘要。"""
+        now = float(time.time() if now_ts is None else now_ts)
+        hours = 168 if int(range_hours or 24) > 24 else 24
+        cutoff = now - float(hours * 3600)
+
+        with self._lock:
+            canon = self._resolve_existing_key_locked(device_id, alt_ids)
+            bucket = self._devices.get(canon) if canon else None
+            if not bucket:
+                return {
+                    "canonical_id": canon or str(device_id or ""),
+                    "range_hours": hours,
+                    "now_ts": _clean_ts(now),
+                    "cutoff_ts": _clean_ts(cutoff),
+                    "points": [],
+                    "valid_count": 0,
+                    "last_charged_pct": None,
+                    "last_charged_at": None,
+                }
+
+            self._prune_bucket_locked(bucket, now)
+            all_pts: list[dict[str, Any]] = bucket.get("points") or []
+
+            # 若窗口起点落在一个活跃段中间，向左借用紧邻窗口前最后一个有效点作为平滑起点
+            anchor_before: Optional[dict[str, Any]] = None
+            window_pts: list[dict[str, Any]] = []
+            for p in all_pts:
+                pts_ts = float(p.get("ts", 0))
+                if pts_ts < cutoff:
+                    if not p.get("gap"):
+                        anchor_before = p
+                    else:
+                        anchor_before = None
+                else:
+                    if not window_pts and anchor_before is not None and not p.get("gap"):
+                        window_pts.append({
+                            "ts": _clean_ts(cutoff),
+                            "pct": int(anchor_before["pct"]),
+                            "chg": bool(anchor_before.get("chg")),
+                        })
+                    elif not window_pts and p.get("gap"):
+                        continue
+                    window_pts.append(dict(p))
+
+            # 清理尾部悬空 gap
+            while window_pts and window_pts[-1].get("gap"):
+                window_pts.pop()
+
+            valid_count = sum(1 for p in window_pts if not p.get("gap"))
+            pct = bucket.get("last_charged_pct")
+            at = bucket.get("last_charged_at")
+            return {
+                "canonical_id": canon,
+                "range_hours": hours,
+                "now_ts": _clean_ts(now),
+                "cutoff_ts": _clean_ts(cutoff),
+                "points": window_pts,
+                "valid_count": valid_count,
+                "last_charged_pct": int(pct) if pct is not None else None,
+                "last_charged_at": float(at) if at is not None else None,
+            }

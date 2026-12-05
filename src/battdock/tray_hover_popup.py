@@ -133,8 +133,27 @@ def get_tray_display_percent(
     return None
 
 
-_EMPTY_ROW = TrayHoverRow("", KIND_OTHER, "暂无已连接设备", None, False, False, False, False,
-                          False, False, "unknown", "—", False)
+def _empty_hover_row(lang: str = "zh-CN") -> TrayHoverRow:
+    from .i18n import tr
+
+    return TrayHoverRow(
+        "",
+        KIND_OTHER,
+        tr("hover.no_devices", lang),
+        None,
+        False,
+        False,
+        False,
+        False,
+        False,
+        False,
+        "unknown",
+        "—",
+        False,
+    )
+
+
+_EMPTY_ROW = _empty_hover_row("zh-CN")
 
 
 def _popup_pad_y_dip(vis_count: int) -> int:
@@ -153,8 +172,11 @@ def build_tray_hover_rows(
     hidden_ids: Optional[set[str]] = None,
     held_mouse_percents: Optional[dict[str, int]] = None,
     custom_icons: Optional[dict[str, str]] = None,
+    *,
+    lang: str = "zh-CN",
 ) -> list[TrayHoverRow]:
     """将统一设备管理层的 DeviceBattery 列表转换为单行紧凑悬停浮层行列表。"""
+    from .i18n import tr
     from .providers.device_naming import resolve_tray_hover_device_names
 
     hidden = hidden_ids or set()
@@ -187,10 +209,10 @@ def build_tray_hover_rows(
         if pct is None:
             if not connected:
                 level = "offline"
-                value_text = "离线 · —"
+                value_text = f"{tr('status.offline', lang)} · —"
             elif asleep:
                 level = "sleep"
-                value_text = "休眠 · —"
+                value_text = f"{tr('status.asleep_short', lang)} · —"
             elif stale:
                 level = "stale"
                 value_text = "—"
@@ -207,7 +229,7 @@ def build_tray_hover_rows(
                 low_tier = "tier1"
             if asleep:
                 level = "held_sleep"
-                value_text = f"休眠 · {pct}%"
+                value_text = f"{tr('status.asleep_short', lang)} · {pct}%"
             elif held_pct is not None:
                 level = "held"
                 value_text = f"{pct}%"
@@ -216,7 +238,7 @@ def build_tray_hover_rows(
                 value_text = f"{pct}%"
             elif charging:
                 level = "charging"
-                value_text = f"充电 · {pct}%"
+                value_text = f"{tr('status.charging_short', lang)} · {pct}%"
             else:
                 level = low_tier or "normal"
                 value_text = f"{pct}%"
@@ -668,6 +690,7 @@ class TrayHoverPopup:
         get_animations_enabled: Callable[[], bool],
         is_enabled: Callable[[], bool],
         is_menu_open: Optional[Callable[[], bool]] = None,
+        get_language: Optional[Callable[[], str]] = None,
     ) -> None:
         self._get_native_host = get_native_host
         self._get_rows_snapshot = get_rows_snapshot
@@ -675,6 +698,7 @@ class TrayHoverPopup:
         self._get_animations_enabled = get_animations_enabled
         self._is_enabled = is_enabled
         self._is_menu_open = is_menu_open or (lambda: False)
+        self._get_language = get_language or (lambda: "zh-CN")
 
         self._lock = threading.RLock()
         self._sm = TrayHoverStateMachine(SHOW_DELAY_SEC, HIDE_DELAY_SEC)
@@ -1184,7 +1208,7 @@ class TrayHoverPopup:
         finally:
             bg_brush.Dispose()
 
-        rows = self._rows or [_EMPTY_ROW]
+        rows = self._rows or [_empty_hover_row(self._get_language())]
 
         total_rows = len(rows)
         vis_count = min(total_rows, POPUP_MAX_VISIBLE_ROWS)

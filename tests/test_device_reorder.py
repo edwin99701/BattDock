@@ -67,59 +67,43 @@ class TestDeviceReorder(unittest.TestCase):
                     self.assertEqual([r.device_id for r in app2._build_tray_hover_rows()], expected)
                     self.assertEqual([it.device_id for it in app2._build_floating_device_items(get_floating_config(app2.cfg))], expected)
 
-    def test_settings_drag_algorithm_and_freeze_invariants(self):
-        """验证单窗口 ui/index.html 设置视图拖拽中线插入纯函数（3/4 项首中末位）、冻结重绘与防飞顶飞底不变量。"""
+    def test_settings_three_button_sort_and_no_drag_contract(self):
+        """验证设备管理页已移除拖拽手柄并替换为「排序」下拉 + 「置顶 / 上移 / 下移」三按钮且逻辑正确。"""
         html_path = Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html"
         html = html_path.read_text(encoding="utf-8")
-        self.assertIn("isDeviceDragging", html)
-        self.assertIn("pendingDeviceMgrData", html)
-        self.assertIn("dev-drop-line", html)
-        self.assertIn("dev-move-btn", html)
+        self.assertNotIn("dev-drag-handle", html)
+        self.assertNotIn("isDeviceDragging", html)
+        self.assertNotIn("dev-drop-line", html)
+        self.assertIn("cs-devSort", html)
+        self.assertIn("dev-sort-btn", html)
+        self.assertIn("pinDevTop", html)
+        self.assertIn("moveDev", html)
 
-        # 提取 _computeDeviceReorderTarget 并在本机 Node.js（若可用）直接执行边界断言
-        match = re.search(r"(function _computeDeviceReorderTarget\([\s\S]*?\n  \})", html)
-        self.assertIsNotNone(match, "_computeDeviceReorderTarget 未找到")
-        node = shutil.which("node")
-        if node:
-            js_code = match.group(1) + r"""
-const assert = require("assert");
-// 4 张卡片（含一张展开高度不同的卡片），验证中线精确插入首位、中间位、末位与原位
-const snaps = [
-  { did: "a", top: 100, bottom: 160, height: 60, midY: 130 },
-  { did: "b", top: 168, bottom: 288, height: 120, midY: 228 },
-  { did: "c", top: 296, bottom: 356, height: 60, midY: 326 },
-  { did: "d", top: 364, bottom: 424, height: 60, midY: 394 },
-];
-// 将 a 拖到 b 的下半区 (240 > b.midY 228, < c.midY 326) -> 精准插在 b 与 c 之间，绝不飞到底部
-let r = _computeDeviceReorderTarget(snaps, 0, 240);
-assert.deepStrictEqual(r.newIds, ["b", "a", "c", "d"]);
-assert.strictEqual(r.changed, true);
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            with patch.object(app_config, "DATA_DIR", tmp_path), \
+                 patch.object(app_config, "CONFIG_PATH", tmp_path / "config.json"), \
+                 patch.object(app_config, "LEGACY_CONFIG_PATH", tmp_path / "legacy.json"), \
+                 patch.object(mba, "DATA_DIR", tmp_path), \
+                 patch.object(mba, "save_config", app_config.save_config), \
+                 patch.object(mba, "load_config", app_config.load_config):
+                app = mba.MouseBatteryApp(start_hidden=True)
+                d1 = DeviceBattery("vgn:m1", "Mouse A", "VGN", KIND_MOUSE, online=True, percent=90)
+                d2 = DeviceBattery("vgn:k1", "Keyboard B", "Keychron", KIND_KEYBOARD, online=True, percent=25)
+                d3 = DeviceBattery("vgn:h1", "Headset C", "Sony", KIND_HEADSET, online=True, percent=55)
+                app.devices = [d1, d2, d3]
+                app.cfg.device_prefs["vgn:m1"] = {"order": 0}
+                app.cfg.device_prefs["vgn:k1"] = {"order": 10}
+                app.cfg.device_prefs["vgn:h1"] = {"order": 20}
 
-// 将 d 拖到 a 的上半区 (110 < a.midY 130) -> 精准插在首位
-r = _computeDeviceReorderTarget(snaps, 3, 110);
-assert.deepStrictEqual(r.newIds, ["d", "a", "b", "c"]);
+                app.pin_device_to_top("vgn:h1")
+                self.assertEqual([d["device_id"] for d in app._sorted_devices()], ["vgn:h1", "vgn:m1", "vgn:k1"])
 
-// 将 d 拖到 b 的上半区 (180 > a.midY 130, < b.midY 228) -> 精准插在 a 与 b 之间，绝不飞到顶部
-r = _computeDeviceReorderTarget(snaps, 3, 180);
-assert.deepStrictEqual(r.newIds, ["a", "d", "b", "c"]);
-
-// 将 b 拖到 c 的下半区 (340 > c.midY 326, < d.midY 394) -> 精准插在 c 与 d 之间
-r = _computeDeviceReorderTarget(snaps, 1, 340);
-assert.deepStrictEqual(r.newIds, ["a", "c", "b", "d"]);
-
-// 将 a 拖到最底部下方 (500 > d.midY 394) -> 精准落在末位
-r = _computeDeviceReorderTarget(snaps, 0, 500);
-assert.deepStrictEqual(r.newIds, ["b", "c", "d", "a"]);
-
-// 将 b 停在自身原位区间 (200 在 a.midY 130 与 c.midY 326 之间) -> 原位不变
-r = _computeDeviceReorderTarget(snaps, 1, 200);
-assert.deepStrictEqual(r.newIds, ["a", "b", "c", "d"]);
-assert.strictEqual(r.changed, false);
-console.log("JS_REORDER_OK");
-"""
-            res = subprocess.run([node, "-e", js_code], capture_output=True, text=True, check=False)
-            self.assertEqual(res.returncode, 0, f"Node.js 排序算法断言失败: {res.stderr}")
-            self.assertIn("JS_REORDER_OK", res.stdout)
+                app.update_settings({"device_sort_mode": "low_battery"})
+                self.assertEqual([d["device_id"] for d in app._sorted_devices()], ["vgn:k1", "vgn:h1", "vgn:m1"])
+                self.assertEqual([r.device_id for r in app._build_tray_hover_rows()], ["vgn:k1", "vgn:h1", "vgn:m1"])
+                self.assertEqual([it.device_id for it in app._build_taskbar_strip_items()], ["vgn:k1", "vgn:h1", "vgn:m1"])
+                self.assertEqual([it.device_id for it in app._build_floating_device_items(get_floating_config(app.cfg))], ["vgn:k1", "vgn:h1", "vgn:m1"])
 
 
 if __name__ == "__main__":

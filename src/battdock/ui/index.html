@@ -73,6 +73,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
+    cursor: pointer;
   }
 
   .dev-icon-box {
@@ -224,6 +225,159 @@
     color: var(--text-muted);
     font-size: 14px;
     font-weight: 600;
+  }
+
+  .main-card-caret {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: 2px;
+    color: var(--text-muted);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out), color 140ms var(--ease-out);
+  }
+  .device-card:hover .main-card-caret,
+  .device-card.expanded .main-card-caret {
+    opacity: 0.75;
+    pointer-events: auto;
+  }
+  .device-card:hover .main-card-caret:hover {
+    opacity: 1;
+    color: var(--text-primary);
+  }
+  .device-card.expanded .main-card-caret {
+    transform: rotate(180deg);
+  }
+
+  /* 主窗口展开历史电量手风琴区（原生 SVG 阶梯折线图） */
+  .main-history-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 200ms var(--ease-out);
+  }
+  .device-card.expanded .main-history-collapse {
+    grid-template-rows: 1fr;
+  }
+  .main-history-inner {
+    overflow: hidden;
+  }
+  .main-history-panel {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-hairline);
+  }
+  .history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .history-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .history-range-seg {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--bg-subpanel);
+    border: 1px solid var(--border-hairline);
+    gap: 2px;
+  }
+  .history-range-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 2px 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  }
+  .history-range-btn.active {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .history-chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 122px;
+  }
+  .history-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+  .history-empty {
+    height: 92px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: var(--bg-subpanel);
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+  .history-tooltip {
+    position: absolute;
+    z-index: 10;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border-input);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    box-shadow: var(--shadow-popover);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 100ms var(--ease-out);
+  }
+  .history-tooltip.show {
+    opacity: 1;
+  }
+  .history-legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .history-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .history-dot-blue {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #3B82F6;
+  }
+  .history-dot-green {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #16A34A;
+  }
+  .history-dash-line {
+    width: 12px;
+    height: 0;
+    border-top: 1.5px dashed var(--text-muted);
   }
 
   /* 多电池耳塞组合卡片 */
@@ -657,6 +811,7 @@
     background: var(--bg-card);
     border: 1px solid var(--border-card);
     border-radius: 4px;
+    box-shadow: var(--shadow-card);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -812,8 +967,9 @@
 
   .dev-mgr-card {
     border: 1px solid var(--border-card);
-    border-radius: 10px;
-    background: var(--bg-subpanel);
+    border-radius: 6px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-card);
     overflow: hidden;
     transition: border-color 140ms var(--ease-out), box-shadow 180ms var(--ease-out), background-color 140ms var(--ease-out);
   }
@@ -822,47 +978,6 @@
     background: var(--bg-card);
     border-color: var(--border-input);
   }
-
-  .dev-mgr-card.dragging {
-    position: relative;
-    z-index: 20;
-    background: var(--bg-card);
-    border-color: var(--brand);
-    box-shadow: var(--shadow-popover);
-    opacity: 0.92;
-    pointer-events: none;
-  }
-
-  .dev-drop-line {
-    position: absolute;
-    left: 6px;
-    right: 6px;
-    height: 2px;
-    border-radius: 999px;
-    background: var(--brand);
-    pointer-events: none;
-    z-index: 30;
-    display: none;
-  }
-
-  .dev-drop-line.show {
-    display: block;
-  }
-
-  .dev-drop-line::before,
-  .dev-drop-line::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--brand);
-    transform: translateY(-50%);
-  }
-
-  .dev-drop-line::before { left: -2px; }
-  .dev-drop-line::after { right: -2px; }
 
   .dev-mgr-head {
     min-height: 54px;
@@ -876,7 +991,7 @@
   }
 
   .dev-mgr-head:hover {
-    background: var(--bg-hover);
+    background: var(--bg-card-hover);
   }
 
   .dev-mgr-head-left {
@@ -887,30 +1002,19 @@
     flex: 1;
   }
 
-  .dev-drag-handle {
-    width: 22px;
-    height: 28px;
-    margin-left: -4px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-muted);
+  .cselect.cselect-sort {
+    min-width: 132px;
+  }
+  .cselect.cselect-sort .cselect-btn {
+    height: 27px;
+    font-size: 12px;
+    background: var(--bg-card);
+  }
+
+  .dev-order-btns {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    cursor: grab;
-    touch-action: none;
-    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
-  }
-
-  .dev-drag-handle:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  }
-
-  .dev-drag-handle:active {
-    cursor: grabbing;
+    gap: 6px;
   }
 
   .dev-mgr-title-wrap {
@@ -1846,17 +1950,17 @@
   <div id="toast" class="toast-bar"></div>
   <div id="uiTip" class="ui-tooltip" role="tooltip"></div>
   <div id="cselectMenu" class="cselect-menu" role="listbox"></div>
-  <div id="iconPickerPopover" class="icon-picker-popover" role="dialog" aria-label="更换设备图标" onclick="event.stopPropagation()"></div>
+  <div id="iconPickerPopover" class="icon-picker-popover" role="dialog" data-i18n-aria="dev.icon_picker_title" aria-label="更换设备图标" onclick="event.stopPropagation()"></div>
 
   <!-- 仅用于开源许可声明的轻量弹窗（140ms 淡出关闭） -->
   <div id="licModal" class="modal-mask" onclick="if(event.target===this)closeLicModal()">
     <div class="modal-box">
       <div class="modal-head">
         <div>
-          <div style="font-size:14.5px;font-weight:700">开源组件与许可声明</div>
-          <div style="font-size:11.5px;color:var(--text-secondary);margin-top:1px">第三方运行库与公开协议参考说明</div>
+          <div style="font-size:14.5px;font-weight:700" data-i18n="lic.title">开源组件与许可声明</div>
+          <div style="font-size:11.5px;color:var(--text-secondary);margin-top:1px" data-i18n="lic.note">第三方运行库与公开协议参考说明</div>
         </div>
-        <button class="btn btn-sm" onclick="closeLicModal()">关闭</button>
+        <button class="btn btn-sm" data-i18n="lic.close" onclick="closeLicModal()">关闭</button>
       </div>
       <div id="licBody" class="modal-body"></div>
     </div>
@@ -1869,42 +1973,42 @@
         <div class="app-logo" aria-hidden="true">
           <img src="../assets/app_logo.png" alt="BattDock" />
         </div>
-        <span class="app-title">BattDock</span>
+        <span class="app-title" data-i18n="app.name">BattDock</span>
       </div>
       <div id="titlebarSettingsLeft" class="titlebar-left titlebar-settings-left">
-        <button class="win-btn tool-btn" data-tip="返回主窗口" aria-label="返回主窗口" onclick="exitSettingsView()">
+        <button class="win-btn tool-btn" data-i18n-tip="tip.back_main" data-tip="返回主窗口" aria-label="返回主窗口" onclick="exitSettingsView()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
           </svg>
         </button>
-        <span class="app-title">设置</span>
+        <span class="app-title" data-i18n="nav.settings">设置</span>
       </div>
       <div class="titlebar-controls">
         <div class="titlebar-main-actions">
-          <button id="refreshBtn" class="win-btn tool-btn refresh-btn" data-tip="刷新设备电量" aria-label="刷新设备电量" onclick="refreshNow()">
+          <button id="refreshBtn" class="win-btn tool-btn refresh-btn" data-i18n-tip="tip.refresh" data-tip="刷新设备电量" aria-label="刷新设备电量" onclick="refreshNow()">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
               <polyline points="21 3 21 9 15 9"/>
             </svg>
           </button>
-          <button id="settingsBtn" class="win-btn tool-btn" data-tip="设置" aria-label="设置" onclick="openSettings()">
+          <button id="settingsBtn" class="win-btn tool-btn" data-i18n-tip="tip.settings" data-tip="设置" aria-label="设置" onclick="openSettings()">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"/>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
           </button>
         </div>
-        <button class="win-btn cap-btn" data-tip="最小化" aria-label="最小化" onclick="minimizeWin()">
+        <button class="win-btn cap-btn" data-i18n-tip="tip.minimize" data-tip="最小化" aria-label="最小化" onclick="minimizeWin()">
           <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2">
             <line x1="1" y1="6" x2="11" y2="6"/>
           </svg>
         </button>
-        <button id="maxBtn" class="win-btn cap-btn" data-tip="最大化" aria-label="最大化" onclick="toggleMax()">
+        <button id="maxBtn" class="win-btn cap-btn" data-i18n-tip="tip.maximize" data-tip="最大化" aria-label="最大化" onclick="toggleMax()">
           <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2">
             <rect x="1.5" y="1.5" width="9" height="9"/>
           </svg>
         </button>
-        <button class="win-btn cap-btn close" data-tip="关闭" aria-label="关闭" onclick="closeWin()">
+        <button class="win-btn cap-btn close" data-i18n-tip="tip.close" data-tip="关闭" aria-label="关闭" onclick="closeWin()">
           <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2">
             <line x1="1.5" y1="1.5" x2="10.5" y2="10.5"/>
             <line x1="10.5" y1="1.5" x2="1.5" y2="10.5"/>
@@ -1920,20 +2024,20 @@
           <div id="updateNoticeBar" class="notice-bar notice-update">
             <span class="notice-bar-main" onclick="openUpdateSettings()">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="15.5 11.5 12 8 8.5 11.5"/><line x1="12" y1="16" x2="12" y2="8"/></svg>
-              <span id="updateNoticeText">发现新版本</span>
+              <span id="updateNoticeText" data-i18n="main.found_update">发现新版本</span>
             </span>
             <span class="notice-bar-actions">
-              <button type="button" class="notice-link-btn" onclick="openUpdateSettings()">查看更新</button>
-              <button id="updateNoticeDismiss" type="button" class="notice-dismiss-btn" title="稍后提醒" onclick="doDismissUpdate()">×</button>
+              <button type="button" class="notice-link-btn" data-i18n="main.view_update" onclick="openUpdateSettings()">查看更新</button>
+              <button id="updateNoticeDismiss" type="button" class="notice-dismiss-btn" data-i18n-title="tip.dismiss_later" title="稍后提醒" onclick="doDismissUpdate()">×</button>
             </span>
           </div>
           <div id="pausedNoticeBar" class="notice-bar">
             <span class="notice-bar-main" style="cursor:default">
-              <span>自动监控已暂停</span>
+              <span data-i18n="main.monitor_paused">自动监控已暂停</span>
             </span>
             <span class="notice-bar-actions">
-              <button type="button" class="notice-link-btn" onclick="patchSettings({ auto_monitor: true })">开启监控</button>
-              <button type="button" class="notice-dismiss-btn" title="隐藏提示" onclick="dismissPausedNotice()">×</button>
+              <button type="button" class="notice-link-btn" data-i18n="main.enable_monitor" onclick="patchSettings({ auto_monitor: true })">开启监控</button>
+              <button type="button" class="notice-dismiss-btn" data-i18n-title="tip.hide_notice" title="隐藏提示" onclick="dismissPausedNotice()">×</button>
             </span>
           </div>
         </div>
@@ -1951,49 +2055,53 @@
         <div id="navIndicator" class="nav-indicator" aria-hidden="true"></div>
         <button class="nav-item active" data-sec="general" onclick="switchSection('general')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>常规设置</span>
+          <span data-i18n="sec.general">常规设置</span>
         </button>
         <button class="nav-item" data-sec="devices" onclick="switchSection('devices')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="6"/><line x1="12" y1="7" x2="12" y2="11"/></svg>
-          <span>设备管理</span>
+          <span data-i18n="sec.devices">设备管理</span>
         </button>
         <button class="nav-item" data-sec="alerts" onclick="switchSection('alerts')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span>电量提醒</span>
+          <span data-i18n="sec.alerts">电量提醒</span>
         </button>
         <button class="nav-item" data-sec="appearance" onclick="switchSection('appearance')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
-          <span>外观设置</span>
+          <span data-i18n="sec.appearance">外观设置</span>
         </button>
         <button class="nav-item" data-sec="floating" onclick="switchSection('floating')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="10" width="7" height="5" rx="1"/></svg>
-          <span>悬浮窗</span>
+          <span data-i18n="sec.floating">悬浮窗</span>
         </button>
         <button class="nav-item" data-sec="about" onclick="switchSection('about')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          <span>关于软件</span>
+          <span data-i18n="sec.about">关于软件</span>
         </button>
       </aside>
 
       <main id="contentPane" class="content-pane">
-        <!-- 1. 常规设置（精简至 3 项，一屏展示） -->
+        <!-- 1. 常规设置 -->
         <section id="page-general" class="page active">
           <div class="page-header">
-            <div class="page-title">常规设置</div>
+            <div class="page-title" data-i18n="sec.general">常规设置</div>
           </div>
 
           <div class="settings-stack">
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">开机自动启动</span><span class="row-hint">开启时静默最小化至托盘</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="gen.autostart">开机自动启动</span><span class="row-hint" data-i18n="gen.autostart_hint">开启时静默最小化至托盘</span></div>
               <button id="sw-autostart" class="toggle" onclick="toggleBool('autostart')"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">关闭窗口最小化至托盘</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="gen.close_to_tray">关闭窗口最小化至托盘</span></div>
               <button id="sw-closeTray" class="toggle" onclick="toggleBool('close_to_tray')"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">电量检测间隔</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="gen.poll_interval">电量检测间隔</span></div>
               <div id="cs-poll" class="cselect"></div>
+            </div>
+            <div class="setting-card">
+              <div class="row-text"><span class="row-label" data-i18n="gen.language">界面语言</span></div>
+              <div id="cs-language" class="cselect"></div>
             </div>
           </div>
         </section>
@@ -2001,45 +2109,44 @@
         <!-- 2. 设备管理 -->
         <section id="page-devices" class="page">
           <div class="page-header">
-            <div class="page-title">设备管理</div>
+            <div class="page-title" data-i18n="sec.devices">设备管理</div>
             <div class="card-header-actions">
-              <button id="btnManualRecognize" class="btn btn-sm" onclick="openManualRecognizePanel()">手动识别设备</button>
-              <button class="btn btn-sm" onclick="window.pywebview?.api?.refresh_now();showToast('正在重新扫描设备...')">重新扫描</button>
+              <div id="cs-devSort" class="cselect cselect-sort"></div>
+              <button id="btnManualRecognize" class="btn btn-sm" data-i18n="dev.manual_recognize" onclick="openManualRecognizePanel()">手动识别设备</button>
+              <button id="btnDevicesRescan" class="btn btn-sm" data-i18n="dev.rescan" onclick="window.pywebview?.api?.refresh_now();showToast(T('dev.rescanning'))">重新扫描</button>
             </div>
           </div>
 
-          <div class="card">
-            <div id="deviceMgrList"></div>
-          </div>
+          <div id="deviceMgrList"></div>
 
           <div id="manualRecognizeCard" class="card manual-card">
             <div class="card-header">
-              <div class="card-title">手动识别设备</div>
+              <div class="card-title" data-i18n="manual.title">手动识别设备</div>
               <div class="card-header-actions">
-                <button id="btnManualRescan" class="btn btn-sm" onclick="triggerManualCandidateScan()">重新扫描</button>
-                <button class="btn btn-sm" onclick="closeManualRecognizePanel()">收起</button>
+                <button id="btnManualRescan" class="btn btn-sm" data-i18n="dev.rescan" onclick="triggerManualCandidateScan()">重新扫描</button>
+                <button class="btn btn-sm" data-i18n="manual.collapse" onclick="closeManualRecognizePanel()">收起</button>
               </div>
             </div>
             <div id="manualCandidateList" class="manual-cand-list"></div>
             <div id="manualSelectedForm" class="manual-form" style="display:none">
               <div class="manual-form-row">
-                <div class="row-text"><span class="row-label">设备类型</span></div>
+                <div class="row-text"><span class="row-label" data-i18n="manual.device_type">设备类型</span></div>
                 <div id="manualKindSeg" class="seg-group">
-                  <button class="seg-btn" data-val="mouse" onclick="setManualKind('mouse')">鼠标</button>
-                  <button class="seg-btn" data-val="keyboard" onclick="setManualKind('keyboard')">键盘</button>
-                  <button class="seg-btn" data-val="headset" onclick="setManualKind('headset')">耳机</button>
-                  <button class="seg-btn" data-val="gamepad" onclick="setManualKind('gamepad')">手柄</button>
-                  <button class="seg-btn" data-val="speaker" onclick="setManualKind('speaker')">音箱</button>
-                  <button class="seg-btn" data-val="other" onclick="setManualKind('other')">其他</button>
+                  <button class="seg-btn" data-val="mouse" data-i18n="dev.kind.mouse" onclick="setManualKind('mouse')">鼠标</button>
+                  <button class="seg-btn" data-val="keyboard" data-i18n="dev.kind.keyboard" onclick="setManualKind('keyboard')">键盘</button>
+                  <button class="seg-btn" data-val="headset" data-i18n="manual.kind.headset" onclick="setManualKind('headset')">耳机</button>
+                  <button class="seg-btn" data-val="gamepad" data-i18n="manual.kind.gamepad" onclick="setManualKind('gamepad')">手柄</button>
+                  <button class="seg-btn" data-val="speaker" data-i18n="manual.kind.speaker" onclick="setManualKind('speaker')">音箱</button>
+                  <button class="seg-btn" data-val="other" data-i18n="dev.kind.other" onclick="setManualKind('other')">其他</button>
                 </div>
               </div>
               <div class="manual-form-row">
-                <div class="row-text"><span class="row-label">自定义名称</span></div>
-                <input id="manualCustomName" class="input" style="width:220px" placeholder="留空沿用原名称" />
+                <div class="row-text"><span class="row-label" data-i18n="dev.custom_name">自定义名称</span></div>
+                <input id="manualCustomName" class="input" style="width:220px" data-i18n-ph="manual.custom_name_ph" placeholder="留空沿用原名称" />
               </div>
               <div class="manual-form-actions">
-                <button id="btnManualCopyFp" class="btn btn-sm" onclick="copySelectedManualFingerprint()">复制设备信息</button>
-                <button id="btnManualProbe" class="btn btn-sm btn-primary" onclick="runManualProbe(false)">添加设备</button>
+                <button id="btnManualCopyFp" class="btn btn-sm" data-i18n="manual.copy_info" onclick="copySelectedManualFingerprint()">复制设备信息</button>
+                <button id="btnManualProbe" class="btn btn-sm btn-primary" data-i18n="manual.add_device" onclick="runManualProbe(false)">添加设备</button>
               </div>
             </div>
             <div id="manualProbeResultWrap"></div>
@@ -2050,34 +2157,34 @@
         <!-- 3. 电量提醒（单屏展示） -->
         <section id="page-alerts" class="page">
           <div class="page-header">
-            <div class="page-title">电量提醒</div>
-            <button id="btnTestAlert" class="btn btn-sm" onclick="window.pywebview?.api?.test_low_battery();showToast('已触发测试低电量提醒')">测试提醒</button>
+            <div class="page-title" data-i18n="sec.alerts">电量提醒</div>
+            <button id="btnTestAlert" class="btn btn-sm" data-i18n="alerts.test_btn" onclick="window.pywebview?.api?.test_low_battery();showToast(T('alerts.test_toast'))">测试提醒</button>
           </div>
 
           <div class="settings-stack">
             <div class="setting-card compact">
-              <div class="row-text"><span class="row-label">低电量提醒</span></div>
-              <button id="sw-alertMaster" class="toggle" aria-label="低电量提醒总开关" onclick="toggleBool('alerts_master_enabled')"><span class="toggle-knob"></span></button>
+              <div class="row-text"><span class="row-label" data-i18n="alerts.master">低电量提醒</span></div>
+              <button id="sw-alertMaster" class="toggle" data-i18n-aria="alerts.master_aria" aria-label="低电量提醒总开关" onclick="toggleBool('alerts_master_enabled')"><span class="toggle-knob"></span></button>
             </div>
           </div>
 
           <div id="tierRowsWrap" class="settings-stack">
             <div class="setting-card compact">
-              <div class="row-left"><span class="tier-dot yellow"></span><span class="row-label">一级预警</span></div>
+              <div class="row-left"><span class="tier-dot yellow"></span><span class="row-label" data-i18n="alerts.tier1">一级预警</span></div>
               <div class="row-right">
                 <div id="cs-tier-0" class="cselect cselect-tier"></div>
                 <button id="tier-sw-0" class="toggle" onclick="toggleTierRule(0)"><span class="toggle-knob"></span></button>
               </div>
             </div>
             <div class="setting-card compact">
-              <div class="row-left"><span class="tier-dot orange"></span><span class="row-label">二级偏低</span></div>
+              <div class="row-left"><span class="tier-dot orange"></span><span class="row-label" data-i18n="alerts.tier2">二级偏低</span></div>
               <div class="row-right">
                 <div id="cs-tier-1" class="cselect cselect-tier"></div>
                 <button id="tier-sw-1" class="toggle" onclick="toggleTierRule(1)"><span class="toggle-knob"></span></button>
               </div>
             </div>
             <div class="setting-card compact">
-              <div class="row-left"><span class="tier-dot red"></span><span class="row-label">三级紧急</span></div>
+              <div class="row-left"><span class="tier-dot red"></span><span class="row-label" data-i18n="alerts.tier3">三级紧急</span></div>
               <div class="row-right">
                 <div id="cs-tier-2" class="cselect cselect-tier"></div>
                 <button id="tier-sw-2" class="toggle" onclick="toggleTierRule(2)"><span class="toggle-knob"></span></button>
@@ -2085,30 +2192,30 @@
             </div>
           </div>
 
-          <div class="settings-group-label">提醒方式</div>
+          <div class="settings-group-label" data-i18n="alerts.methods">提醒方式</div>
           <div class="settings-stack">
             <div class="setting-card compact">
               <div class="row-left">
                 <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
-                <div class="row-text"><span class="row-label">弹窗通知</span><span class="row-hint">右下角置顶，不抢焦点</span></div>
+                <div class="row-text"><span class="row-label" data-i18n="alerts.popup">弹窗通知</span><span class="row-hint" data-i18n="alerts.popup_hint">右下角置顶，不抢焦点</span></div>
               </div>
               <button id="sw-popup" class="toggle" onclick="toggleBool('popup_alert_enabled')"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-card compact">
               <div class="row-left">
                 <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/></svg></span>
-                <div class="row-text"><span class="row-label">Windows 系统通知</span></div>
+                <div class="row-text"><span class="row-label" data-i18n="alerts.win_notify">Windows 系统通知</span></div>
               </div>
               <button id="sw-winNotify" class="toggle" onclick="toggleBool('windows_notify_enabled')"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-card compact">
               <div class="row-left">
                 <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span>
-                <div class="row-text"><span class="row-label">提示音</span></div>
+                <div class="row-text"><span class="row-label" data-i18n="alerts.sound">提示音</span></div>
               </div>
               <div class="row-right">
                 <div id="cs-sound" class="cselect" style="min-width:108px"></div>
-                <button class="btn btn-icon" data-tip="试听提示音" aria-label="试听提示音" onclick="window.pywebview?.api?.preview_sound(appState?.config?.sound_name || 'asterisk')">
+                <button class="btn btn-icon" data-i18n-tip="alerts.preview_sound" data-tip="试听提示音" aria-label="试听提示音" onclick="window.pywebview?.api?.preview_sound(appState?.config?.sound_name || 'asterisk')">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                 </button>
                 <button id="sw-sound" class="toggle" onclick="toggleBool('sound_enabled')"><span class="toggle-knob"></span></button>
@@ -2117,7 +2224,7 @@
             <div class="setting-card compact">
               <div class="row-left">
                 <span class="row-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span>
-                <div class="row-text"><span class="row-label">重复提醒</span></div>
+                <div class="row-text"><span class="row-label" data-i18n="alerts.repeat">重复提醒</span></div>
               </div>
               <div class="row-right">
                 <div id="cs-repeat" class="cselect" style="min-width:96px"></div>
@@ -2127,79 +2234,79 @@
           </div>
         </section>
 
-        <!-- 4. 外观设置（精简至 4 项，一屏展示） -->
+        <!-- 4. 外观设置 -->
         <section id="page-appearance" class="page">
           <div class="page-header">
-            <div class="page-title">外观设置</div>
+            <div class="page-title" data-i18n="sec.appearance">外观设置</div>
           </div>
 
           <div class="settings-stack">
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">主题模式</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="app.theme">主题模式</span></div>
               <div class="seg-group" id="seg-theme">
-                <button class="seg-btn" data-v="light" onclick="patchSettings({ theme: 'light' })">浅色</button>
-                <button class="seg-btn" data-v="dark" onclick="patchSettings({ theme: 'dark' })">深色</button>
-                <button class="seg-btn" data-v="system" onclick="patchSettings({ theme: 'system' })">跟随系统</button>
+                <button class="seg-btn" data-v="light" data-i18n="app.theme_light" onclick="patchSettings({ theme: 'light' })">浅色</button>
+                <button class="seg-btn" data-v="dark" data-i18n="app.theme_dark" onclick="patchSettings({ theme: 'dark' })">深色</button>
+                <button class="seg-btn" data-v="system" data-i18n="app.theme_system" onclick="patchSettings({ theme: 'system' })">跟随系统</button>
               </div>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">托盘图标样式</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="app.tray_style">托盘图标样式</span></div>
               <div class="seg-group" id="seg-trayStyle">
-                <button class="seg-btn" data-v="horizontal" onclick="patchSettings({ tray_icon_style: 'horizontal' })">横向电池</button>
-                <button class="seg-btn" data-v="vertical" onclick="patchSettings({ tray_icon_style: 'vertical' })">竖向电池</button>
-                <button class="seg-btn" data-v="number" onclick="patchSettings({ tray_icon_style: 'number' })">纯数字</button>
+                <button class="seg-btn" data-v="horizontal" data-i18n="app.tray_horiz" onclick="patchSettings({ tray_icon_style: 'horizontal' })">横向电池</button>
+                <button class="seg-btn" data-v="vertical" data-i18n="app.tray_vert" onclick="patchSettings({ tray_icon_style: 'vertical' })">竖向电池</button>
+                <button class="seg-btn" data-v="number" data-i18n="app.tray_num" onclick="patchSettings({ tray_icon_style: 'number' })">纯数字</button>
               </div>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">任务栏常显电量条</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="app.taskbar_strip">任务栏常显电量条</span></div>
               <button id="sw-taskbarStrip" class="toggle" onclick="toggleBool('taskbar_strip_enabled')"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">界面缩放</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="app.scale">界面缩放</span></div>
               <div id="cs-scale" class="cselect"></div>
             </div>
           </div>
         </section>
 
-        <!-- 5. 桌面悬浮窗（精简至 6 项，一屏展示） -->
+        <!-- 5. 桌面悬浮窗 -->
         <section id="page-floating" class="page">
           <div class="page-header">
-            <div class="page-title">桌面悬浮窗</div>
+            <div class="page-title" data-i18n="flt.title">桌面悬浮窗</div>
           </div>
 
           <div class="settings-stack">
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">启用桌面悬浮窗</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="flt.enable">启用桌面悬浮窗</span></div>
               <button id="sw-fltEnable" class="toggle" onclick="toggleFloating('enabled')"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">透明度</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="flt.opacity">透明度</span></div>
               <div class="range-wrap">
                 <input id="rng-fltOpacity" type="range" min="45" max="100" step="1" oninput="document.getElementById('fltOpVal').textContent=this.value+'%'" onchange="patchFloating({ opacity: Number(this.value) })" />
                 <span id="fltOpVal" style="min-width:36px;text-align:right;font-variant-numeric:tabular-nums">92%</span>
               </div>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">悬浮窗尺寸</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="flt.size">悬浮窗尺寸</span></div>
               <div class="seg-group" id="seg-fltSize">
-                <button class="seg-btn" data-v="small" onclick="patchFloating({ size: 'small' })">小</button>
-                <button class="seg-btn" data-v="medium" onclick="patchFloating({ size: 'medium' })">中</button>
-                <button class="seg-btn" data-v="large" onclick="patchFloating({ size: 'large' })">大</button>
+                <button class="seg-btn" data-v="small" data-i18n="flt.size_s" onclick="patchFloating({ size: 'small' })">小</button>
+                <button class="seg-btn" data-v="medium" data-i18n="flt.size_m" onclick="patchFloating({ size: 'medium' })">中</button>
+                <button class="seg-btn" data-v="large" data-i18n="flt.size_l" onclick="patchFloating({ size: 'large' })">大</button>
               </div>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">显示设备</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="flt.device">显示设备</span></div>
               <div id="cs-fltDev" class="cselect" style="min-width:168px"></div>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">锁定位置</span><span class="row-hint">解除锁定后可自由拖动</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="flt.lock">锁定位置</span><span class="row-hint" data-i18n="flt.lock_hint">解除锁定后可自由拖动</span></div>
               <div class="row-right">
-                <button type="button" class="btn btn-sm" onclick="resetFloatingPosition()">重置位置</button>
+                <button type="button" class="btn btn-sm" data-i18n="flt.reset_pos" onclick="resetFloatingPosition()">重置位置</button>
                 <button id="sw-fltLock" class="toggle" onclick="toggleFloating('locked')"><span class="toggle-knob"></span></button>
               </div>
             </div>
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">左右贴边自动隐藏</span><span class="row-hint">靠边缘缩进为细胶囊条</span></div>
+              <div class="row-text"><span class="row-label" data-i18n="flt.auto_hide">左右贴边自动隐藏</span><span class="row-hint" data-i18n="flt.auto_hide_hint">靠边缘缩进为细胶囊条</span></div>
               <button id="sw-fltAutoHide" class="toggle" onclick="toggleFloating('auto_hide_edge')"><span class="toggle-knob"></span></button>
             </div>
           </div>
@@ -2208,7 +2315,7 @@
         <!-- 6. 关于软件（单屏紧凑展示，零按钮截断） -->
         <section id="page-about" class="page">
           <div class="page-header">
-            <div class="page-title">关于软件</div>
+            <div class="page-title" data-i18n="sec.about">关于软件</div>
           </div>
 
           <div class="about-hero-card">
@@ -2221,12 +2328,12 @@
                   <span class="about-name" id="aboutAppName">BattDock</span>
                   <span class="about-ver"><span id="aboutVer"></span></span>
                 </div>
-                <span id="updateStatusHint" class="row-hint">检查最新稳定版本</span>
+                <span id="updateStatusHint" class="row-hint" data-i18n="about.check_hint">检查最新稳定版本</span>
               </div>
             </div>
             <div class="about-actions">
-              <button id="btnCheckUpdate" class="btn btn-sm" onclick="doCheckUpdates()">检查更新</button>
-              <button id="btnCancelUpdate" class="btn btn-sm" style="display:none;" onclick="doCancelUpdate()">取消下载</button>
+              <button id="btnCheckUpdate" class="btn btn-sm" data-i18n="about.check_btn" onclick="doCheckUpdates()">检查更新</button>
+              <button id="btnCancelUpdate" class="btn btn-sm" style="display:none;" data-i18n="about.cancel_btn" onclick="doCancelUpdate()">取消下载</button>
             </div>
           </div>
 
@@ -2237,14 +2344,14 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="15.5 11.5 12 8 8.5 11.5"/><line x1="12" y1="16" x2="12" y2="8"/></svg>
                 </span>
                 <div class="update-title-wrap">
-                  <span id="updateVerTag" class="update-ver-tag">发现新版本</span>
+                  <span id="updateVerTag" class="update-ver-tag" data-i18n="upd.available">发现新版本</span>
                   <span id="updateVerDiff" class="update-ver-diff">当前版本 → 最新版本</span>
                 </div>
               </div>
-              <button class="update-link-btn" onclick="openReleaseUrl()">查看完整更新日志</button>
+              <button class="update-link-btn" data-i18n="upd.view_notes" onclick="openReleaseUrl()">查看完整更新日志</button>
             </div>
             <div>
-              <div class="update-summary-title">本次更新</div>
+              <div class="update-summary-title" data-i18n="upd.whats_new">本次更新</div>
               <ul id="updateSummaryList" class="update-summary-list"></ul>
             </div>
             <div id="updateNoticeBox" class="update-notice-box"></div>
@@ -2252,35 +2359,35 @@
               <div class="update-prog-track"><div id="updateProgFill" class="update-prog-fill"></div></div>
               <div class="update-prog-meta">
                 <div id="updateProgText" class="update-prog-text">正在下载更新…</div>
-                <button id="btnBrowserDownload" type="button" class="update-link-btn" onclick="openBrowserDownload()">浏览器下载</button>
+                <button id="btnBrowserDownload" type="button" class="update-link-btn" data-i18n="upd.browser_dl" onclick="openBrowserDownload()">浏览器下载</button>
               </div>
             </div>
             <div class="update-footer">
               <span id="updateRestartHint" class="update-restart-hint"></span>
               <div class="about-actions">
-                <button id="btnLaterUpdate" class="btn btn-sm" onclick="doDismissUpdate()">稍后更新</button>
-                <button id="btnFallbackDownload" class="btn btn-sm" style="display:none;" onclick="openBrowserDownload()">浏览器下载</button>
-                <button id="btnInstallUpdate" class="btn btn-primary btn-sm" onclick="doInstallUpdate()">立即更新</button>
+                <button id="btnLaterUpdate" class="btn btn-sm" data-i18n="upd.later" onclick="doDismissUpdate()">稍后更新</button>
+                <button id="btnFallbackDownload" class="btn btn-sm" style="display:none;" data-i18n="upd.browser_dl" onclick="openBrowserDownload()">浏览器下载</button>
+                <button id="btnInstallUpdate" class="btn btn-primary btn-sm" data-i18n="upd.install" onclick="doInstallUpdate()">立即更新</button>
               </div>
             </div>
           </div>
 
           <div class="settings-stack">
             <div class="setting-card">
-              <div class="row-text"><span class="row-label">支持设备清单</span></div>
-              <button class="btn btn-sm" onclick="openSupportedSubpage()">查看清单</button>
+              <div class="row-text"><span class="row-label" data-i18n="about.supported_list">支持设备清单</span></div>
+              <button class="btn btn-sm" data-i18n="about.view_list" onclick="openSupportedSubpage()">查看清单</button>
             </div>
           </div>
 
           <div class="about-bar-card">
             <button class="btn btn-sm btn-ico-text about-bar-btn" onclick="openRepoUrl()">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.58 7.18 9.97.53.1.72-.23.72-.5 0-.25-.01-1.07-.01-1.94-2.92.63-3.54-1.24-3.54-1.24-.48-1.21-1.17-1.53-1.17-1.53-.95-.65.07-.64.07-.64 1.05.07 1.61 1.08 1.61 1.08.94 1.61 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.41-2.33-.26-4.78-1.17-4.78-5.19 0-1.15.41-2.09 1.08-2.82-.11-.27-.47-1.33.1-2.78 0 0 .88-.28 2.89 1.08a10.05 10.05 0 0 1 5.26 0c2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.51.1 2.78.67.73 1.08 1.67 1.08 2.82 0 4.03-2.45 4.92-4.79 5.18.38.33.71.97.71 1.95 0 1.41-.01 2.55-.01 2.9 0 .28.19.61.73.5A10.51 10.51 0 0 0 22.5 12c0-5.8-4.7-10.5-10.5-10.5z"/></svg>
-              <span>项目主页</span>
+              <span data-i18n="about.homepage">项目主页</span>
             </button>
-            <button class="btn btn-sm about-bar-btn" onclick="window.pywebview?.api?.open_project_folder()">本地目录</button>
-            <button class="btn btn-sm about-bar-btn" onclick="openLicModal()">开源许可</button>
-            <button id="btnCopyDiag" class="btn btn-sm about-bar-btn" onclick="doCopyDiag()">复制诊断</button>
-            <button class="btn btn-sm about-bar-btn" onclick="doExportDiag()">导出诊断</button>
+            <button class="btn btn-sm about-bar-btn" data-i18n="about.local_dir" onclick="window.pywebview?.api?.open_project_folder()">本地目录</button>
+            <button class="btn btn-sm about-bar-btn" data-i18n="about.licenses" onclick="openLicModal()">开源许可</button>
+            <button id="btnCopyDiag" class="btn btn-sm about-bar-btn" data-i18n="about.copy_diag" onclick="doCopyDiag()">复制诊断</button>
+            <button class="btn btn-sm about-bar-btn" data-i18n="about.export_diag" onclick="doExportDiag()">导出诊断</button>
           </div>
         </section>
 
@@ -2290,31 +2397,31 @@
             <div class="subpage-left">
               <button class="back-btn" onclick="backFromSupported()">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-                <span>返回</span>
+                <span data-i18n="sup.back">返回</span>
               </button>
-              <span class="page-title" style="font-size:16px">支持设备清单</span>
+              <span class="page-title" style="font-size:16px" data-i18n="sup.title">支持设备清单</span>
             </div>
             <span id="supSummaryText" class="brand-count"></span>
           </div>
 
           <div class="sup-tools">
             <div class="seg-group" id="seg-supKind">
-              <button class="seg-btn active" data-v="all" onclick="setSupKind('all')">全部</button>
-              <button class="seg-btn" data-v="mouse" onclick="setSupKind('mouse')">鼠标</button>
-              <button class="seg-btn" data-v="keyboard" onclick="setSupKind('keyboard')">键盘</button>
-              <button class="seg-btn" data-v="headset" onclick="setSupKind('headset')">耳机</button>
-              <button class="seg-btn" data-v="gamepad" onclick="setSupKind('gamepad')">游戏手柄</button>
-              <button class="seg-btn" data-v="speaker" onclick="setSupKind('speaker')">蓝牙音箱</button>
+              <button class="seg-btn active" data-v="all" data-i18n="sup.all" onclick="setSupKind('all')">全部</button>
+              <button class="seg-btn" data-v="mouse" data-i18n="dev.kind.mouse" onclick="setSupKind('mouse')">鼠标</button>
+              <button class="seg-btn" data-v="keyboard" data-i18n="dev.kind.keyboard" onclick="setSupKind('keyboard')">键盘</button>
+              <button class="seg-btn" data-v="headset" data-i18n="dev.kind.headset" onclick="setSupKind('headset')">耳机</button>
+              <button class="seg-btn" data-v="gamepad" data-i18n="dev.kind.gamepad" onclick="setSupKind('gamepad')">游戏手柄</button>
+              <button class="seg-btn" data-v="speaker" data-i18n="dev.kind.speaker" onclick="setSupKind('speaker')">蓝牙音箱</button>
             </div>
             <div class="search-box">
               <span class="search-ico"><svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg></span>
-              <input id="supSearch" class="search-input" placeholder="搜索品牌或设备型号..." oninput="onSupSearchInput()" />
-              <button id="supClearBtn" class="search-clear" title="清空搜索" onclick="clearSupSearch()">×</button>
+              <input id="supSearch" class="search-input" data-i18n-ph="sup.search_ph" placeholder="搜索品牌或设备型号..." oninput="onSupSearchInput()" />
+              <button id="supClearBtn" class="search-clear" data-i18n-title="sup.clear_search" title="清空搜索" onclick="clearSupSearch()">×</button>
             </div>
           </div>
 
           <div id="brandAccordion" class="brand-accordion"></div>
-          <div class="sup-footnote">实际兼容性可能因设备固件及连接方式而异。</div>
+          <div class="sup-footnote" data-i18n="sup.footnote">实际兼容性可能因设备固件及连接方式而异。</div>
         </section>
       </main>
     </div>
@@ -2332,12 +2439,12 @@
   const cardRegistry = new Map();
 
   const ICONS = {
-    mouse: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.35 2.05V4.25C10.5 4.45 9.95 5.18 9.95 6.08V7.92C9.95 8.82 10.5 9.55 11.35 9.75V10.15H6V8C6 4.78 8.35 2.26 11.35 2.05Z"/><path d="M12.65 2.05C15.65 2.26 18 4.78 18 8V10.15H12.65V9.75C13.5 9.55 14.05 8.82 14.05 7.92V6.08C14.05 5.18 13.5 4.45 12.65 4.25V2.05Z"/><rect x="11.0" y="5.1" width="2.0" height="3.8" rx="1.0"/><path d="M6 11.45H18V15.35C18 19.12 15.38 22 12 22C8.62 22 6 19.12 6 15.35V11.45Z"/></svg>`,
-    headset: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.2 13.6C3.0 6.9 6.6 2.5 12 2.5C17.4 2.5 21.0 6.9 20.8 13.6H17.6C17.7 8.7 15.5 5.4 12 5.4C8.5 5.4 6.3 8.7 6.4 13.6H3.2Z"/><rect x="2.2" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(-9 4.85 16.6)"/><rect x="16.5" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(9 19.15 16.6)"/></svg>`,
-    earbuds: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7.0" cy="7.8" r="3.3"/><rect x="2.3" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(-18 4.1 7.7)"/><rect x="7.6" y="8.4" width="2.7" height="11.0" rx="1.35"/><circle cx="17.0" cy="7.8" r="3.3"/><rect x="18.1" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(18 19.9 7.7)"/><rect x="13.7" y="8.4" width="2.7" height="11.0" rx="1.35"/></svg>`,
-    keyboard: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M4.0 5.0H20.0C21.38 5.0 22.5 6.12 22.5 7.5V16.5C22.5 17.88 21.38 19.0 20.0 19.0H4.0C2.62 19.0 1.5 17.88 1.5 16.5V7.5C1.5 6.12 2.62 5.0 4.0 5.0Z M3.9 7.0H5.7C5.92 7.0 6.1 7.18 6.1 7.4V9.0C6.1 9.22 5.92 9.4 5.7 9.4H3.9C3.68 9.4 3.5 9.22 3.5 9.0V7.4C3.5 7.18 3.68 7.0 3.9 7.0Z M7.5 7.0H9.3C9.52 7.0 9.7 7.18 9.7 7.4V9.0C9.7 9.22 9.52 9.4 9.3 9.4H7.5C7.28 9.4 7.1 9.22 7.1 9.0V7.4C7.1 7.18 7.28 7.0 7.5 7.0Z M11.1 7.0H12.9C13.12 7.0 13.3 7.18 13.3 7.4V9.0C13.3 9.22 13.12 9.4 12.9 9.4H11.1C10.88 9.4 10.7 9.22 10.7 9.0V7.4C10.7 7.18 10.88 7.0 11.1 7.0Z M14.7 7.0H16.5C16.72 7.0 16.9 7.18 16.9 7.4V9.0C16.9 9.22 16.72 9.4 16.5 9.4H14.7C14.48 9.4 14.3 9.22 14.3 9.0V7.4C14.3 7.18 14.48 7.0 14.7 7.0Z M18.3 7.0H20.1C20.32 7.0 20.5 7.18 20.5 7.4V9.0C20.5 9.22 20.32 9.4 20.1 9.4H18.3C18.08 9.4 17.9 9.22 17.9 9.0V7.4C17.9 7.18 18.08 7.0 18.3 7.0Z M3.9 10.8H6.45C6.67 10.8 6.85 10.98 6.85 11.2V12.8C6.85 13.02 6.67 13.2 6.45 13.2H3.9C3.68 13.2 3.5 13.02 3.5 12.8V11.2C3.5 10.98 3.68 10.8 3.9 10.8Z M8.18 10.8H9.58C9.8 10.8 9.98 10.98 9.98 11.2V12.8C9.98 13.02 9.8 13.2 9.58 13.2H8.18C7.96 13.2 7.78 13.02 7.78 12.8V11.2C7.78 10.98 7.96 10.8 8.18 10.8Z M11.3 10.8H12.7C12.92 10.8 13.1 10.98 13.1 11.2V12.8C13.1 13.02 12.92 13.2 12.7 13.2H11.3C11.08 13.2 10.9 13.02 10.9 12.8V11.2C10.9 10.98 11.08 10.8 11.3 10.8Z M14.42 10.8H15.82C16.04 10.8 16.22 10.98 16.22 11.2V12.8C16.22 13.02 16.04 13.2 15.82 13.2H14.42C14.2 13.2 14.02 13.02 14.02 12.8V11.2C14.02 10.98 14.2 10.8 14.42 10.8Z M17.55 10.8H20.1C20.32 10.8 20.5 10.98 20.5 11.2V12.8C20.5 13.02 20.32 13.2 20.1 13.2H17.55C17.33 13.2 17.15 13.02 17.15 12.8V11.2C17.15 10.98 17.33 10.8 17.55 10.8Z M3.9 14.6H5.7C5.92 14.6 6.1 14.78 6.1 15.0V16.6C6.1 16.82 5.92 17.0 5.7 17.0H3.9C3.68 17.0 3.5 16.82 3.5 16.6V15.0C3.5 14.78 3.68 14.6 3.9 14.6Z M7.5 14.6H16.5C16.72 14.6 16.9 14.78 16.9 15.0V16.6C16.9 16.82 16.72 17.0 16.5 17.0H7.5C7.28 17.0 7.1 16.82 7.1 16.6V15.0C7.1 14.78 7.28 14.6 7.5 14.6Z M18.3 14.6H20.1C20.32 14.6 20.5 14.78 20.5 15.0V16.6C20.5 16.82 20.32 17.0 20.1 17.0H18.3C18.08 17.0 17.9 16.82 17.9 16.6V15.0C17.9 14.78 18.08 14.6 18.3 14.6Z"/></svg>`,
-    gamepad: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M7.5 5.6H16.5C19.4 5.6 21.1 7.4 21.6 10.2L22.3 14.8C22.6 16.8 21.2 18.4 19.3 18.4C18.0 18.4 16.9 17.6 16.2 16.4L15.4 15.1C15.0 14.5 14.3 14.2 13.5 14.2H10.5C9.7 14.2 9.0 14.5 8.6 15.1L7.8 16.4C7.1 17.6 6.0 18.4 4.7 18.4C2.8 18.4 1.4 16.8 1.7 14.8L2.4 10.2C2.9 7.4 4.6 5.6 7.5 5.6Z M6.65 8.5H8.15V9.85H9.5V11.35H8.15V12.7H6.65V11.35H5.3V9.85H6.65V8.5Z M16.6 7.77A0.88 0.88 0 1 0 16.6 9.53A0.88 0.88 0 1 0 16.6 7.77Z M16.6 11.67A0.88 0.88 0 1 0 16.6 13.43A0.88 0.88 0 1 0 16.6 11.67Z M14.65 9.72A0.88 0.88 0 1 0 14.65 11.48A0.88 0.88 0 1 0 14.65 9.72Z M18.55 9.72A0.88 0.88 0 1 0 18.55 11.48A0.88 0.88 0 1 0 18.55 9.72Z"/></svg>`,
-    speaker: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M7.6 2.5H16.4C17.84 2.5 19.0 3.66 19.0 5.1V18.9C19.0 20.34 17.84 21.5 16.4 21.5H7.6C6.16 21.5 5.0 20.34 5.0 18.9V5.1C5.0 3.66 6.16 2.5 7.6 2.5Z M12 5.05A1.55 1.55 0 1 0 12 8.15A1.55 1.55 0 1 0 12 5.05Z M12 10.7A4.1 4.1 0 1 0 12 18.9A4.1 4.1 0 1 0 12 10.7Z"/><circle cx="12" cy="14.8" r="2.0"/></svg>`,
+    mouse: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M12 2.2C15.2 2.2 17.35 4.25 17.35 7.25C17.35 8.85 16.55 10.1 16.55 11.45C16.55 12.95 17.95 14.35 17.95 16.45C17.95 19.65 15.45 21.8 12 21.8C8.55 21.8 6.05 19.65 6.05 16.45C6.05 14.35 7.45 12.95 7.45 11.45C7.45 10.1 6.65 8.85 6.65 7.25C6.65 4.25 8.8 2.2 12 2.2Z M12 4.85C11.34 4.85 10.8 5.39 10.8 6.05V8.75C10.8 9.41 11.34 9.95 12 9.95C12.66 9.95 13.2 9.41 13.2 8.75V6.05C13.2 5.39 12.66 4.85 12 4.85Z"/></svg>`,
+    headset: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 13.3C3.3 7.0 6.8 2.7 12 2.7C17.2 2.7 20.7 7.0 20.6 13.3H18.1C18.2 8.3 15.7 5.1 12 5.1C8.3 5.1 5.8 8.3 5.9 13.3H3.4Z"/><rect x="2.6" y="11.9" width="4.8" height="8.8" rx="2.4" transform="rotate(-6 5.0 16.3)"/><rect x="16.6" y="11.9" width="4.8" height="8.8" rx="2.4" transform="rotate(6 19.0 16.3)"/></svg>`,
+    earbuds: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7.0" cy="7.6" r="3.25"/><rect x="2.35" y="6.35" width="3.5" height="2.55" rx="1.27" transform="rotate(-16 4.1 7.62)"/><rect x="7.55" y="8.2" width="2.65" height="11.3" rx="1.32"/><circle cx="17.0" cy="7.6" r="3.25"/><rect x="18.15" y="6.35" width="3.5" height="2.55" rx="1.27" transform="rotate(16 19.9 7.62)"/><rect x="13.8" y="8.2" width="2.65" height="11.3" rx="1.32"/></svg>`,
+    keyboard: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M3.8 4.8H20.2C21.47 4.8 22.5 5.83 22.5 7.1V16.9C22.5 18.17 21.47 19.2 20.2 19.2H3.8C2.53 19.2 1.5 18.17 1.5 16.9V7.1C1.5 5.83 2.53 4.8 3.8 4.8Z M4.1 6.7H5.7C6.03 6.7 6.3 6.97 6.3 7.3V8.5C6.3 8.83 6.03 9.1 5.7 9.1H4.1C3.77 9.1 3.5 8.83 3.5 8.5V7.3C3.5 6.97 3.77 6.7 4.1 6.7Z M8.8 6.7H10.4C10.73 6.7 11.0 6.97 11.0 7.3V8.5C11.0 8.83 10.73 9.1 10.4 9.1H8.8C8.47 9.1 8.2 8.83 8.2 8.5V7.3C8.2 6.97 8.47 6.7 8.8 6.7Z M13.6 6.7H15.2C15.53 6.7 15.8 6.97 15.8 7.3V8.5C15.8 8.83 15.53 9.1 15.2 9.1H13.6C13.27 9.1 13.0 8.83 13.0 8.5V7.3C13.0 6.97 13.27 6.7 13.6 6.7Z M18.3 6.7H19.9C20.23 6.7 20.5 6.97 20.5 7.3V8.5C20.5 8.83 20.23 9.1 19.9 9.1H18.3C17.97 9.1 17.7 8.83 17.7 8.5V7.3C17.7 6.97 17.97 6.7 18.3 6.7Z M4.1 10.8H5.7C6.03 10.8 6.3 11.07 6.3 11.4V12.6C6.3 12.93 6.03 13.2 5.7 13.2H4.1C3.77 13.2 3.5 12.93 3.5 12.6V11.4C3.5 11.07 3.77 10.8 4.1 10.8Z M8.8 10.8H10.4C10.73 10.8 11.0 11.07 11.0 11.4V12.6C11.0 12.93 10.73 13.2 10.4 13.2H8.8C8.47 13.2 8.2 12.93 8.2 12.6V11.4C8.2 11.07 8.47 10.8 8.8 10.8Z M13.6 10.8H15.2C15.53 10.8 15.8 11.07 15.8 11.4V12.6C15.8 12.93 15.53 13.2 15.2 13.2H13.6C13.27 13.2 13.0 12.93 13.0 12.6V11.4C13.0 11.07 13.27 10.8 13.6 10.8Z M18.3 10.8H19.9C20.23 10.8 20.5 11.07 20.5 11.4V12.6C20.5 12.93 20.23 13.2 19.9 13.2H18.3C17.97 13.2 17.7 12.93 17.7 12.6V11.4C17.7 11.07 17.97 10.8 18.3 10.8Z M4.1 14.8H5.7C6.03 14.8 6.3 15.07 6.3 15.4V16.6C6.3 16.93 6.03 17.2 5.7 17.2H4.1C3.77 17.2 3.5 16.93 3.5 16.6V15.4C3.5 15.07 3.77 14.8 4.1 14.8Z M8.8 14.8H15.2C15.53 14.8 15.8 15.07 15.8 15.4V16.6C15.8 16.93 15.53 17.2 15.2 17.2H8.8C8.47 17.2 8.2 16.93 8.2 16.6V15.4C8.2 15.07 8.47 14.8 8.8 14.8Z M18.3 14.8H19.9C20.23 14.8 20.5 15.07 20.5 15.4V16.6C20.5 16.93 20.23 17.2 19.9 17.2H18.3C17.97 17.2 17.7 16.93 17.7 16.6V15.4C17.7 15.07 17.97 14.8 18.3 14.8Z"/></svg>`,
+    gamepad: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M7.4 5.5H16.6C19.5 5.5 21.15 7.35 21.65 10.2L22.3 14.75C22.6 16.85 21.2 18.5 19.25 18.5C17.95 18.5 16.85 17.7 16.15 16.45L15.4 15.1C15.0 14.45 14.3 14.15 13.5 14.15H10.5C9.7 14.15 9.0 14.45 8.6 15.1L7.85 16.45C7.15 17.7 6.05 18.5 4.75 18.5C2.8 18.5 1.4 16.85 1.7 14.75L2.35 10.2C2.85 7.35 4.5 5.5 7.4 5.5Z M6.65 8.45H8.15V9.85H9.55V11.35H8.15V12.75H6.65V11.35H5.25V9.85H6.65V8.45Z M16.65 7.7A0.9 0.9 0 1 0 16.65 9.5A0.9 0.9 0 1 0 16.65 7.7Z M16.65 11.7A0.9 0.9 0 1 0 16.65 13.5A0.9 0.9 0 1 0 16.65 11.7Z M14.65 9.7A0.9 0.9 0 1 0 14.65 11.5A0.9 0.9 0 1 0 14.65 9.7Z M18.65 9.7A0.9 0.9 0 1 0 18.65 11.5A0.9 0.9 0 1 0 18.65 9.7Z"/></svg>`,
+    speaker: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M7.8 2.4H16.2C17.75 2.4 19.0 3.65 19.0 5.2V18.8C19.0 20.35 17.75 21.6 16.2 21.6H7.8C6.25 21.6 5.0 20.35 5.0 18.8V5.2C5.0 3.65 6.25 2.4 7.8 2.4Z M12 5.0A1.65 1.65 0 1 0 12 8.3A1.65 1.65 0 1 0 12 5.0Z M12 10.65A4.15 4.15 0 1 0 12 18.95A4.15 4.15 0 1 0 12 10.65Z"/><circle cx="12" cy="14.8" r="2.0"/></svg>`,
     other: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M5.5 6.5H18.5C19.88 6.5 21 7.62 21 9V15C21 16.38 19.88 17.5 18.5 17.5H5.5C4.12 17.5 3 16.38 3 15V9C3 7.62 4.12 6.5 5.5 6.5Z M7.5 10.6C6.73 10.6 6.1 11.23 6.1 12C6.1 12.77 6.73 13.4 7.5 13.4C8.27 13.4 8.9 12.77 8.9 12C8.9 11.23 8.27 10.6 7.5 10.6Z M11.4 11.0H17.2C17.64 11.0 18.0 11.36 18.0 11.8V12.2C18.0 12.64 17.64 13.0 17.2 13.0H11.4C10.96 13.0 10.6 12.64 10.6 12.2V11.8C10.6 11.36 10.96 11.0 11.4 11.0Z"/></svg>`,
     budLeft: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="8" r="3.5"/><path d="M12.5 11.2V19"/></svg>`,
     budRight: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="13" cy="8" r="3.5"/><path d="M11.5 11.2V19"/></svg>`,
@@ -2358,24 +2465,100 @@
   ];
 
   const KIND_ICONS = {
-    mouse: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.35 2.05V4.25C10.5 4.45 9.95 5.18 9.95 6.08V7.92C9.95 8.82 10.5 9.55 11.35 9.75V10.15H6V8C6 4.78 8.35 2.26 11.35 2.05Z"/><path d="M12.65 2.05C15.65 2.26 18 4.78 18 8V10.15H12.65V9.75C13.5 9.55 14.05 8.82 14.05 7.92V6.08C14.05 5.18 13.5 4.45 12.65 4.25V2.05Z"/><rect x="11.0" y="5.1" width="2.0" height="3.8" rx="1.0"/><path d="M6 11.45H18V15.35C18 19.12 15.38 22 12 22C8.62 22 6 19.12 6 15.35V11.45Z"/></svg>`,
-    headset: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.2 13.6C3.0 6.9 6.6 2.5 12 2.5C17.4 2.5 21.0 6.9 20.8 13.6H17.6C17.7 8.7 15.5 5.4 12 5.4C8.5 5.4 6.3 8.7 6.4 13.6H3.2Z"/><rect x="2.2" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(-9 4.85 16.6)"/><rect x="16.5" y="12.1" width="5.3" height="9.0" rx="2.35" transform="rotate(9 19.15 16.6)"/></svg>`,
-    earbuds: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7.0" cy="7.8" r="3.3"/><rect x="2.3" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(-18 4.1 7.7)"/><rect x="7.6" y="8.4" width="2.7" height="11.0" rx="1.35"/><circle cx="17.0" cy="7.8" r="3.3"/><rect x="18.1" y="6.4" width="3.6" height="2.6" rx="1.3" transform="rotate(18 19.9 7.7)"/><rect x="13.7" y="8.4" width="2.7" height="11.0" rx="1.35"/></svg>`,
-    keyboard: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M4.0 5.0H20.0C21.38 5.0 22.5 6.12 22.5 7.5V16.5C22.5 17.88 21.38 19.0 20.0 19.0H4.0C2.62 19.0 1.5 17.88 1.5 16.5V7.5C1.5 6.12 2.62 5.0 4.0 5.0Z M3.9 7.0H5.7C5.92 7.0 6.1 7.18 6.1 7.4V9.0C6.1 9.22 5.92 9.4 5.7 9.4H3.9C3.68 9.4 3.5 9.22 3.5 9.0V7.4C3.5 7.18 3.68 7.0 3.9 7.0Z M7.5 7.0H9.3C9.52 7.0 9.7 7.18 9.7 7.4V9.0C9.7 9.22 9.52 9.4 9.3 9.4H7.5C7.28 9.4 7.1 9.22 7.1 9.0V7.4C7.1 7.18 7.28 7.0 7.5 7.0Z M11.1 7.0H12.9C13.12 7.0 13.3 7.18 13.3 7.4V9.0C13.3 9.22 13.12 9.4 12.9 9.4H11.1C10.88 9.4 10.7 9.22 10.7 9.0V7.4C10.7 7.18 10.88 7.0 11.1 7.0Z M14.7 7.0H16.5C16.72 7.0 16.9 7.18 16.9 7.4V9.0C16.9 9.22 16.72 9.4 16.5 9.4H14.7C14.48 9.4 14.3 9.22 14.3 9.0V7.4C14.3 7.18 14.48 7.0 14.7 7.0Z M18.3 7.0H20.1C20.32 7.0 20.5 7.18 20.5 7.4V9.0C20.5 9.22 20.32 9.4 20.1 9.4H18.3C18.08 9.4 17.9 9.22 17.9 9.0V7.4C17.9 7.18 18.08 7.0 18.3 7.0Z M3.9 10.8H6.45C6.67 10.8 6.85 10.98 6.85 11.2V12.8C6.85 13.02 6.67 13.2 6.45 13.2H3.9C3.68 13.2 3.5 13.02 3.5 12.8V11.2C3.5 10.98 3.68 10.8 3.9 10.8Z M8.18 10.8H9.58C9.8 10.8 9.98 10.98 9.98 11.2V12.8C9.98 13.02 9.8 13.2 9.58 13.2H8.18C7.96 13.2 7.78 13.02 7.78 12.8V11.2C7.78 10.98 7.96 10.8 8.18 10.8Z M11.3 10.8H12.7C12.92 10.8 13.1 10.98 13.1 11.2V12.8C13.1 13.02 12.92 13.2 12.7 13.2H11.3C11.08 13.2 10.9 13.02 10.9 12.8V11.2C10.9 10.98 11.08 10.8 11.3 10.8Z M14.42 10.8H15.82C16.04 10.8 16.22 10.98 16.22 11.2V12.8C16.22 13.02 16.04 13.2 15.82 13.2H14.42C14.2 13.2 14.02 13.02 14.02 12.8V11.2C14.02 10.98 14.2 10.8 14.42 10.8Z M17.55 10.8H20.1C20.32 10.8 20.5 10.98 20.5 11.2V12.8C20.5 13.02 20.32 13.2 20.1 13.2H17.55C17.33 13.2 17.15 13.02 17.15 12.8V11.2C17.15 10.98 17.33 10.8 17.55 10.8Z M3.9 14.6H5.7C5.92 14.6 6.1 14.78 6.1 15.0V16.6C6.1 16.82 5.92 17.0 5.7 17.0H3.9C3.68 17.0 3.5 16.82 3.5 16.6V15.0C3.5 14.78 3.68 14.6 3.9 14.6Z M7.5 14.6H16.5C16.72 14.6 16.9 14.78 16.9 15.0V16.6C16.9 16.82 16.72 17.0 16.5 17.0H7.5C7.28 17.0 7.1 16.82 7.1 16.6V15.0C7.1 14.78 7.28 14.6 7.5 14.6Z M18.3 14.6H20.1C20.32 14.6 20.5 14.78 20.5 15.0V16.6C20.5 16.82 20.32 17.0 20.1 17.0H18.3C18.08 17.0 17.9 16.82 17.9 16.6V15.0C17.9 14.78 18.08 14.6 18.3 14.6Z"/></svg>`,
-    gamepad: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M7.5 5.6H16.5C19.4 5.6 21.1 7.4 21.6 10.2L22.3 14.8C22.6 16.8 21.2 18.4 19.3 18.4C18.0 18.4 16.9 17.6 16.2 16.4L15.4 15.1C15.0 14.5 14.3 14.2 13.5 14.2H10.5C9.7 14.2 9.0 14.5 8.6 15.1L7.8 16.4C7.1 17.6 6.0 18.4 4.7 18.4C2.8 18.4 1.4 16.8 1.7 14.8L2.4 10.2C2.9 7.4 4.6 5.6 7.5 5.6Z M6.65 8.5H8.15V9.85H9.5V11.35H8.15V12.7H6.65V11.35H5.3V9.85H6.65V8.5Z M16.6 7.77A0.88 0.88 0 1 0 16.6 9.53A0.88 0.88 0 1 0 16.6 7.77Z M16.6 11.67A0.88 0.88 0 1 0 16.6 13.43A0.88 0.88 0 1 0 16.6 11.67Z M14.65 9.72A0.88 0.88 0 1 0 14.65 11.48A0.88 0.88 0 1 0 14.65 9.72Z M18.55 9.72A0.88 0.88 0 1 0 18.55 11.48A0.88 0.88 0 1 0 18.55 9.72Z"/></svg>`,
-    speaker: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M7.6 2.5H16.4C17.84 2.5 19.0 3.66 19.0 5.1V18.9C19.0 20.34 17.84 21.5 16.4 21.5H7.6C6.16 21.5 5.0 20.34 5.0 18.9V5.1C5.0 3.66 6.16 2.5 7.6 2.5Z M12 5.05A1.55 1.55 0 1 0 12 8.15A1.55 1.55 0 1 0 12 5.05Z M12 10.7A4.1 4.1 0 1 0 12 18.9A4.1 4.1 0 1 0 12 10.7Z"/><circle cx="12" cy="14.8" r="2.0"/></svg>`,
-    other: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true"><path d="M5.5 6.5H18.5C19.88 6.5 21 7.62 21 9V15C21 16.38 19.88 17.5 18.5 17.5H5.5C4.12 17.5 3 16.38 3 15V9C3 7.62 4.12 6.5 5.5 6.5Z M7.5 10.6C6.73 10.6 6.1 11.23 6.1 12C6.1 12.77 6.73 13.4 7.5 13.4C8.27 13.4 8.9 12.77 8.9 12C8.9 11.23 8.27 10.6 7.5 10.6Z M11.4 11.0H17.2C17.64 11.0 18.0 11.36 18.0 11.8V12.2C18.0 12.64 17.64 13.0 17.2 13.0H11.4C10.96 13.0 10.6 12.64 10.6 12.2V11.8C10.6 11.36 10.96 11.0 11.4 11.0Z"/></svg>`,
+    mouse: ICONS.mouse.replace('width="20" height="20"', 'width="16" height="16"'),
+    headset: ICONS.headset.replace('width="20" height="20"', 'width="16" height="16"'),
+    earbuds: ICONS.earbuds.replace('width="20" height="20"', 'width="16" height="16"'),
+    keyboard: ICONS.keyboard.replace('width="20" height="20"', 'width="16" height="16"'),
+    gamepad: ICONS.gamepad.replace('width="20" height="20"', 'width="16" height="16"'),
+    speaker: ICONS.speaker.replace('width="20" height="20"', 'width="16" height="16"'),
+    other: ICONS.other.replace('width="20" height="20"', 'width="16" height="16"'),
   };
-  const KIND_ICONS_20 = Object.assign({}, KIND_ICONS);
-  const BUILTIN_ICON_CHOICES = [
-    ["mouse", "鼠标"],
-    ["keyboard", "键盘"],
-    ["headset", "头戴耳机"],
-    ["earbuds", "蓝牙耳机"],
-    ["gamepad", "游戏手柄"],
-    ["speaker", "蓝牙音箱"],
-  ];
-  const KIND_LABELS = { mouse: "鼠标", headset: "耳机", earbuds: "耳机", keyboard: "键盘", gamepad: "游戏手柄", speaker: "蓝牙音箱" };
+  const KIND_ICONS_20 = {
+    mouse: ICONS.mouse,
+    headset: ICONS.headset,
+    earbuds: ICONS.earbuds,
+    keyboard: ICONS.keyboard,
+    gamepad: ICONS.gamepad,
+    speaker: ICONS.speaker,
+    other: ICONS.other,
+  };
+  const _ZH_FALLBACK = {
+    "app.name": "BattDock",
+    "main.device_count": "已连接设备 · {count} 个",
+    "main.empty_title": "暂未检测到无线外设",
+    "main.empty_desc": "请确认 2.4GHz 接收器已插入或蓝牙外设已连接",
+    "main.rescan": "重新扫描",
+    "main.manual_recognize": "手动识别",
+    "main.part.left": "左耳电量",
+    "main.part.right": "右耳电量",
+    "main.part.case": "充电盒电量",
+    "status.charging": "充电中",
+    "status.full": "已充满",
+    "status.disconnected": "未连接",
+    "status.asleep": "休眠中",
+    "status.read_failed": "读取失败",
+    "status.last_pct": "上次 {pct}%",
+    "status.last_pct_time": "上次 {pct}% ({time})",
+    "badge.tier3": "电量紧急",
+    "badge.tier2": "低电量",
+    "history.trend": "电量趋势",
+    "history.last_charged": "上次充电至 {pct}% · {time}",
+    "history.range_24h": "24 小时",
+    "history.range_7d": "7 天",
+    "history.collecting": "正在积累电量记录",
+    "history.now": "现在",
+    "history.legend_discharge": "放电",
+    "history.legend_charging": "充电",
+    "history.legend_gap": "休眠断开",
+    "lang.system": "跟随系统",
+    "lang.zh_cn": "简体中文",
+    "lang.en_us": "English",
+    "dev.sort_opt_custom": "排序: 自定义",
+    "dev.sort_opt_low_battery": "排序: 低电量优先",
+    "dev.kind.mouse": "鼠标",
+    "dev.kind.keyboard": "键盘",
+    "dev.kind.headset": "头戴耳机",
+    "dev.kind.earbuds": "蓝牙耳机",
+    "dev.kind.gamepad": "游戏手柄",
+    "dev.kind.speaker": "蓝牙音箱",
+    "dev.kind.other": "其他",
+  };
+
+  function T(key, vars) {
+    const dict = appState?.i18n || _ZH_FALLBACK;
+    let tpl = dict[key];
+    if (tpl === undefined || tpl === null) tpl = _ZH_FALLBACK[key] || key;
+    if (!vars) return String(tpl);
+    return String(tpl).replace(/\{(\w+)\}/g, (_m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ""));
+  }
+
+  function applyStaticI18n(state) {
+    const lang = state?.effective_language || "zh-CN";
+    document.documentElement.lang = lang;
+    document.title = T("app.name");
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const val = T(el.dataset.i18n);
+      if (el.textContent !== val) el.textContent = val;
+    });
+    document.querySelectorAll("[data-i18n-tip]").forEach((el) => {
+      const val = T(el.dataset.i18nTip);
+      el.setAttribute("data-tip", val);
+      if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", val);
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      el.setAttribute("title", T(el.dataset.i18nTitle));
+    });
+    document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
+      el.setAttribute("placeholder", T(el.dataset.i18nPh));
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+      el.setAttribute("aria-label", T(el.dataset.i18nAria));
+    });
+  }
+
+  function getKindLabel(kind) {
+    return T(`dev.kind.${kind || "other"}`);
+  }
 
   let supKind = "all";
   let brandCatalog = null;
@@ -2425,7 +2608,16 @@
     });
   })();
 
-  // ================= 主视图卡片渲染 =================
+  // ================= 主视图卡片与原生 SVG 电量趋势手风琴 =================
+  let expandedMainDeviceId = "";
+  const mainHistoryRangeById = new Map();
+  const mainHistoryCache = new Map();
+  let _mainChartSeq = 0;
+
+  function _caretSvg() {
+    return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+  }
+
   function subBarClass(pct, chg) {
     if (pct === null || pct === undefined) return "fill-unknown";
     if (chg || pct > 30) return "fill-normal";
@@ -2438,6 +2630,12 @@
     const el = document.createElement("article");
     el.dataset.did = dev.device_id;
     el.dataset.multi = dev.sub_batteries ? "1" : "0";
+    const historySlot = `
+      <div class="main-history-collapse">
+        <div class="main-history-inner">
+          <div class="main-history-panel" onclick="event.stopPropagation()"></div>
+        </div>
+      </div>`;
     if (dev.sub_batteries) {
       el.innerHTML = `
         <div class="card-row">
@@ -2446,21 +2644,23 @@
             <div class="dev-name-line"><span class="dev-name"></span></div>
             <div class="dev-sub"></div>
           </div>
+          <span class="main-card-caret" aria-hidden="true">${_caretSvg()}</span>
         </div>
         <div class="sub-grid">
           <div class="sub-item" data-part="left">
-            <div class="sub-head"><span class="sub-ico">${ICONS.budLeft}</span><div class="sub-meta"><span class="sub-title">左耳电量</span><span class="sub-pct"></span></div></div>
+            <div class="sub-head"><span class="sub-ico">${ICONS.budLeft}</span><div class="sub-meta"><span class="sub-title">${escHtml(T("main.part.left"))}</span><span class="sub-pct"></span></div></div>
             <div class="progress-wrap"><div class="progress-fill"></div></div>
           </div>
           <div class="sub-item" data-part="right">
-            <div class="sub-head"><span class="sub-ico">${ICONS.budRight}</span><div class="sub-meta"><span class="sub-title">右耳电量</span><span class="sub-pct"></span></div></div>
+            <div class="sub-head"><span class="sub-ico">${ICONS.budRight}</span><div class="sub-meta"><span class="sub-title">${escHtml(T("main.part.right"))}</span><span class="sub-pct"></span></div></div>
             <div class="progress-wrap"><div class="progress-fill"></div></div>
           </div>
           <div class="sub-item" data-part="case">
-            <div class="sub-head"><span class="sub-ico">${ICONS.budCase}</span><div class="sub-meta"><span class="sub-title">充电盒电量</span><span class="sub-pct"></span></div></div>
+            <div class="sub-head"><span class="sub-ico">${ICONS.budCase}</span><div class="sub-meta"><span class="sub-title">${escHtml(T("main.part.case"))}</span><span class="sub-pct"></span></div></div>
             <div class="progress-wrap"><div class="progress-fill"></div></div>
           </div>
-        </div>`;
+        </div>
+        ${historySlot}`;
     } else {
       el.innerHTML = `
         <div class="card-row">
@@ -2471,7 +2671,13 @@
             <div class="progress-wrap"><div class="progress-fill"></div></div>
           </div>
           <div class="dev-right"></div>
-        </div>`;
+          <span class="main-card-caret" aria-hidden="true">${_caretSvg()}</span>
+        </div>
+        ${historySlot}`;
+    }
+    const rowEl = el.querySelector(".card-row");
+    if (rowEl) {
+      rowEl.addEventListener("click", () => toggleMainCard(dev.device_id));
     }
     return el;
   }
@@ -2490,9 +2696,301 @@
     }
   }
 
+  function _formatChartAxisTime(tsSec, rangeHours) {
+    const d = new Date(tsSec * 1000);
+    if (rangeHours > 24) {
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${m}-${day}`;
+    }
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function _formatTooltipTime(tsSec) {
+    const d = new Date(tsSec * 1000);
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${m}-${day} ${hh}:${mm}`;
+  }
+
+  function _buildHistoryChartHtml(dev, hist, rangeHours) {
+    const pct = dev.last_charged_pct;
+    const tText = dev.last_charged_time_text || hist?.last_charged_time_text || "";
+    const titleStr = (pct !== null && pct !== undefined && tText)
+      ? T("history.last_charged", { pct, time: tText })
+      : T("history.trend");
+    const didJs = JSON.stringify(dev.device_id).replace(/"/g, "&quot;");
+    const headHtml = `
+      <div class="history-head">
+        <span class="history-title">${escHtml(titleStr)}</span>
+        <div class="history-range-seg">
+          <button type="button" class="history-range-btn ${rangeHours <= 24 ? "active" : ""}" onclick="setMainHistoryRange(${didJs}, 24)">${escHtml(T("history.range_24h"))}</button>
+          <button type="button" class="history-range-btn ${rangeHours > 24 ? "active" : ""}" onclick="setMainHistoryRange(${didJs}, 168)">${escHtml(T("history.range_7d"))}</button>
+        </div>
+      </div>`;
+
+    const pts = Array.isArray(hist?.points) ? hist.points : [];
+    const validCount = Number(hist?.valid_count || 0);
+    if (validCount < 2) {
+      return `${headHtml}<div class="history-empty">${escHtml(T("history.collecting"))}</div>`;
+    }
+
+    const nowTs = Number(hist.now_ts || Date.now() / 1000);
+    const cutoffTs = Number(hist.cutoff_ts || (nowTs - rangeHours * 3600));
+    const spanSec = Math.max(60, nowTs - cutoffTs);
+    const pL = 36, pR = 628, pT = 8, pB = 92;
+    const plotW = pR - pL, plotH = pB - pT;
+    const mapX = (ts) => pL + Math.max(0, Math.min(1, (ts - cutoffTs) / spanSec)) * plotW;
+    const mapY = (v) => pB - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+
+    // 拆分活跃连续段（遇 gap 断线绝不掉到 0%），再按充/放电拆分子路径
+    const runs = [];
+    let curRun = [];
+    for (const p of pts) {
+      if (p.gap) {
+        if (curRun.length > 0) {
+          runs.push(curRun);
+          curRun = [];
+        }
+      } else if (p.pct !== null && p.pct !== undefined) {
+        curRun.push({ ts: Number(p.ts), pct: Number(p.pct), chg: Boolean(p.chg) });
+      }
+    }
+    if (curRun.length > 0) runs.push(curRun);
+
+    const gid = ++_mainChartSeq;
+    const gridColor = "var(--border-hairline)";
+    const textColor = "var(--text-muted)";
+    let gridSvg = "";
+    for (const val of [100, 50, 0]) {
+      const yy = mapY(val).toFixed(1);
+      gridSvg += `<line x1="${pL}" y1="${yy}" x2="${pR}" y2="${yy}" stroke="${gridColor}" stroke-width="1" stroke-dasharray="3 3"/>`;
+      gridSvg += `<text x="${pL - 6}" y="${(Number(yy) + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${val}%</text>`;
+    }
+
+    let xLabelsSvg = "";
+    const tickFracs = [0, 0.25, 0.5, 0.75, 1];
+    tickFracs.forEach((f, idx) => {
+      const xx = (pL + f * plotW).toFixed(1);
+      const lbl = idx === tickFracs.length - 1
+        ? T("history.now")
+        : _formatChartAxisTime(cutoffTs + f * spanSec, rangeHours);
+      const anchor = idx === 0 ? "start" : (idx === tickFracs.length - 1 ? "end" : "middle");
+      xLabelsSvg += `<text x="${xx}" y="112" text-anchor="${anchor}" fill="${textColor}" font-size="10">${escHtml(lbl)}</text>`;
+    });
+
+    let hasDis = false, hasChg = false, hasGap = false;
+    let bodySvg = "";
+    for (let rIdx = 0; rIdx < runs.length; rIdx++) {
+      const run = runs[rIdx];
+      if (rIdx > 0) {
+        hasGap = true;
+        const prevLast = runs[rIdx - 1][runs[rIdx - 1].length - 1];
+        const nextFirst = run[0];
+        const gx1 = mapX(prevLast.ts).toFixed(1);
+        const gy1 = mapY(prevLast.pct).toFixed(1);
+        const gx2 = mapX(nextFirst.ts).toFixed(1);
+        const gy2 = mapY(nextFirst.pct).toFixed(1);
+        bodySvg += `<line x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}" stroke="${textColor}" stroke-width="1.4" stroke-dasharray="4 4" opacity="0.75"/>`;
+      }
+
+      // 将连续 run 切分为同色（放电=蓝 / 充电=绿）阶梯片段
+      let spanStart = 0;
+      while (spanStart < run.length) {
+        const chgFlag = run[spanStart].chg;
+        let spanEnd = spanStart;
+        while (spanEnd + 1 < run.length && run[spanEnd + 1].chg === chgFlag) {
+          spanEnd++;
+        }
+        // 包含下一个状态切换点的 X 位置做平滑水平衔接
+        const slicePts = run.slice(spanStart, spanEnd + 1);
+        if (spanEnd + 1 < run.length) {
+          slicePts.push({ ts: run[spanEnd + 1].ts, pct: run[spanEnd].pct, chg: chgFlag, bridgeNextY: run[spanEnd + 1].pct });
+        }
+        if (slicePts.length >= 1) {
+          if (chgFlag) hasChg = true; else hasDis = true;
+          const strokeCol = chgFlag ? "#16A34A" : "#3B82F6";
+          const fillId = chgFlag ? `chgGrad_${gid}` : `disGrad_${gid}`;
+          let prevX = mapX(slicePts[0].ts);
+          let prevY = mapY(slicePts[0].pct);
+          let lineD = `M ${prevX.toFixed(1)} ${prevY.toFixed(1)}`;
+          let areaFirstX = prevX;
+          let areaLastX = prevX;
+          for (let i = 1; i < slicePts.length; i++) {
+            const nx = Math.max(prevX + (slicePts.length === 2 && Math.abs(mapX(slicePts[i].ts) - prevX) < 1.5 ? 1.5 : 0), mapX(slicePts[i].ts));
+            const ny = mapY(slicePts[i].pct);
+            lineD += ` H ${nx.toFixed(1)} V ${ny.toFixed(1)}`;
+            prevX = nx;
+            prevY = ny;
+            areaLastX = nx;
+          }
+          const areaD = `${lineD} L ${areaLastX.toFixed(1)} ${pB} L ${areaFirstX.toFixed(1)} ${pB} Z`;
+          bodySvg += `<path d="${areaD}" fill="url(#${fillId})"/>`;
+          bodySvg += `<path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+          if (slicePts[slicePts.length - 1].bridgeNextY !== undefined) {
+            const bx = areaLastX.toFixed(1);
+            const by1 = prevY.toFixed(1);
+            const by2 = mapY(slicePts[slicePts.length - 1].bridgeNextY).toFixed(1);
+            bodySvg += `<line x1="${bx}" y1="${by1}" x2="${bx}" y2="${by2}" stroke="${strokeCol}" stroke-width="2"/>`;
+          }
+        }
+        spanStart = spanEnd + 1;
+      }
+    }
+
+    const lastRun = runs[runs.length - 1];
+    const tailPt = lastRun[lastRun.length - 1];
+    const tailX = mapX(tailPt.ts).toFixed(1);
+    const tailY = mapY(tailPt.pct).toFixed(1);
+    const tailCol = tailPt.chg ? "#16A34A" : "#3B82F6";
+    bodySvg += `<circle cx="${tailX}" cy="${tailY}" r="5.5" fill="${tailCol}" opacity="0.24"/>`;
+    bodySvg += `<circle cx="${tailX}" cy="${tailY}" r="3" fill="${tailCol}"/>`;
+
+    const legendItems = [];
+    if (hasDis || (!hasDis && !hasChg)) legendItems.push(`<span class="history-legend-item"><span class="history-dot-blue"></span><span>${escHtml(T("history.legend_discharge"))}</span></span>`);
+    if (hasChg) legendItems.push(`<span class="history-legend-item"><span class="history-dot-green"></span><span>${escHtml(T("history.legend_charging"))}</span></span>`);
+    if (hasGap) legendItems.push(`<span class="history-legend-item"><span class="history-dash-line"></span><span>${escHtml(T("history.legend_gap"))}</span></span>`);
+
+    return `
+      ${headHtml}
+      <div class="history-chart-wrap">
+        <div class="history-tooltip"></div>
+        <svg class="history-svg" viewBox="0 0 640 120" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="disGrad_${gid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.30"/>
+              <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.02"/>
+            </linearGradient>
+            <linearGradient id="chgGrad_${gid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#16A34A" stop-opacity="0.30"/>
+              <stop offset="100%" stop-color="#16A34A" stop-opacity="0.02"/>
+            </linearGradient>
+          </defs>
+          ${gridSvg}
+          ${bodySvg}
+          ${xLabelsSvg}
+          <line class="history-hover-line" x1="0" y1="${pT}" x2="0" y2="${pB}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="2 2" style="display:none"/>
+          <circle class="history-hover-dot" cx="0" cy="0" r="3.2" fill="#3B82F6" style="display:none"/>
+          <rect class="history-hit" x="${pL}" y="${pT}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair"/>
+        </svg>
+      </div>
+      <div class="history-legend">${legendItems.join("")}</div>`;
+  }
+
+  function _bindHistoryHover(panelEl, hist, rangeHours) {
+    const svg = panelEl.querySelector(".history-svg");
+    const hit = panelEl.querySelector(".history-hit");
+    const tip = panelEl.querySelector(".history-tooltip");
+    const hLine = panelEl.querySelector(".history-hover-line");
+    const hDot = panelEl.querySelector(".history-hover-dot");
+    if (!svg || !hit || !tip || !hLine || !hDot) return;
+    const validPts = (hist?.points || []).filter((p) => !p.gap && p.pct !== null && p.pct !== undefined);
+    if (validPts.length < 2) return;
+    const nowTs = Number(hist.now_ts || Date.now() / 1000);
+    const cutoffTs = Number(hist.cutoff_ts || (nowTs - rangeHours * 3600));
+    const spanSec = Math.max(60, nowTs - cutoffTs);
+    const pL = 36, pR = 628, pT = 8, pB = 92;
+    const plotW = pR - pL, plotH = pB - pT;
+    const mapX = (ts) => pL + Math.max(0, Math.min(1, (ts - cutoffTs) / spanSec)) * plotW;
+    const mapY = (v) => pB - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+
+    hit.addEventListener("mousemove", (ev) => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      const svgX = ((ev.clientX - rect.left) / rect.width) * 640;
+      let best = validPts[0];
+      let bestDist = Infinity;
+      for (const p of validPts) {
+        const dist = Math.abs(mapX(Number(p.ts)) - svgX);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = p;
+        }
+      }
+      const bx = mapX(Number(best.ts));
+      const by = mapY(Number(best.pct));
+      const col = best.chg ? "#16A34A" : "#3B82F6";
+      hLine.setAttribute("x1", bx.toFixed(1));
+      hLine.setAttribute("x2", bx.toFixed(1));
+      hLine.style.display = "";
+      hDot.setAttribute("cx", bx.toFixed(1));
+      hDot.setAttribute("cy", by.toFixed(1));
+      hDot.setAttribute("fill", col);
+      hDot.style.display = "";
+
+      const statusLbl = best.chg ? T("history.legend_charging") : T("history.legend_discharge");
+      tip.textContent = `${_formatTooltipTime(Number(best.ts))} · ${best.pct}% · ${statusLbl}`;
+      const wrapRect = panelEl.querySelector(".history-chart-wrap").getBoundingClientRect();
+      const leftPx = (bx / 640) * wrapRect.width;
+      tip.classList.add("show");
+      const tipW = tip.offsetWidth || 120;
+      const clampedLeft = Math.max(4, Math.min(leftPx - tipW / 2, wrapRect.width - tipW - 4));
+      tip.style.left = `${clampedLeft}px`;
+      tip.style.top = `${Math.max(0, (by / 120) * wrapRect.height - 28)}px`;
+    });
+    hit.addEventListener("mouseleave", () => {
+      tip.classList.remove("show");
+      hLine.style.display = "none";
+      hDot.style.display = "none";
+    });
+  }
+
+  function renderMainHistoryPanel(cardEl, dev) {
+    if (!cardEl || !dev) return;
+    const panel = cardEl.querySelector(".main-history-panel");
+    if (!panel) return;
+    const rangeHours = mainHistoryRangeById.get(dev.device_id) || 24;
+    const cached = mainHistoryCache.get(dev.device_id);
+    const hist = (cached && cached.range_hours === rangeHours) ? cached.data : null;
+    panel.innerHTML = _buildHistoryChartHtml(dev, hist, rangeHours);
+    if (hist && Number(hist.valid_count || 0) >= 2) {
+      _bindHistoryHover(panel, hist, rangeHours);
+    }
+  }
+
+  function loadDeviceHistory(did, rangeHours) {
+    const fn = window.pywebview?.api?.get_device_battery_history;
+    if (typeof fn !== "function") return;
+    const rh = rangeHours || mainHistoryRangeById.get(did) || 24;
+    Promise.resolve(fn(did, rh)).then((data) => {
+      mainHistoryCache.set(did, { range_hours: rh, data: data || {} });
+      const node = cardRegistry.get(did);
+      const dev = (appState?.devices || []).find((d) => d.device_id === did);
+      if (node && dev && expandedMainDeviceId === did) {
+        renderMainHistoryPanel(node, dev);
+      }
+    }).catch(() => {});
+  }
+
+  function toggleMainCard(did) {
+    const nextDid = expandedMainDeviceId === did ? "" : did;
+    expandedMainDeviceId = nextDid;
+    for (const [id, node] of cardRegistry.entries()) {
+      node.classList.toggle("expanded", id === expandedMainDeviceId);
+    }
+    if (expandedMainDeviceId) {
+      const node = cardRegistry.get(expandedMainDeviceId);
+      const dev = (appState?.devices || []).find((d) => d.device_id === expandedMainDeviceId);
+      if (node && dev) renderMainHistoryPanel(node, dev);
+      loadDeviceHistory(expandedMainDeviceId, mainHistoryRangeById.get(expandedMainDeviceId) || 24);
+    }
+  }
+
+  function setMainHistoryRange(did, hours) {
+    const rh = Number(hours) > 24 ? 168 : 24;
+    mainHistoryRangeById.set(did, rh);
+    const node = cardRegistry.get(did);
+    const dev = (appState?.devices || []).find((d) => d.device_id === did);
+    if (node && dev) renderMainHistoryPanel(node, dev);
+    loadDeviceHistory(did, rh);
+  }
+
   function patchCardElement(el, dev) {
     const lvl = dev.alert_level || "normal";
-    el.className = `device-card level-${lvl}`;
+    const isExp = expandedMainDeviceId === dev.device_id;
+    el.className = `device-card level-${lvl}${isExp ? " expanded" : ""}`;
     const dispName = dev.display_name || dev.name || "";
     const origName = dev.original_name || dispName;
     const nameEl = el.querySelector(".dev-name");
@@ -2512,18 +3010,29 @@
     const hasPct = livePct !== null && livePct !== undefined;
     const fullyCharged = !retainedBattery && (dev.full || (dev.charging && hasPct && livePct >= 100));
     const isCharging = dev.connected && !dev.asleep && !isStale && !retainedBattery && dev.charging && !fullyCharged;
-    const chargeStatus = `<span class="chg-inline${isCharging ? " is-charging" : ""}">${ICONS.bolt}<span>${fullyCharged ? "已充满" : "充电中"}</span></span>`;
+    const chargeStatus = `<span class="chg-inline${isCharging ? " is-charging" : ""}">${ICONS.bolt}<span>${escHtml(fullyCharged ? T("status.full") : T("status.charging"))}</span></span>`;
 
     if (dev.sub_batteries) {
+      const partTitles = {
+        left: T("main.part.left"),
+        right: T("main.part.right"),
+        case: T("main.part.case"),
+      };
+      ["left", "right", "case"].forEach((pk) => {
+        const tEl = el.querySelector(`.sub-item[data-part="${pk}"] .sub-title`);
+        if (tEl && tEl.textContent !== partTitles[pk]) tEl.textContent = partTitles[pk];
+      });
       let subHtml = "";
       if (isCharging || (!isStale && !retainedBattery && dev.connected && !dev.asleep && fullyCharged)) {
         subHtml = conn ? `<span>${conn}</span><span>·</span>${chargeStatus}` : chargeStatus;
       } else if (!dev.connected) {
-        subHtml = conn ? `<span>${conn}</span><span>·</span><span>未连接</span>` : `<span>未连接</span>`;
+        const disLbl = escHtml(T("status.disconnected"));
+        subHtml = conn ? `<span>${conn}</span><span>·</span><span>${disLbl}</span>` : `<span>${disLbl}</span>`;
       } else if (retainedSleep) {
-        subHtml = conn ? `<span>${conn}</span><span>·</span><span>休眠中</span>` : `<span>休眠中</span>`;
+        const slpLbl = escHtml(T("status.asleep"));
+        subHtml = conn ? `<span>${conn}</span><span>·</span><span>${slpLbl}</span>` : `<span>${slpLbl}</span>`;
       } else if (isStale) {
-        const staleLabel = dev.asleep ? "休眠中" : "读取失败";
+        const staleLabel = escHtml(dev.asleep ? T("status.asleep") : T("status.read_failed"));
         subHtml = conn ? `<span>${conn}</span><span>·</span><span>${staleLabel}</span>` : `<span>${staleLabel}</span>`;
       } else if (conn) {
         subHtml = `<span>${conn}</span>`;
@@ -2555,23 +3064,26 @@
         const nextW = `${known ? Math.max(0, Math.min(100, pct)) : 0}%`;
         if (fill.style.width !== nextW) fill.style.width = nextW;
       });
+      if (isExp) renderMainHistoryPanel(el, dev);
       return;
     }
 
     let statePart = "";
-    if (!dev.connected) statePart = `<span>未连接</span>`;
-    else if (dev.asleep) statePart = `<span>休眠中</span>`;
+    if (!dev.connected) statePart = `<span>${escHtml(T("status.disconnected"))}</span>`;
+    else if (dev.asleep) statePart = `<span>${escHtml(T("status.asleep"))}</span>`;
     else if (retainedBattery && (dev.stale || !dev.online)) statePart = "";
     else if (dev.battery_status_text) statePart = `<span>${escHtml(dev.battery_status_text)}</span>`;
-    else if (isStale) statePart = `<span>${escHtml(dev.status_detail || "读取失败")}</span>`;
+    else if (isStale) statePart = `<span>${escHtml(dev.status_detail || T("status.read_failed"))}</span>`;
     else if (fullyCharged || isCharging) statePart = chargeStatus;
-    else if (!dev.online && !hasPct) statePart = `<span>未连接</span>`;
+    else if (!dev.online && !hasPct) statePart = `<span>${escHtml(T("status.disconnected"))}</span>`;
 
     if (isStale && !retainedBattery && dev.percent !== null && dev.percent !== undefined) {
-      const refTime = dev.last_success_str ? ` (${escHtml(dev.last_success_str)})` : "";
+      const lastTxt = dev.last_success_str
+        ? T("status.last_pct_time", { pct: dev.percent, time: dev.last_success_str })
+        : T("status.last_pct", { pct: dev.percent });
       statePart = statePart
-        ? `${statePart}<span>·</span><span class="tabular-nums">上次 ${dev.percent}%${refTime}</span>`
-        : `<span class="tabular-nums">上次 ${dev.percent}%${refTime}</span>`;
+        ? `${statePart}<span>·</span><span class="tabular-nums">${escHtml(lastTxt)}</span>`
+        : `<span class="tabular-nums">${escHtml(lastTxt)}</span>`;
     }
 
     const subHtml = conn && statePart
@@ -2593,9 +3105,9 @@
     if (!hasPct) {
       rightHtml = `<span class="dev-pct muted">—</span>`;
     } else if (lvl === "tier3") {
-      rightHtml = `<span style="color:var(--crit-pct-text);display:inline-flex">${ICONS.lowBat}</span><span class="status-pill crit">电量紧急</span><span class="dev-pct crit">${livePct}%</span>`;
+      rightHtml = `<span style="color:var(--crit-pct-text);display:inline-flex">${ICONS.lowBat}</span><span class="status-pill crit">${escHtml(T("badge.tier3"))}</span><span class="dev-pct crit">${livePct}%</span>`;
     } else if (lvl === "tier2") {
-      rightHtml = `<span style="color:var(--warn-pct-text);display:inline-flex">${ICONS.lowBat}</span><span class="status-pill warn">低电量</span><span class="dev-pct warn">${livePct}%</span>`;
+      rightHtml = `<span style="color:var(--warn-pct-text);display:inline-flex">${ICONS.lowBat}</span><span class="status-pill warn">${escHtml(T("badge.tier2"))}</span><span class="dev-pct warn">${livePct}%</span>`;
     } else if (isCharging) {
       rightHtml = `<span class="dev-pct is-charging">${ICONS.bolt}<span>${livePct}%</span></span>`;
     } else {
@@ -2606,6 +3118,7 @@
       rightEl.innerHTML = rightHtml;
       rightEl.dataset.sig = rightHtml;
     }
+    if (isExp) renderMainHistoryPanel(el, dev);
   }
 
   function renderMainView(state) {
@@ -2616,28 +3129,30 @@
     const devs = state.devices || [];
     const metaEl = document.querySelector(".section-meta");
     if (metaEl) metaEl.style.display = devs.length === 0 ? "none" : "";
-    document.getElementById("deviceCountText").textContent = `已连接设备 · ${devs.length} 个`;
+    document.getElementById("deviceCountText").textContent = T("main.device_count", { count: devs.length });
 
     const listEl = document.getElementById("deviceList");
     listEl.classList.toggle("is-empty", devs.length === 0);
     if (devs.length === 0) {
+      expandedMainDeviceId = "";
       cardRegistry.clear();
-      if (!listEl.querySelector(".empty-state")) {
-        listEl.innerHTML = `
-          <div class="empty-state">
-            <div class="empty-ico">${ICONS.mouse}</div>
-            <div class="empty-title">暂未检测到无线外设</div>
-            <div class="empty-desc">请确认 2.4GHz 接收器已插入或蓝牙外设已连接</div>
-            <div class="empty-actions">
-              <button class="btn" onclick="refreshNow()">重新扫描</button>
-              <button type="button" class="empty-link-btn" onclick="openManualRecognizeFromMain()">手动识别</button>
-            </div>
-          </div>`;
-      }
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-ico">${ICONS.mouse}</div>
+          <div class="empty-title">${escHtml(T("main.empty_title"))}</div>
+          <div class="empty-desc">${escHtml(T("main.empty_desc"))}</div>
+          <div class="empty-actions">
+            <button class="btn" onclick="refreshNow()">${escHtml(T("main.rescan"))}</button>
+            <button type="button" class="empty-link-btn" onclick="openManualRecognizeFromMain()">${escHtml(T("main.manual_recognize"))}</button>
+          </div>
+        </div>`;
     } else {
       const empty = listEl.querySelector(".empty-state");
       if (empty) empty.remove();
       const aliveIds = new Set(devs.map((d) => d.device_id));
+      if (expandedMainDeviceId && !aliveIds.has(expandedMainDeviceId)) {
+        expandedMainDeviceId = "";
+      }
       for (const [id, node] of cardRegistry.entries()) {
         if (!aliveIds.has(id)) {
           node.remove();
@@ -2657,6 +3172,9 @@
           listEl.insertBefore(node, listEl.children[idx] || null);
         }
       });
+      if (expandedMainDeviceId) {
+        loadDeviceHistory(expandedMainDeviceId, mainHistoryRangeById.get(expandedMainDeviceId) || 24);
+      }
     }
 
     // 按需显示轻量提示条（仅在发现更新或手动暂停监控时显示，平时零多余信息）
@@ -2669,11 +3187,11 @@
     if (updBar && updText) {
       updBar.classList.toggle("show", showUpd);
       if (updDismiss) updDismiss.style.display = busy ? "none" : "";
-      if (upd.status === "downloading") updText.textContent = `正在下载更新… ${upd.progress || 0}%`;
-      else if (upd.status === "verifying") updText.textContent = "正在校验更新文件…";
-      else if (upd.status === "preparing") updText.textContent = "正在准备安装更新…";
-      else if (upd.status === "restarting") updText.textContent = "正在重启软件…";
-      else if (upd.latest_version) updText.textContent = `发现新版本 v${upd.latest_version}`;
+      if (upd.status === "downloading") updText.textContent = T("upd.downloading_pct", { pct: upd.progress || 0 });
+      else if (upd.status === "verifying") updText.textContent = T("upd.verifying_msg");
+      else if (upd.status === "preparing") updText.textContent = T("upd.preparing_msg");
+      else if (upd.status === "restarting") updText.textContent = T("upd.restarting_msg");
+      else if (upd.latest_version) updText.textContent = `${T("main.found_update")} v${upd.latest_version}`;
     }
 
     if (state.auto_monitor) pausedNoticeDismissed = false;
@@ -2783,6 +3301,7 @@
     if (shell) shell.classList.toggle("maximized", Boolean(state.main_maximized));
     document.documentElement.classList.toggle("win-maximized", Boolean(state.main_maximized));
 
+    applyStaticI18n(state);
     renderMainView(state);
     applySettingsState(state);
   }
@@ -2990,8 +3509,8 @@
     const reqId = ++brandCatalogReqId;
     const wrap = document.getElementById("brandAccordion");
     const sumEl = document.getElementById("supSummaryText");
-    if (sumEl) sumEl.textContent = "加载中…";
-    if (wrap) wrap.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--text-secondary);font-size:13px">正在加载支持设备清单…</div>`;
+    if (sumEl) sumEl.textContent = T("sup.loading");
+    if (wrap) wrap.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--text-secondary);font-size:13px">${escHtml(T("sup.loading"))}</div>`;
 
     const loader = window.pywebview?.api?.get_supported_devices_catalog;
     if (typeof loader === "function") {
@@ -3049,6 +3568,7 @@
     const groupsHtml = [];
     let totalMatchedCount = 0;
     const catalog = Array.isArray(brandCatalog) ? brandCatalog : [];
+    const isEn = (appState?.effective_language || "zh-CN") === "en-US";
 
     for (const grp of catalog) {
       const brandMatch = q && grp.brand.toLowerCase().includes(q);
@@ -3056,7 +3576,7 @@
         const itemKind = it.kind === "earbuds" ? "headset" : it.kind;
         if (supKind !== "all" && itemKind !== supKind) return false;
         if (!q || brandMatch) return true;
-        return (it.name + " " + it.conn + " " + (KIND_LABELS[it.kind] || "")).toLowerCase().includes(q);
+        return (it.name + " " + it.conn + " " + getKindLabel(it.kind)).toLowerCase().includes(q);
       });
       if (matchedItems.length === 0) continue;
       totalMatchedCount += matchedItems.length;
@@ -3068,7 +3588,7 @@
           <button type="button" class="brand-trigger" onclick="toggleBrand('${esc(grp.brand)}', this.parentElement)">
             <div class="brand-head-left">
               <span class="brand-name">${esc(grp.brand)}</span>
-              <span class="brand-count">${matchedItems.length} 项</span>
+              <span class="brand-count">${isEn ? matchedItems.length : `${matchedItems.length} 项`}</span>
             </div>
             <span class="brand-chevron">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -3083,7 +3603,7 @@
                     <span class="model-name" title="${esc(it.name)}">${esc(it.name)}</span>
                   </div>
                   <div class="model-meta">
-                    <span class="neutral-pill">${KIND_LABELS[it.kind] || "外设"}</span>
+                    <span class="neutral-pill">${esc(getKindLabel(it.kind))}</span>
                     <span class="neutral-pill">${esc(it.conn)}</span>
                   </div>
                 </div>`).join("")}
@@ -3093,9 +3613,9 @@
     }
 
     const sumEl = document.getElementById("supSummaryText");
-    if (sumEl) sumEl.textContent = `共 ${totalMatchedCount} 项`;
+    if (sumEl) sumEl.textContent = isEn ? `${totalMatchedCount} entries` : `共 ${totalMatchedCount} 项`;
     if (groupsHtml.length === 0) {
-      wrap.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--text-secondary);font-size:13px">未找到匹配「${esc(q)}」的品牌或设备型号。</div>`;
+      wrap.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--text-secondary);font-size:13px">${escHtml(T("sup.empty"))}</div>`;
     } else {
       wrap.innerHTML = groupsHtml.join("");
     }
@@ -3138,29 +3658,6 @@
 
   const expandedDeviceIds = new Set();
   let deviceMgrInitialized = false;
-  let activeDragCleanup = null;
-  let isDeviceDragging = false;
-  let pendingDeviceMgrData = null;
-
-  function _computeDeviceReorderTarget(snapshots, fromIdx, pointerY) {
-    // 严格按静止卡片垂直中线 (top + height / 2) 计算精确插入槽位，彻底消除 DOM 交换导致的连环跳顶/跳底
-    const others = [];
-    for (let i = 0; i < snapshots.length; i++) {
-      if (i !== fromIdx) others.push(snapshots[i]);
-    }
-    let insertIdx = others.length;
-    for (let i = 0; i < others.length; i++) {
-      if (pointerY < others[i].midY) {
-        insertIdx = i;
-        break;
-      }
-    }
-    const dragged = snapshots[fromIdx];
-    const newIds = others.map((item) => item.did);
-    newIds.splice(insertIdx, 0, dragged.did);
-    const changed = newIds.some((id, idx) => id !== snapshots[idx].did);
-    return { insertIdx, others, newIds, changed };
-  }
 
   function _getGlobalTierSnapshot() {
     const rules = appState?.config?.tier_rules || [];
@@ -3218,163 +3715,16 @@
   }
 
   function toggleDeviceCard(did) {
-    if (isDeviceDragging) return;
     if (expandedDeviceIds.has(did)) expandedDeviceIds.delete(did);
     else expandedDeviceIds.add(did);
     const card = document.querySelector(`.dev-mgr-card[data-did="${CSS.escape(did)}"]`);
     if (card) card.classList.toggle("expanded", expandedDeviceIds.has(did));
   }
 
-  function _bindDeviceDragHandles(listEl) {
-    if (activeDragCleanup) {
-      activeDragCleanup();
-      activeDragCleanup = null;
-    }
-    const handles = listEl.querySelectorAll(".dev-drag-handle");
-    if (handles.length < 2) return;
-
-    const dropLine = listEl.querySelector(".dev-drop-line");
-
-    handles.forEach((handle) => {
-      handle.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0 || isDeviceDragging) return;
-        e.preventDefault();
-        e.stopPropagation();
-
-        const card = handle.closest(".dev-mgr-card");
-        if (!card) return;
-        const siblings = Array.from(listEl.querySelectorAll(".dev-mgr-card"));
-        const fromIdx = siblings.indexOf(card);
-        if (fromIdx < 0 || siblings.length < 2) return;
-
-        // 统一计算 body.style.zoom 与 getBoundingClientRect() 坐标换算比例，兼容 Win10/11 任意 DPI 与界面缩放
-        const zoomVal = Math.max(0.5, parseFloat(document.documentElement.style.getPropertyValue("--ui-zoom")) || 1);
-        const hRect = handle.getBoundingClientRect();
-        let coordScale = 1;
-        if (!(e.clientY >= hRect.top - 6 && e.clientY <= hRect.bottom + 6)) {
-          const scaledY = e.clientY / zoomVal;
-          if (scaledY >= hRect.top - 6 && scaledY <= hRect.bottom + 6) {
-            coordScale = 1 / zoomVal;
-          }
-        }
-
-        const listRect = listEl.getBoundingClientRect();
-        const snapshots = siblings.map((el) => {
-          const r = el.getBoundingClientRect();
-          return {
-            el,
-            did: el.dataset.did || "",
-            top: r.top,
-            bottom: r.bottom,
-            height: r.height,
-            midY: r.top + r.height / 2,
-          };
-        });
-
-        const startClientY = e.clientY;
-        const pointerId = e.pointerId;
-        let moved = false;
-        let latestResult = null;
-
-        // 拖拽期冻结后台轮询触发的列表重渲染，防止 DOM 重建丢失目标
-        closeIconPicker();
-        isDeviceDragging = true;
-        card.classList.add("dragging");
-        try { handle.setPointerCapture(pointerId); } catch (_) {}
-
-        const updateDropIndicator = (res) => {
-          if (!dropLine) return;
-          if (!res || !res.changed || !moved) {
-            dropLine.classList.remove("show");
-            return;
-          }
-          let lineRectY = 0;
-          if (res.insertIdx === 0) {
-            lineRectY = res.others[0].top - 4;
-          } else if (res.insertIdx >= res.others.length) {
-            lineRectY = res.others[res.others.length - 1].bottom + 4;
-          } else {
-            const prevItem = res.others[res.insertIdx - 1];
-            const nextItem = res.others[res.insertIdx];
-            lineRectY = (prevItem.bottom + nextItem.top) / 2;
-          }
-          const relTop = Math.max(-2, (lineRectY - listRect.top) / (coordScale === 1 ? zoomVal : 1));
-          dropLine.style.top = `${relTop}px`;
-          dropLine.classList.add("show");
-        };
-
-        const onMove = (ev) => {
-          ev.preventDefault();
-          const dy = ev.clientY - startClientY;
-          if (Math.abs(dy) > 3) moved = true;
-          card.style.transform = `translateY(${dy / zoomVal}px)`;
-          const pointerInRectY = ev.clientY * coordScale;
-          latestResult = _computeDeviceReorderTarget(snapshots, fromIdx, pointerInRectY);
-          updateDropIndicator(latestResult);
-        };
-
-        let finished = false;
-        const finish = (ev) => {
-          if (finished) return;
-          finished = true;
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", finish);
-          window.removeEventListener("pointercancel", finish);
-          handle.removeEventListener("lostpointercapture", finish);
-          activeDragCleanup = null;
-          isDeviceDragging = false;
-
-          try {
-            if (handle.hasPointerCapture && handle.hasPointerCapture(pointerId)) {
-              handle.releasePointerCapture(pointerId);
-            }
-          } catch (_) {}
-
-          if (dropLine) dropLine.classList.remove("show");
-          card.classList.remove("dragging");
-          card.style.transform = "";
-          card.style.transition = "";
-
-          const isCancel = Boolean(ev && ev.type === "pointercancel");
-          if (!isCancel && moved && latestResult && latestResult.changed && latestResult.newIds.length > 1) {
-            // 先立即按新顺序重排 DOM 提供零延迟反馈，再持久化到 config.json 并同步全局窗口
-            const byId = new Map(snapshots.map((s) => [s.did, s.el]));
-            latestResult.newIds.forEach((id) => {
-              const el = byId.get(id);
-              if (el) listEl.appendChild(el);
-            });
-            pendingDeviceMgrData = null;
-            const promise = window.pywebview?.api?.reorder_devices(latestResult.newIds);
-            if (promise && typeof promise.then === "function") {
-              promise.then((st) => {
-                if (st) applyState(st);
-              });
-            }
-            showToast("设备显示顺序已保存");
-          } else if (pendingDeviceMgrData !== null) {
-            const deferred = pendingDeviceMgrData;
-            pendingDeviceMgrData = null;
-            renderDeviceManager(deferred);
-          }
-        };
-
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", finish);
-        window.addEventListener("pointercancel", finish);
-        handle.addEventListener("lostpointercapture", finish);
-        activeDragCleanup = () => finish({ type: "pointercancel" });
-      });
-    });
-  }
-
   function renderDeviceManager(allDevices) {
-    if (isDeviceDragging) {
-      pendingDeviceMgrData = allDevices;
-      return;
-    }
     const wrap = document.getElementById("deviceMgrList");
     if (!allDevices || allDevices.length === 0) {
-      wrap.innerHTML = `<div style="padding:18px 4px;color:var(--text-secondary);font-size:13px">当前未检测到已连接的无线外设。插入 2.4GHz 接收器或连接蓝牙设备后将自动显示在此处。</div>`;
+      wrap.innerHTML = `<div style="padding:18px 4px;color:var(--text-secondary);font-size:13px">${escHtml(T("dev.empty"))}</div>`;
       return;
     }
 
@@ -3396,15 +3746,9 @@
       if (k.startsWith("cs-dev-tier-")) delete cselectInstances[k];
     });
 
-    const multi = allDevices.length > 1;
-    const hintHtml = multi
-      ? `<div class="dev-mgr-hint">拖拽左侧手柄调整顺序，点击图标更换样式</div>`
-      : "";
-
-    const dragHandleSvg = `<svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="3.5" r="1.25"/><circle cx="8.5" cy="3.5" r="1.25"/><circle cx="3.5" cy="8" r="1.25"/><circle cx="8.5" cy="8" r="1.25"/><circle cx="3.5" cy="12.5" r="1.25"/><circle cx="8.5" cy="12.5" r="1.25"/></svg>`;
+    const sortMode = appState?.config?.device_sort_mode || "custom";
+    const showOrderRow = allDevices.length > 1 && sortMode !== "low_battery";
     const chevronSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
-    const moveUpSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>`;
-    const moveDownSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 
     const pendingDevSelects = [];
     const cardsHtml = allDevices.map((d, devIdx) => {
@@ -3417,19 +3761,18 @@
       const isExpanded = expandedDeviceIds.has(d.device_id);
       const did = esc(d.device_id);
       const didJs = JSON.stringify(d.device_id).replace(/"/g, "&quot;");
-      const fullTitle = d.display_name || d.original_name || "未命名设备";
-      const subText = d.subtitle || (d.connected ? "已连接" : "未连接");
+      const fullTitle = d.display_name || d.original_name || T("dev.unnamed");
+      const subText = d.subtitle || (d.connected ? T("dev.connected") : T("status.disconnected"));
       const statusPills = [
-        d.manual_rule_id ? `<span class="dev-status-tag">手动添加</span>` : "",
-        !isVisible ? `<span class="dev-status-tag">已隐藏</span>` : "",
-        !isMonitorOn ? `<span class="dev-status-tag">已暂停监控</span>` : "",
+        d.manual_rule_id ? `<span class="dev-status-tag">${escHtml(T("dev.tag_manual"))}</span>` : "",
+        !isVisible ? `<span class="dev-status-tag">${escHtml(T("dev.tag_hidden"))}</span>` : "",
+        !isMonitorOn ? `<span class="dev-status-tag">${escHtml(T("dev.tag_paused"))}</span>` : "",
       ].filter(Boolean).join("");
 
-      // 与「设置 → 电量提醒」完全一致的三级文案、下拉选项和独立开关
       const tierMeta = [
-        { idx: 0, dot: "yellow", label: "一级预警" },
-        { idx: 1, dot: "orange", label: "二级偏低" },
-        { idx: 2, dot: "red", label: "三级紧急" },
+        { idx: 0, dot: "yellow", label: T("alerts.tier1") },
+        { idx: 1, dot: "orange", label: T("alerts.tier2") },
+        { idx: 2, dot: "red", label: T("alerts.tier3") },
       ];
 
       let customTiersHtml = "";
@@ -3439,10 +3782,10 @@
           pendingDevSelects.push({ selId, did: d.device_id, idx: m.idx, value: tiers[m.idx] });
           return `
             <div class="row">
-              <div class="row-left"><span class="tier-dot ${m.dot}"></span><span class="row-label" style="font-size:12.5px">${m.label}</span></div>
+              <div class="row-left"><span class="tier-dot ${m.dot}"></span><span class="row-label" style="font-size:12.5px">${escHtml(m.label)}</span></div>
               <div class="row-right">
                 <div id="${selId}" class="cselect cselect-tier"></div>
-                <button type="button" class="toggle ${tierStates[m.idx] ? "on" : ""}" aria-label="${m.label}开关" onclick="toggleDevTierRule(${didJs}, ${m.idx})"><span class="toggle-knob"></span></button>
+                <button type="button" class="toggle ${tierStates[m.idx] ? "on" : ""}" aria-label="${escHtml(m.label)}" onclick="toggleDevTierRule(${didJs}, ${m.idx})"><span class="toggle-knob"></span></button>
               </div>
             </div>`;
         }).join("");
@@ -3453,12 +3796,21 @@
         ? `<img class="custom-dev-img" src="${esc(d.custom_icon_url)}" alt="">`
         : (KIND_ICONS[d.icon_kind || d.kind] || KIND_ICONS.other);
 
+      const orderRowHtml = showOrderRow ? `
+        <div class="row dev-order-row">
+          <div class="row-text"><span class="row-label">${escHtml(T("dev.display_order"))}</span></div>
+          <div class="dev-order-btns">
+            <button type="button" class="btn btn-sm dev-sort-btn" ${devIdx === 0 ? "disabled" : ""} onclick="pinDevTop(${didJs})">${escHtml(T("dev.pin_top"))}</button>
+            <button type="button" class="btn btn-sm dev-sort-btn" ${devIdx === 0 ? "disabled" : ""} onclick="moveDev(${didJs}, -1)">${escHtml(T("dev.move_up"))}</button>
+            <button type="button" class="btn btn-sm dev-sort-btn" ${devIdx === allDevices.length - 1 ? "disabled" : ""} onclick="moveDev(${didJs}, 1)">${escHtml(T("dev.move_down"))}</button>
+          </div>
+        </div>` : "";
+
       return `
         <div class="dev-mgr-card ${isExpanded ? "expanded" : ""}" data-did="${did}">
           <div class="dev-mgr-head" onclick="toggleDeviceCard(${didJs})">
             <div class="dev-mgr-head-left">
-              ${multi ? `<button class="dev-drag-handle" title="按住上下拖拽调整顺序" onclick="event.stopPropagation()" onkeydown="handleDevKeySort(event, ${didJs})">${dragHandleSvg}</button>` : ""}
-              <button type="button" class="dev-mgr-icon dev-mgr-icon-btn" title="更换设备图标" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();openIconPicker(event, ${didJs})">${devIconHtml}</button>
+              <button type="button" class="dev-mgr-icon dev-mgr-icon-btn" title="${escHtml(T("dev.tip_change_icon"))}" onclick="event.stopPropagation();openIconPicker(event, ${didJs})">${devIconHtml}</button>
               <div class="dev-mgr-title-wrap">
                 <div class="dev-mgr-name-row">
                   <span class="dev-mgr-name" title="${esc(fullTitle)}">${esc(fullTitle)}</span>
@@ -3468,33 +3820,33 @@
               </div>
             </div>
             <div class="dev-head-actions">
-              ${multi ? `<button class="dev-move-btn" title="上移一位" ${devIdx === 0 ? "disabled" : ""} onclick="event.stopPropagation();moveDev(${didJs}, -1)">${moveUpSvg}</button><button class="dev-move-btn" title="下移一位" ${devIdx === allDevices.length - 1 ? "disabled" : ""} onclick="event.stopPropagation();moveDev(${didJs}, 1)">${moveDownSvg}</button>` : ""}
-              <button class="dev-expand-btn" title="${isExpanded ? "收起设置" : "展开设置"}" onclick="event.stopPropagation();toggleDeviceCard(${didJs})">${chevronSvg}</button>
+              <button class="dev-expand-btn" title="${escHtml(isExpanded ? T("dev.tip_collapse") : T("dev.tip_expand"))}" onclick="event.stopPropagation();toggleDeviceCard(${didJs})">${chevronSvg}</button>
             </div>
           </div>
           <div class="dev-mgr-collapse">
             <div class="dev-mgr-collapse-inner">
               <div class="dev-mgr-body">
                 <div class="row">
-                  <div class="row-text"><span class="row-label">自定义名称</span></div>
-                  <input class="input" style="width:210px" placeholder="${esc(d.original_name || "留空使用默认名称")}" value="${esc(pref.alias || "")}" onchange="updateDevPref(${didJs}, { alias: this.value })" onkeydown="if(event.key==='Enter'){this.blur();}" />
+                  <div class="row-text"><span class="row-label">${escHtml(T("dev.custom_name"))}</span></div>
+                  <input class="input" style="width:210px" placeholder="${esc(d.original_name || T("dev.custom_name_ph"))}" value="${esc(pref.alias || "")}" onchange="updateDevPref(${didJs}, { alias: this.value })" onkeydown="if(event.key==='Enter'){this.blur();}" />
                 </div>
                 <div class="row">
-                  <div class="row-text"><span class="row-label">在主窗口显示</span></div>
+                  <div class="row-text"><span class="row-label">${escHtml(T("dev.show_in_main"))}</span></div>
                   <button class="toggle ${isVisible ? "on" : ""}" onclick="updateDevPref(${didJs}, { hidden: ${isVisible} })"><span class="toggle-knob"></span></button>
                 </div>
                 <div class="row">
-                  <div class="row-text"><span class="row-label">独立提醒阈值</span></div>
+                  <div class="row-text"><span class="row-label">${escHtml(T("dev.custom_tiers"))}</span></div>
                   <div class="seg-group">
-                    <button class="seg-btn ${!customOn ? "active" : ""}" onclick="updateDevPref(${didJs}, { custom_tiers_enabled: false })">跟随全局</button>
-                    <button class="seg-btn ${customOn ? "active" : ""}" onclick="enableDevCustomTiers(${didJs})">自定义</button>
+                    <button class="seg-btn ${!customOn ? "active" : ""}" onclick="updateDevPref(${didJs}, { custom_tiers_enabled: false })">${escHtml(T("dev.follow_global"))}</button>
+                    <button class="seg-btn ${customOn ? "active" : ""}" onclick="enableDevCustomTiers(${didJs})">${escHtml(T("dev.custom"))}</button>
                   </div>
                 </div>
                 ${customTiersHtml}
+                ${orderRowHtml}
                 ${d.manual_rule_id ? `
                 <div class="row">
-                  <div class="row-text"><span class="row-label">手动识别绑定</span></div>
-                  <button class="btn btn-sm btn-danger-ghost" onclick="removeManualBinding(${didJs})">移除绑定</button>
+                  <div class="row-text"><span class="row-label">${escHtml(T("dev.manual_binding"))}</span></div>
+                  <button class="btn btn-sm btn-danger-ghost" onclick="removeManualBinding(${didJs})">${escHtml(T("dev.remove_binding"))}</button>
                 </div>` : ""}
               </div>
             </div>
@@ -3502,15 +3854,11 @@
         </div>`;
     }).join("");
 
-    wrap.innerHTML = `${hintHtml}<div class="dev-mgr-list"><div class="dev-drop-line" aria-hidden="true"></div>${cardsHtml}</div>`;
+    wrap.innerHTML = `<div class="dev-mgr-list">${cardsHtml}</div>`;
     pendingDevSelects.forEach(({ selId, did, idx, value }) => {
       initCustomSelect(selId, buildTierSelectOptions(idx, value), (v) => updateDevTier(did, idx, Number(v)));
       setCustomSelectValue(selId, String(value));
     });
-    const listEl = wrap.querySelector(".dev-mgr-list");
-    if (listEl && multi) {
-      _bindDeviceDragHandles(listEl);
-    }
   }
 
   function applySettingsState(state) {
@@ -3531,17 +3879,28 @@
     setSw("sw-closeTray", cfg.close_to_tray);
     const pollSec = cfg.poll_interval_sec || 25;
     const basePolls = [
-      { value: "10", label: "10 秒" },
-      { value: "15", label: "15 秒" },
-      { value: "25", label: "25 秒（推荐）" },
-      { value: "30", label: "30 秒" },
-      { value: "60", label: "60 秒" },
-      { value: "120", label: "120 秒" },
+      { value: "10", label: T("poll.10") },
+      { value: "15", label: T("poll.15") },
+      { value: "25", label: T("poll.25_rec") },
+      { value: "30", label: T("poll.30") },
+      { value: "60", label: T("poll.60") },
+      { value: "120", label: T("poll.120") },
     ];
     if (!basePolls.some((o) => o.value === String(pollSec))) {
-      basePolls.push({ value: String(pollSec), label: `${pollSec} 秒` });
+      basePolls.push({ value: String(pollSec), label: T("poll.n_sec", { sec: pollSec }) });
     }
     setCustomSelectOptions("cs-poll", basePolls, String(pollSec));
+
+    setCustomSelectOptions("cs-language", [
+      { value: "system", label: T("lang.system") },
+      { value: "zh-CN", label: T("lang.zh_cn") },
+      { value: "en-US", label: T("lang.en_us") },
+    ], String(cfg.language || "system"));
+
+    setCustomSelectOptions("cs-devSort", [
+      { value: "custom", label: T("dev.sort_opt_custom") },
+      { value: "low_battery", label: T("dev.sort_opt_low_battery") },
+    ], String(cfg.device_sort_mode || "custom"));
 
     // 电量提醒（正式打包版自动隐藏测试提醒按钮，仅保留提示音试听）
     const btnTestAlert = document.getElementById("btnTestAlert");
@@ -3562,13 +3921,26 @@
     setSw("sw-popup", cfg.popup_alert_enabled);
     setSw("sw-winNotify", cfg.windows_notify_enabled);
     setSw("sw-sound", cfg.sound_enabled);
-    setCustomSelectValue("cs-sound", cfg.sound_name === "exclamation" ? "exclamation" : "asterisk");
+    setCustomSelectOptions("cs-sound", [
+      { value: "asterisk", label: T("alerts.sound_soft") },
+      { value: "exclamation", label: T("alerts.sound_alert") },
+    ], cfg.sound_name === "exclamation" ? "exclamation" : "asterisk");
     setSw("sw-repeat", cfg.repeat_alert_enabled);
-    setCustomSelectValue("cs-repeat", String(cfg.repeat_interval_min || 10));
+    setCustomSelectOptions("cs-repeat", [
+      { value: "5", label: T("alerts.min", { n: 5 }) },
+      { value: "10", label: T("alerts.min", { n: 10 }) },
+      { value: "15", label: T("alerts.min", { n: 15 }) },
+      { value: "30", label: T("alerts.min", { n: 30 }) },
+    ], String(cfg.repeat_interval_min || 10));
 
     // 外观
     setSeg("seg-theme", cfg.theme || "system");
-    setCustomSelectValue("cs-scale", String(cfg.ui_scale || 100));
+    setCustomSelectOptions("cs-scale", [
+      { value: "90", label: "90%" },
+      { value: "100", label: T("app.scale_default") },
+      { value: "110", label: "110%" },
+      { value: "125", label: "125%" },
+    ], String(cfg.ui_scale || 100));
     setSw("sw-taskbarStrip", Boolean(cfg.taskbar_strip_enabled));
     setSeg("seg-trayStyle", cfg.tray_icon_style || "horizontal");
 
@@ -3583,8 +3955,8 @@
     setSw("sw-fltAutoHide", Boolean(flt.auto_hide_edge));
 
     const devOpts = [
-      { value: "auto", label: "自动（全部已连接设备）" },
-      { value: "lowest", label: "仅最低电量设备（单设备）" },
+      { value: "auto", label: T("flt.dev_auto") },
+      { value: "lowest", label: T("flt.dev_lowest") },
     ].concat(
       (state.all_devices || []).map((d) => ({ value: d.device_id, label: d.display_name }))
     );
@@ -3631,86 +4003,86 @@
     const cancelling = Boolean(upd.cancelling);
 
     if (status === "checking") {
-      hint.textContent = "正在检查更新…";
+      hint.textContent = T("upd.checking");
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = true;
-      btnCheck.textContent = "检查中…";
+      btnCheck.textContent = T("upd.checking_btn");
       btnCancel.style.display = "none";
       btnCancel.disabled = false;
-      btnCancel.textContent = "取消下载";
+      btnCancel.textContent = T("about.cancel_btn");
     } else if (busy) {
-      hint.textContent = upd.message || "正在处理更新…";
+      hint.textContent = upd.message || T("upd.processing");
       btnCheck.style.display = "none";
       btnCancel.style.display = status === "downloading" ? "inline-flex" : "none";
       btnCancel.disabled = cancelling;
-      btnCancel.textContent = cancelling ? "正在取消…" : "取消下载";
+      btnCancel.textContent = cancelling ? T("upd.cancelling") : T("about.cancel_btn");
     } else if (status === "available") {
       const sizeMb = upd.asset_size ? ` · ${(upd.asset_size / (1024 * 1024)).toFixed(1)} MB` : "";
-      hint.textContent = `发现新版本 v${upd.latest_version}${sizeMb}`;
+      hint.textContent = `${T("upd.available")} v${upd.latest_version}${sizeMb}`;
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = false;
-      btnCheck.textContent = "重新检查";
+      btnCheck.textContent = T("upd.recheck_btn");
       btnCancel.style.display = "none";
       btnCancel.disabled = false;
-      btnCancel.textContent = "取消下载";
+      btnCancel.textContent = T("about.cancel_btn");
     } else if (status === "up_to_date") {
-      hint.textContent = "已是最新版本";
+      hint.textContent = T("upd.up_to_date");
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = false;
-      btnCheck.textContent = "检查更新";
+      btnCheck.textContent = T("about.check_btn");
       btnCancel.style.display = "none";
       btnCancel.disabled = false;
-      btnCancel.textContent = "取消下载";
+      btnCancel.textContent = T("about.cancel_btn");
     } else if (status === "error") {
-      hint.textContent = upd.message || "更新失败，请重试";
+      hint.textContent = upd.message || T("upd.error");
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = false;
-      btnCheck.textContent = "重试检查";
+      btnCheck.textContent = T("upd.retry_check_btn");
       btnCancel.style.display = "none";
       btnCancel.disabled = false;
-      btnCancel.textContent = "取消下载";
+      btnCancel.textContent = T("about.cancel_btn");
     } else {
-      hint.textContent = "检查最新稳定版本";
+      hint.textContent = T("about.check_hint");
       btnCheck.style.display = "inline-flex";
       btnCheck.disabled = false;
-      btnCheck.textContent = "检查更新";
+      btnCheck.textContent = T("about.check_btn");
       btnCancel.style.display = "none";
       btnCancel.disabled = false;
-      btnCancel.textContent = "取消下载";
+      btnCancel.textContent = T("about.cancel_btn");
     }
 
     const showBanner = ((!upd.dismissed && status === "available") || busy || (status === "error" && upd.has_update));
     banner.classList.toggle("show", showBanner);
     if (showBanner) {
-      verTag.textContent = status === "error" ? "更新失败，请重试" : "发现新版本";
+      verTag.textContent = status === "error" ? T("upd.error") : T("upd.available");
       const curV = upd.current_version ? `v${upd.current_version}` : (appState?.app_version ? `v${appState.app_version}` : "");
       const latV = upd.latest_version ? `v${upd.latest_version}` : "";
-      verDiff.textContent = curV && latV ? `当前 ${curV} → 最新 ${latV}` : latV;
+      verDiff.textContent = curV && latV ? T("upd.ver_diff", { cur: curV, latest: latV }) : latV;
 
       const items = Array.isArray(upd.summary_items) && upd.summary_items.length > 0
         ? upd.summary_items
-        : ["优化设备电量监控与界面体验", "修复已知问题并提升稳定性"];
+        : [T("upd.default_item1"), T("upd.default_item2")];
       sumList.innerHTML = items.map((line) => `<li><span class="update-summary-dot">•</span><span>${esc(line)}</span></li>`).join("");
 
       const hasNotice = Boolean(upd.important_notice);
       noticeBox.classList.toggle("show", hasNotice);
-      if (hasNotice) noticeBox.textContent = `提示：${upd.important_notice}`;
+      if (hasNotice) noticeBox.textContent = T("upd.notice_prefix", { text: upd.important_notice });
 
       progWrap.classList.toggle("show", busy);
       if (busy) {
         progFill.style.width = `${Math.max(0, Math.min(100, Number(upd.progress || 0)))}%`;
-        progText.textContent = upd.message || "正在下载更新…";
+        progText.textContent = upd.message || T("upd.downloading_default");
         const btnBrowser = document.getElementById("btnBrowserDownload");
         if (btnBrowser) btnBrowser.style.display = status === "downloading" ? "inline-flex" : "none";
       }
 
       restartHint.textContent = status === "error"
-        ? (upd.message || "更新失败，可点击重试或使用浏览器下载")
+        ? (upd.message || T("upd.fail_fallback"))
         : "";
       btnLater.style.display = busy ? "none" : "inline-flex";
       btnFallback.style.display = status === "error" ? "inline-flex" : "none";
       btnInstall.style.display = busy ? "none" : "inline-flex";
-      btnInstall.textContent = status === "error" ? "重试更新" : "立即更新";
+      btnInstall.textContent = status === "error" ? T("upd.retry_install") : T("upd.install");
     }
   }
 
@@ -3732,7 +4104,16 @@
   }
 
   // 初始化全部自绘下拉控件
-  initCustomSelect("cs-poll", [{ value: "25", label: "25 秒（推荐）" }], (v) => patchSettings({ poll_interval_sec: Number(v) }));
+  initCustomSelect("cs-poll", [{ value: "25", label: T("poll.25_rec") }], (v) => patchSettings({ poll_interval_sec: Number(v) }));
+  initCustomSelect("cs-language", [
+    { value: "system", label: T("lang.system") },
+    { value: "zh-CN", label: T("lang.zh_cn") },
+    { value: "en-US", label: T("lang.en_us") },
+  ], (v) => patchSettings({ language: v }));
+  initCustomSelect("cs-devSort", [
+    { value: "custom", label: T("dev.sort_opt_custom") },
+    { value: "low_battery", label: T("dev.sort_opt_low_battery") },
+  ], (v) => patchSettings({ device_sort_mode: v }));
   initCustomSelect("cs-tier-0", buildTierSelectOptions(0, 30), (v) => updateTier(0, Number(v)));
   initCustomSelect("cs-tier-1", buildTierSelectOptions(1, 20), (v) => updateTier(1, Number(v)));
   initCustomSelect("cs-tier-2", buildTierSelectOptions(2, 10), (v) => updateTier(2, Number(v)));
@@ -3752,11 +4133,11 @@
     { value: "110", label: "110%" },
     { value: "125", label: "125%" },
   ], (v) => patchSettings({ ui_scale: Number(v) }));
-  initCustomSelect("cs-fltDev", [{ value: "auto", label: "自动（全部已连接设备）" }], (v) => patchFloating({ device_id: v }));
+  initCustomSelect("cs-fltDev", [{ value: "auto", label: T("flt.dev_auto") }], (v) => patchFloating({ device_id: v }));
 
   function resetFloatingPosition() {
     patchFloating({ position_preset: "bottom_right", x: null, y: null, dock_edge: "" });
-    showToast("已重置悬浮窗位置");
+    showToast(T("flt.toast_reset"));
   }
 
   function patchSettings(patch) { window.pywebview?.api?.update_settings(patch).then(applyState); }
@@ -3829,16 +4210,17 @@
       return;
     }
     const curCustom = String(dev.pref?.custom_icon || "");
-    const gridHtml = BUILTIN_ICON_CHOICES.map(([key, label]) => {
+    const iconKeys = ["mouse", "keyboard", "headset", "earbuds", "gamepad", "speaker"];
+    const gridHtml = iconKeys.map((key) => {
       const isActive = curCustom === `builtin:${key}`;
-      return `<button type="button" class="icon-picker-item ${isActive ? "active" : ""}" onclick="selectBuiltinDeviceIcon('${key}')">${KIND_ICONS_20[key] || KIND_ICONS[key] || ""}<span>${label}</span></button>`;
+      return `<button type="button" class="icon-picker-item ${isActive ? "active" : ""}" onclick="selectBuiltinDeviceIcon('${key}')">${KIND_ICONS_20[key] || KIND_ICONS[key] || ""}<span>${escHtml(getKindLabel(key))}</span></button>`;
     }).join("");
     pop.innerHTML = `
-      <div class="icon-picker-title">更换设备图标</div>
+      <div class="icon-picker-title">${escHtml(T("dev.icon_picker_title"))}</div>
       <div class="icon-picker-grid">${gridHtml}</div>
       <div class="icon-picker-actions">
-        <button type="button" class="btn btn-sm btn-primary" onclick="pickCustomIconFile()">上传本地图片</button>
-        <button type="button" class="btn btn-sm" ${curCustom ? "" : "disabled"} onclick="resetCustomDeviceIcon()">恢复默认</button>
+        <button type="button" class="btn btn-sm btn-primary" onclick="pickCustomIconFile()">${escHtml(T("dev.upload_local_img"))}</button>
+        <button type="button" class="btn btn-sm" ${curCustom ? "" : "disabled"} onclick="resetCustomDeviceIcon()">${escHtml(T("dev.reset_default"))}</button>
       </div>`;
   }
 
@@ -3872,7 +4254,7 @@
     const did = activeIconPickerDid;
     closeIconPicker();
     updateDevPref(did, { custom_icon: `builtin:${key}` });
-    showToast("设备图标已更新");
+    showToast(T("dev.toast_icon_updated"));
   }
 
   function pickCustomIconFile() {
@@ -3880,7 +4262,7 @@
     const did = activeIconPickerDid;
     closeIconPicker();
     window.pywebview?.api?.choose_device_icon_file(did).then((res) => {
-      if (res && res.busy) showToast(res.error || "文件选择窗口已打开");
+      if (res && res.busy) showToast(res.error || T("dev.toast_picker_busy"));
     });
   }
 
@@ -3889,7 +4271,7 @@
     const did = activeIconPickerDid;
     closeIconPicker();
     updateDevPref(did, { custom_icon: "" });
-    showToast("已恢复默认设备图标");
+    showToast(T("dev.toast_icon_reset"));
   }
 
   function onCustomIconPickDone(res, msg) {
@@ -3943,17 +4325,25 @@
     });
   }
 
-  function handleDevKeySort(event, did) {
-    if (event.altKey && event.key === "ArrowUp") {
-      event.preventDefault();
-      moveDev(did, -1);
-    } else if (event.altKey && event.key === "ArrowDown") {
-      event.preventDefault();
-      moveDev(did, 1);
+  function moveDev(did, dir) {
+    const p = window.pywebview?.api?.move_device_order(did, dir);
+    if (p && typeof p.then === "function") {
+      p.then((st) => {
+        if (st) applyState(st);
+        showToast(T("dev.toast_order_saved"));
+      });
     }
   }
 
-  function moveDev(did, dir) { window.pywebview?.api?.move_device_order(did, dir).then(applyState); }
+  function pinDevTop(did) {
+    const p = window.pywebview?.api?.pin_device_to_top(did);
+    if (p && typeof p.then === "function") {
+      p.then((st) => {
+        if (st) applyState(st);
+        showToast(T("dev.toast_order_saved"));
+      });
+    }
+  }
 
   let manualPanelOpen = false;
   let manualSelectedId = "";
@@ -3977,7 +4367,7 @@
     if (nameInp) nameInp.value = "";
     clearManualProbeState(false);
     renderManualRecognizePanel(appState?.manual_scan_state || {}, appState?.manual_devices || []);
-    showToast("已添加");
+    showToast(T("manual.toast_added"));
   }
   window.onManualDeviceAdded = onManualDeviceAdded;
 
@@ -4121,11 +4511,11 @@
 
     if (btnScan) {
       btnScan.disabled = scanning || probing;
-      btnScan.textContent = scanning ? "正在扫描..." : "重新扫描";
+      btnScan.textContent = scanning ? T("manual.scanning") : T("dev.rescan");
     }
     if (btnProbe) {
       btnProbe.disabled = scanning || probing;
-      btnProbe.textContent = probing ? "添加中..." : "添加设备";
+      btnProbe.textContent = probing ? T("manual.adding") : T("manual.add_device");
     }
 
     if (manualSelectedId && !cands.some((c) => c.candidate_id === manualSelectedId)) {
@@ -4133,11 +4523,11 @@
     }
 
     if (scanning) {
-      listEl.innerHTML = `<div class="manual-empty">正在后台安全扫描已连接的 USB / 2.4G / 蓝牙外设...</div>`;
+      listEl.innerHTML = `<div class="manual-empty">${escHtml(T("manual.scanning_desc"))}</div>`;
     } else if (scanState?.error) {
       listEl.innerHTML = `<div class="manual-empty">${esc(scanState.error)}</div>`;
     } else if (!cands.length) {
-      listEl.innerHTML = `<div class="manual-empty">未发现尚未加入主列表的其他外设（已自动排除系统虚拟 HID 驱动）</div>`;
+      listEl.innerHTML = `<div class="manual-empty">${escHtml(T("manual.no_candidates"))}</div>`;
     } else {
       listEl.innerHTML = cands.map((c) => {
         const cid = esc(c.candidate_id || "");
@@ -4150,11 +4540,11 @@
             <div class="manual-cand-main">
               <span class="dev-mgr-icon">${iconSvg}</span>
               <div class="manual-cand-info">
-                <div class="manual-cand-name" title="${esc(c.name || "")}">${esc(c.name || "未命名外设")}</div>
-                <div class="manual-cand-meta">${esc(metaParts || "外设")}</div>
+                <div class="manual-cand-name" title="${esc(c.name || "")}">${esc(c.name || T("dev.unnamed"))}</div>
+                <div class="manual-cand-meta">${esc(metaParts || getKindLabel(c.suggested_kind))}</div>
               </div>
             </div>
-            <span class="dev-status-tag">${isSel ? "已选中" : "选择"}</span>
+            <span class="dev-status-tag">${escHtml(isSel ? T("manual.selected") : T("manual.select"))}</span>
           </div>`;
       }).join("");
     }
@@ -4171,8 +4561,8 @@
     if (pr && !pr.committed && !pr.battery_found && Boolean(selectedCand)) {
       resEl.innerHTML = `
         <div class="manual-result-box compact-row">
-          <span>暂不支持读取电量</span>
-          <button class="btn btn-sm" ${probing ? "disabled" : ""} onclick="runManualProbe(true)">仍要添加</button>
+          <span>${escHtml(T("manual.no_battery"))}</span>
+          <button class="btn btn-sm" ${probing ? "disabled" : ""} onclick="runManualProbe(true)">${escHtml(T("manual.add_anyway"))}</button>
         </div>`;
     } else {
       resEl.innerHTML = "";
@@ -4181,24 +4571,24 @@
     if (rules.length) {
       boundEl.style.display = "block";
       boundEl.innerHTML = `
-        <div class="manual-bound-title">已手动绑定的设备（${rules.length}）</div>
+        <div class="manual-bound-title">${escHtml(T("manual.bound_title", { count: rules.length }))}</div>
         ${rules.map((r) => {
           const ridJs = JSON.stringify(r.rule_id || "").replace(/"/g, "&quot;");
           const rMeta = [
             r.connection_mode || "",
             r.vid ? `${Number(r.vid).toString(16).toUpperCase().padStart(4, "0")}:${Number(r.pid || 0).toString(16).toUpperCase().padStart(4, "0")}` : "",
-            r.battery_detected ? "支持只读电量" : "电量显示 —",
+            r.battery_detected ? T("manual.support_bat") : T("manual.no_bat_dash"),
           ].filter(Boolean).join(" · ");
           return `
             <div class="manual-bound-item">
               <div class="manual-cand-main">
                 <span class="dev-mgr-icon">${KIND_ICONS[r.kind] || KIND_ICONS.other}</span>
                 <div class="manual-cand-info">
-                  <div class="manual-cand-name">${esc(r.name || r.raw_name || "未命名外设")}</div>
+                  <div class="manual-cand-name">${esc(r.name || r.raw_name || T("dev.unnamed"))}</div>
                   <div class="manual-cand-meta">${esc(rMeta)}</div>
                 </div>
               </div>
-              <button class="btn btn-sm btn-danger-ghost" onclick="removeManualBinding(${ridJs})">移除</button>
+              <button class="btn btn-sm btn-danger-ghost" onclick="removeManualBinding(${ridJs})">${escHtml(T("manual.remove"))}</button>
             </div>`;
         }).join("")}`;
     } else {
@@ -4216,24 +4606,24 @@
     }
     p.then(async (res) => {
       if (res && res.ok) {
-        showToast("已复制脱敏诊断报告到剪贴板");
+        showToast(T("about.diag_copied"));
       } else if (res && res.text && navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(res.text);
-          showToast("已复制脱敏诊断报告到剪贴板");
+          showToast(T("about.diag_copied"));
         } catch (_e) {
-          showToast("复制失败，请改用「导出诊断」");
+          showToast(T("about.diag_copy_fail"));
         }
       } else {
-        showToast("复制失败，请改用「导出诊断」");
+        showToast(T("about.diag_copy_fail"));
       }
     }).catch(() => {
-      showToast("复制失败，请改用「导出诊断」");
+      showToast(T("about.diag_copy_fail"));
     }).finally(() => {
       if (btn) btn.disabled = false;
     });
   }
-  function doExportDiag() { window.pywebview?.api?.export_diagnostics().then((res) => { if (res && res.ok) showToast(`诊断报告已导出：${res.filename}`); }); }
+  function doExportDiag() { window.pywebview?.api?.export_diagnostics().then((res) => { if (res && res.ok) showToast(T("about.diag_exported", { file: res.filename })); }); }
   function doCheckUpdates() { window.pywebview?.api?.check_updates(false); }
   function doDismissUpdate() { window.pywebview?.api?.dismiss_update_notice().then(() => { if (appState?.update_state) { appState.update_state.dismissed = true; renderUpdateSection(appState.update_state); renderMainView(appState); } }); }
   function doInstallUpdate() { window.pywebview?.api?.download_and_install_update(); }
@@ -4242,10 +4632,10 @@
     if (btn) {
       if (btn.disabled) return;
       btn.disabled = true;
-      btn.textContent = "正在取消…";
+      btn.textContent = T("upd.cancelling");
     }
     const progText = document.getElementById("updateProgText");
-    if (progText) progText.textContent = "正在取消…";
+    if (progText) progText.textContent = T("upd.cancelling");
     window.pywebview?.api?.cancel_update_download();
   }
 

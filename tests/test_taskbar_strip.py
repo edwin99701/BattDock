@@ -775,21 +775,21 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
         app.taskbar_strip._run_on_ui = lambda fn: True
 
         try:
-            # 1) 开启且任务栏空间充足 -> 电量条可见，自动隐藏重复系统托盘图标
+            # 1) 开启且任务栏空间充足 -> 电量条可见，严格隐藏重复系统托盘图标
             app._sync_taskbar_strip()
             self.assertTrue(tray.is_suppressed())
             self.assertFalse(tray.get_health_snapshot()["visible"])
             self.assertIn(NIM_DELETE, notify_ops)
 
-            # 2) 任务栏空间不足导致电量条自动避让隐藏 -> 立即恢复系统托盘图标兜底
+            # 2) 全屏/空间不足导致电量条避让隐藏 -> 托盘图标仍保持严格抑制，绝不中途冒出双重入口
             notify_ops.clear()
             geom_box[0] = _make_geom(occupied_left_x=1660, right_anchor_x=1674)
             app._sync_taskbar_strip()
-            self.assertFalse(tray.is_suppressed())
-            self.assertTrue(tray.get_health_snapshot()["visible"])
-            self.assertIn(NIM_ADD, notify_ops)
+            self.assertTrue(tray.is_suppressed())
+            self.assertFalse(tray.get_health_snapshot()["visible"])
+            self.assertNotIn(NIM_ADD, notify_ops)
 
-            # 3) 空间恢复 -> 再次隐藏重复托盘图标；随后关闭开关 -> 立即恢复托盘图标
+            # 3) 空间恢复 -> 电量条重现且托盘依然严格抑制；仅关闭开关后 -> 立即恢复托盘图标
             geom_box[0] = _make_geom(occupied_left_x=1000, right_anchor_x=1674)
             app._sync_taskbar_strip()
             self.assertTrue(tray.is_suppressed())

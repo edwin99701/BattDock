@@ -219,6 +219,7 @@ from .app_config import (
     APP_DIR,
     APP_VERSION,
     DATA_DIR,
+    DEVICE_SORT_CUSTOM,
     IS_FROZEN,
     RESOURCE_DIR,
     AppConfig,
@@ -230,17 +231,26 @@ from .app_config import (
     is_autostart_enabled,
     load_config,
     migrate_legacy_autostart,
+    normalize_device_sort_mode,
+    normalize_language,
     normalize_manual_device_rules,
     normalize_sound_name,
     normalize_tiers,
     normalize_tray_icon_style,
     remove_manual_device_rule,
     resolve_effective_animations,
+    resolve_effective_language,
     resolve_effective_theme,
     save_config,
     set_autostart,
     set_device_pref,
     upsert_manual_device_rule,
+)
+from .battery_history import BatteryHistoryStore
+from .i18n import (
+    format_relative_charge_time,
+    get_ui_translations,
+    tr,
 )
 from .brand import (
     APP_ALERT_TITLE,
@@ -1221,12 +1231,19 @@ def _kind_cn(kind: str) -> str:
     }.get(kind, "外设")
 
 
-def _connection_label(dev: DeviceBattery) -> str:
-    """规范化中文连接方式（绝不展示品牌技术词，无法确认则返回空字符串）。"""
-    return format_connection_mode_cn(dev.connection_mode)
+def _connection_label(dev: DeviceBattery, lang: str = "zh-CN") -> str:
+    """规范化本地化连接方式（绝不展示品牌技术词，无法确认则返回空字符串）。"""
+    return format_connection_mode_cn(dev.connection_mode, lang=lang)
 
 
-def _support_label(status: str) -> str:
+def _support_label(status: str, lang: str = "zh-CN") -> str:
+    is_en = resolve_effective_language(lang) == "en-US"
+    if is_en:
+        return {
+            STATUS_VERIFIED: "Hardware Verified",
+            STATUS_PROTOCOL: "Protocol Supported",
+            STATUS_UNSUPPORTED: "Unsupported",
+        }.get(status, "Protocol Supported")
     return {
         STATUS_VERIFIED: "已真机验证",
         STATUS_PROTOCOL: "协议已实现待实测",
@@ -1310,6 +1327,7 @@ class MouseBatteryApp:
         self.manager = DeviceManager(debug_log_path=DATA_DIR / "hid_diagnostics.log")
         self.manager.set_debug_logging(self.cfg.debug_logging, DATA_DIR / "hid_diagnostics.log")
         self.manager.set_manual_rules(self.cfg.manual_devices)
+        self.history_store = BatteryHistoryStore()
         self.devices: list[DeviceBattery] = []
         self._manual_scan_lock = threading.Lock()
         self._icon_picker_lock = threading.Lock()
@@ -1421,6 +1439,7 @@ class MouseBatteryApp:
             on_double_click=self.show_main_window,
             get_work_area_for_rect=_get_rect_monitor_work_area_and_scale,
             on_dock_edge_changed=self._on_floating_dock_edge_changed,
+            get_language=self._effective_language,
         )
 
         # 系统托盘悬停紧凑电量浮层（独立非激活工具窗，复用当前设备快照，零新增轮询）
@@ -1431,6 +1450,7 @@ class MouseBatteryApp:
             get_animations_enabled=self._effective_animations,
             is_enabled=lambda: bool(self.cfg.tray_hover_popup_enabled),
             is_menu_open=self._is_tray_menu_open,
+            get_language=self._effective_language,
         )
 
         # 任务栏常显电量条（可选，默认关闭；复用统一设备快照、自定义圆角头像与托盘悬停/右键菜单）
@@ -1453,6 +1473,42 @@ class MouseBatteryApp:
 
     def _effective_theme(self) -> str:
         return resolve_effective_theme(self.cfg.theme)
+
+    def _effective_language(self) -> str:
+        return resolve_effective_language(getattr(self.cfg, "language", "system"))
+
+    def _effective_sort_mode(self) -> str:
+        return normalize_device_sort_mode(getattr(self.cfg, "device_sort_mode", DEVICE_SORT_CUSTOM))
+
+    def _sort_device_objects(
+        self,
+        devices: Optional[list[DeviceBattery]] = None,
+        *,
+        force_custom: bool = False,
+    ) -> list[DeviceBattery]:
+        """按当前排序模式（自定义 / 低电量优先）统一排序设备对象，同步主窗口、悬浮窗、悬停浮层与任务栏。"""
+        pool = list(self.devices if devices is None else devices)
+        mode = DEVICE_SORT_CUSTOM if force_custom else self._effective_sort_mode()
+        if mode != "low_battery":
+            ordered = sorted(
+                enumerate(pool),
+                key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
+            )
+            return [d for _, d in ordered]
+
+        def _low_battery_key(pair: tuple[int, DeviceBattery]) -> tuple[int, int, int, int, int, str]:
+            idx, dev = pair
+            pref = self._pref_for_device(dev)
+            retained = has_retained_battery(dev)
+            is_stale = bool(getattr(dev, "stale", False) or not dev.online)
+            live_pct = dev.percent if (dev.connected and (not is_stale or retained) and dev.percent is not None) else None
+            if live_pct is not None:
+                is_chg = 1 if (dev.charging and not is_stale) else 0
+                return (0, int(live_pct), is_chg, pref.order, idx, dev.device_id)
+            return (1, 999, 1, pref.order, idx, dev.device_id)
+
+        ordered = sorted(enumerate(pool), key=_low_battery_key)
+        return [d for _, d in ordered]
 
     def _effective_animations(self) -> bool:
         return resolve_effective_animations(self.cfg.animations_enabled)
@@ -1478,9 +1534,11 @@ class MouseBatteryApp:
         return get_device_pref(self.cfg, dev.device_id, alt_ids=getattr(dev, "alt_device_ids", ()))
 
     def _sorted_devices(self, include_hidden: bool = False) -> list[dict[str, Any]]:
-        """生成带独立偏好、排序、状态配色与提醒阈值的统一前端设备列表。"""
-        items: list[tuple[int, int, str, dict[str, Any]]] = []
-        for idx, dev in enumerate(self.devices):
+        """生成带独立偏好、排序、状态配色、历史充电摘要与提醒阈值的统一前端设备列表。"""
+        lang = self._effective_language()
+        ordered_devs = self._sort_device_objects(self.devices)
+        result: list[dict[str, Any]] = []
+        for dev in ordered_devs:
             pref = self._pref_for_device(dev)
             if not include_hidden and pref.hidden:
                 continue
@@ -1491,11 +1549,13 @@ class MouseBatteryApp:
             is_stale = bool(getattr(dev, "stale", False) or (not dev.online))
             live_pct = dev.percent if (not is_stale or retained_battery) else None
             last_ok_ts = getattr(dev, "last_success_ts", None)
+            alt_ids = tuple(getattr(dev, "alt_device_ids", ()) or ())
+            last_chg_pct, last_chg_at = self.history_store.get_charge_summary(dev.device_id, alt_ids)
             d = dev.to_dict()
             d["original_name"] = dev.name
             d["raw_name"] = dev.raw_name or dev.name
             d["display_name"] = display_name
-            d["connection_label"] = _connection_label(dev)
+            d["connection_label"] = _connection_label(dev, lang=lang)
             d["retained_sleep"] = retained_sleep
             d["retained_battery"] = retained_battery
             d["live_percent"] = live_pct
@@ -1503,6 +1563,9 @@ class MouseBatteryApp:
             d["last_success_str"] = (
                 datetime.fromtimestamp(last_ok_ts).strftime("%H:%M") if last_ok_ts else ""
             )
+            d["last_charged_pct"] = last_chg_pct
+            d["last_charged_at"] = last_chg_at
+            d["last_charged_time_text"] = format_relative_charge_time(last_chg_at, lang) if last_chg_at else ""
             d["subtitle"] = format_device_subtitle(
                 connection_mode=dev.connection_mode,
                 connected=dev.connected,
@@ -1512,8 +1575,9 @@ class MouseBatteryApp:
                 full=dev.full if not is_stale else False,
                 percent=live_pct,
                 battery_status=dev.battery_status_text,
+                lang=lang,
             )
-            d["support_label"] = _support_label(dev.support_status)
+            d["support_label"] = _support_label(dev.support_status, lang=lang)
             d["manual_rule_id"] = dev.device_id if dev.provider_name == "manual_binding" else ""
             spec_type, spec_val = resolve_device_icon_spec(dev.kind, pref.custom_icon)
             d["icon_kind"] = spec_val if spec_type == "builtin" else canonical_device_icon_kind(dev.kind)
@@ -1522,9 +1586,8 @@ class MouseBatteryApp:
             d["pref"] = asdict(pref)
             d["effective_tiers"] = tiers
             d["alert_level"] = self._compute_alert_level(dev, tiers)
-            items.append((pref.order, idx, dev.device_id, d))
-        items.sort(key=lambda x: (x[0], x[1], x[2]))
-        return [x[3] for x in items]
+            result.append(d)
+        return result
 
     def _compute_alert_level(self, dev: DeviceBattery, tiers: list[int]) -> str:
         """返回 normal | tier1 | tier2 | tier3 | charging | offline | unknown。"""
@@ -1568,11 +1631,7 @@ class MouseBatteryApp:
                 if d.device_id == fcfg.device_id or fcfg.device_id in getattr(d, "alt_device_ids", ()):
                     pref = self._pref_for_device(d)
                     return d, (pref.alias or d.name)
-        ordered_objs = sorted(
-            enumerate(current_devices),
-            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
-        )
-        ordered_devices = [d for _, d in ordered_objs]
+        ordered_devices = self._sort_device_objects(current_devices)
         visible = [d for d in ordered_devices if not self._pref_for_device(d).hidden]
         pool = visible or ordered_devices
         live_with_pct = [
@@ -1593,12 +1652,14 @@ class MouseBatteryApp:
             return best, (self._pref_for_device(best).alias or best.name)
         if pool:
             return pool[0], (self._pref_for_device(pool[0]).alias or pool[0].name)
-        return None, "未连接外设"
+        return None, tr("hover.no_devices", self._effective_language())
 
     def _build_state_dict(self) -> dict[str, Any]:
+        lang = self._effective_language()
         updated_str = ""
         if self._last_poll_ts > 0:
-            updated_str = f"今天 {datetime.fromtimestamp(self._last_poll_ts).strftime('%H:%M')}"
+            hm = datetime.fromtimestamp(self._last_poll_ts).strftime("%H:%M")
+            updated_str = tr("date.today_time", lang, time=hm)
 
         visible_devices = self._sorted_devices(include_hidden=False)
         all_devices = self._sorted_devices(include_hidden=True)
@@ -1615,6 +1676,8 @@ class MouseBatteryApp:
             "is_win11": is_windows_11(),
             "show_test_alert_btn": self._is_test_alert_allowed(),
             "effective_theme": self._effective_theme(),
+            "effective_language": lang,
+            "i18n": get_ui_translations(lang),
             "effective_animations": self._effective_animations(),
             "autostart": is_autostart_enabled(),
             "config": asdict(self.cfg),
@@ -1681,23 +1744,19 @@ class MouseBatteryApp:
         return t1, t2, t3
 
     def _resolve_alert_tier(self, percent: int, device_id: Optional[str] = None) -> tuple[int, str]:
-        """根据实际生效阈值判定低电量提醒等级与规范中文标题。"""
+        """根据实际生效阈值判定低电量提醒等级与本地化标题。"""
+        lang = self._effective_language()
         t1, t2, t3 = self._get_active_tier_thresholds(device_id)
         if percent <= t3:
-            return (3, "电量紧急")
+            return (3, tr("alert.tier3", lang))
         if percent <= t2:
-            return (2, "电量不足")
-        if percent <= t1:
-            return (1, "电量偏低")
-        return (1, "电量偏低")
+            return (2, tr("alert.tier2", lang))
+        return (1, tr("alert.tier1", lang))
 
     def _build_floating_device_items(self, fcfg: FloatingWidgetConfig) -> list[FloatingDeviceItem]:
-        """构建桌面悬浮窗设备条目列表（自动模式同时支持单设备与多设备展示，保留单设备钉选与最低电量模式）。"""
-        ordered_pairs = sorted(
-            enumerate(self.devices),
-            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
-        )
-        ordered_devs = [d for _, d in ordered_pairs]
+        """构建桌面悬浮窗设备条目列表（自动模式同时支持单设备与多设备展示，同步统一排序与双语）。"""
+        lang = self._effective_language()
+        ordered_devs = self._sort_device_objects(self.devices)
         visible_devs = [d for d in ordered_devs if not self._pref_for_device(d).hidden] or ordered_devs
 
         mode = (fcfg.device_id or "auto").strip()
@@ -1742,6 +1801,7 @@ class MouseBatteryApp:
                 False if is_stale else dev.charging,
                 False if is_stale else dev.full,
                 display_pct,
+                lang=lang,
             )
             if retained_battery and display_pct is not None:
                 detail = f"{dev.name} · {sub} · {display_pct}%" if sub else f"{dev.name} · {display_pct}%"
@@ -1767,6 +1827,7 @@ class MouseBatteryApp:
                     low_t3=t3,
                     hover_detail=detail,
                     custom_icon=pref.custom_icon,
+                    lang=lang,
                 )
             )
         return items
@@ -2393,6 +2454,12 @@ class MouseBatteryApp:
             if key in patch and isinstance(patch[key], str):
                 setattr(self.cfg, key, patch[key])
 
+        if "language" in patch and isinstance(patch["language"], str):
+            self.cfg.language = normalize_language(patch["language"])
+
+        if "device_sort_mode" in patch and isinstance(patch["device_sort_mode"], str):
+            self.cfg.device_sort_mode = normalize_device_sort_mode(patch["device_sort_mode"])
+
         if "sound_name" in patch and isinstance(patch["sound_name"], str):
             self.cfg.sound_name = normalize_sound_name(patch["sound_name"])
 
@@ -2621,10 +2688,10 @@ class MouseBatteryApp:
         return {"ok": True, "pending": True}
 
     def reorder_devices(self, device_ids: list[str]) -> dict[str, Any]:
-        """按拖拽后的 device_id 列表保存设备显示顺序，并立即同步主窗口与悬浮窗。"""
+        """按指定的 device_id 顺序保存自定义显示顺序，并立即同步主窗口、悬浮窗与任务栏。"""
         if not isinstance(device_ids, list) or not device_ids:
             return self._build_state_dict()
-        ordered_now = [d["device_id"] for d in self._sorted_devices(include_hidden=True)]
+        ordered_now = [d.device_id for d in self._sort_device_objects(self.devices, force_custom=True)]
         seen: set[str] = set()
         merged: list[str] = []
         for did in device_ids:
@@ -2646,9 +2713,8 @@ class MouseBatteryApp:
         return self._build_state_dict()
 
     def move_device_order(self, device_id: str, direction: int) -> dict[str, Any]:
-        """上下调整设备在主列表中的显示顺序。"""
-        ordered = self._sorted_devices(include_hidden=True)
-        ids = [d["device_id"] for d in ordered]
+        """上下调整设备在自定义排序中的显示顺序。"""
+        ids = [d.device_id for d in self._sort_device_objects(self.devices, force_custom=True)]
         if device_id not in ids:
             return self._build_state_dict()
         idx = ids.index(device_id)
@@ -2657,6 +2723,29 @@ class MouseBatteryApp:
             ids[idx], ids[target_idx] = ids[target_idx], ids[idx]
             return self.reorder_devices(ids)
         return self._build_state_dict()
+
+    def pin_device_to_top(self, device_id: str) -> dict[str, Any]:
+        """将指定设备置顶至自定义排序第一位，并立即同步四端显示。"""
+        ids = [d.device_id for d in self._sort_device_objects(self.devices, force_custom=True)]
+        did = str(device_id or "").strip()
+        if did not in ids:
+            return self._build_state_dict()
+        new_ids = [did] + [x for x in ids if x != did]
+        return self.reorder_devices(new_ids)
+
+    def get_device_battery_history(self, device_id: str, range_hours: int = 24) -> dict[str, Any]:
+        """返回指定设备在 24 小时 / 7 天窗口内的轻量级电量折线点位与最近充电完成时间。"""
+        did = str(device_id or "").strip()
+        alt_ids = self._alt_ids_for(did)
+        data = self.history_store.get_history_series(
+            did,
+            alt_ids=alt_ids,
+            range_hours=24 if int(range_hours or 24) <= 24 else 168,
+        )
+        lang = self._effective_language()
+        at = data.get("last_charged_at")
+        data["last_charged_time_text"] = format_relative_charge_time(at, lang) if at else ""
+        return data
 
     def scan_manual_candidates(self) -> dict[str, Any]:
         """在后台线程执行绕过缓存的深度只读枚举，返回未入主列表的真实物理外设候选，不阻塞 UI。"""
@@ -2950,7 +3039,7 @@ class MouseBatteryApp:
             if not silent:
                 self._update_state["status"] = "checking"
                 self._update_state["dismissed"] = False
-                self._update_state["message"] = "正在检查更新…"
+                self._update_state["message"] = tr("upd.checking_msg", self._effective_language())
                 self._update_state["progress"] = 0
         if not silent:
             self._push_state_to_ui()
@@ -2963,6 +3052,7 @@ class MouseBatteryApp:
                 custom_mirror="",
             )
             now_str = ""
+            lang = self._effective_language()
             if not res.ok:
                 if silent:
                     with self._update_lock:
@@ -2972,12 +3062,17 @@ class MouseBatteryApp:
                 self._set_update_state(
                     skip_if_installing=True,
                     status="error",
-                    message=res.error or "更新失败，请重试",
+                    message=res.error or tr("upd.check_failed", lang, err=""),
                     checked_at=now_str,
                 )
                 return
 
             if res.has_update:
+                found_msg = (
+                    f"New version v{res.latest_version}"
+                    if lang == "en-US"
+                    else f"发现新版本 v{res.latest_version}"
+                )
                 self._set_update_state(
                     skip_if_installing=True,
                     status="available",
@@ -2993,7 +3088,7 @@ class MouseBatteryApp:
                     asset_size=res.asset_size,
                     sha256_url=res.sha256_url,
                     progress=0,
-                    message=f"发现新版本 v{res.latest_version}",
+                    message=found_msg,
                     checked_at=now_str,
                 )
             else:
@@ -3012,7 +3107,7 @@ class MouseBatteryApp:
                     asset_size=res.asset_size,
                     sha256_url=res.sha256_url,
                     progress=0,
-                    message="已是最新版本",
+                    message=tr("upd.already_latest", lang),
                     checked_at=now_str,
                 )
 
@@ -3046,7 +3141,7 @@ class MouseBatteryApp:
                     progress=0,
                     downloaded_mb=0.0,
                     total_mb=round(asset_size / (1024 * 1024), 2) if asset_size else 0.0,
-                    message="正在连接下载节点…",
+                    message=tr("upd.verifying_msg", self._effective_language()) if False else ("Connecting to download server..." if self._effective_language() == "en-US" else "正在连接下载节点…"),
                 )
 
         if not asset_url:
@@ -3055,7 +3150,7 @@ class MouseBatteryApp:
                 status="error",
                 cancelling=False,
                 progress=0,
-                message="未找到可用的 Windows 更新包，请前往下载页手动更新",
+                message=tr("upd.no_asset", self._effective_language()),
             )
 
         if not IS_FROZEN:
@@ -3137,7 +3232,7 @@ class MouseBatteryApp:
                     on_source_change=_on_source,
                     on_register_abort=_register_abort,
                 )
-                self._set_update_state(status="verifying", cancelling=False, progress=100, message="正在校验文件完整性…")
+                self._set_update_state(status="verifying", cancelling=False, progress=100, message=tr("upd.verifying_msg", self._effective_language()))
                 if sha256_url:
                     sha_ok = verify_downloaded_sha256(
                         zip_path,
@@ -3147,10 +3242,10 @@ class MouseBatteryApp:
                         custom_mirror=upd_mirror,
                     )
                     if sha_ok is False:
-                        raise ValueError("安装包 SHA-256 校验失败，已中止更新")
-                self._set_update_state(status="preparing", cancelling=False, progress=100, message="正在准备安装…")
+                        raise ValueError("SHA-256 verification failed" if self._effective_language() == "en-US" else "安装包 SHA-256 校验失败，已中止更新")
+                self._set_update_state(status="preparing", cancelling=False, progress=100, message=tr("upd.preparing_msg", self._effective_language()))
                 staged_dir = extract_and_verify_update(zip_path, extract_dir)
-                self._set_update_state(status="restarting", cancelling=False, progress=100, message="正在重启软件…")
+                self._set_update_state(status="restarting", cancelling=False, progress=100, message=tr("upd.restarting_msg", self._effective_language()))
                 launch_windows_updater(
                     staged_dir=staged_dir,
                     target_dir=APP_DIR,
@@ -3164,11 +3259,12 @@ class MouseBatteryApp:
             except Exception as e:
                 cleanup_update_work_dir(work_root)
                 cancelled = self._update_cancel.is_set()
+                lang = self._effective_language()
                 self._set_update_state(
                     status="available" if cancelled else "error",
                     cancelling=False,
                     progress=0,
-                    message="已取消下载更新" if cancelled else f"更新失败，请重试（{e}）",
+                    message=tr("upd.cancelled_msg", lang) if cancelled else tr("upd.failed_msg", lang, err=e),
                 )
             finally:
                 with self._update_lock:
@@ -3185,7 +3281,7 @@ class MouseBatteryApp:
             abort_cb = self._update_abort_cb
             if self._update_state.get("status") == "downloading":
                 self._update_state["cancelling"] = True
-                self._update_state["message"] = "正在取消…"
+                self._update_state["message"] = tr("upd.cancelling_msg", self._effective_language())
             st = dict(self._update_state)
         if abort_cb is not None:
             try:
@@ -3333,12 +3429,14 @@ class MouseBatteryApp:
         """原生 WinForms 极简低电量提示卡（无按钮点击即关、8px 微圆角、左侧胶囊色条、自定义圆角头像、不抢焦点）。"""
         self._close_alert_window(instant=True)
         pct = max(0, min(100, int(percent)))
+        lang = self._effective_language()
         tier_lvl, tier_title = self._resolve_alert_tier(pct, device_id=device_id)
         is_dark = self._effective_theme() == "dark"
         anim_on = self._effective_animations()
-        full_name = (full_device_name or device_label or "").strip() or "未知外设"
-        disp_name = (device_label or full_name).strip() or "未知外设"
-        status_text = f"{tier_title} · {pct}%"
+        fallback_name = tr("main.unknown_device", lang)
+        full_name = (full_device_name or device_label or "").strip() or fallback_name
+        disp_name = (device_label or full_name).strip() or fallback_name
+        status_text = tr("alert.status_line", lang, title=tier_title, pct=pct)
 
         native_main = self._get_alive_native_host()
         if native_main is None:
@@ -3595,9 +3693,13 @@ class MouseBatteryApp:
             ).start()
         if self.cfg.windows_notify_enabled and self._tray is not None:
             try:
+                lang = self._effective_language()
                 _lvl, tier_title = self._resolve_alert_tier(int(percent), device_id=device_id)
                 notify_name = full_device_name or device_label
-                self._tray.notify(f"{notify_name} · {tier_title} {percent}%", f"{APP_NAME} · {tier_title}")
+                self._tray.notify(
+                    tr("alert.notify_body", lang, name=notify_name, title=tier_title, pct=int(percent)),
+                    tr("alert.notify_title", lang, app=APP_NAME, title=tier_title),
+                )
             except Exception:
                 pass
 
@@ -3605,11 +3707,7 @@ class MouseBatteryApp:
         """触发测试低电量弹窗（仅测试版或源码模式可用，严格只读隔离，不污染真实提醒状态与 config.json）。"""
         if not self._is_test_alert_allowed():
             return
-        ordered_pairs = sorted(
-            enumerate(self.devices),
-            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
-        )
-        ordered_devs = [d for _, d in ordered_pairs]
+        ordered_devs = self._sort_device_objects(self.devices)
         # 测试弹窗时若已有已连接设备且设了自定义图标，优先预览真实自定义图标
         custom_candidates = [
             d for d in ordered_devs
@@ -3626,7 +3724,8 @@ class MouseBatteryApp:
         if dev is not None:
             disp_name, full_name = format_alert_device_name(dev, alias=(pref.alias if pref else ""))
         else:
-            disp_name, full_name = "示例外设", "示例外设"
+            sample_name = tr("alert.sample_device", self._effective_language())
+            disp_name, full_name = sample_name, sample_name
         self._dispatch_alert(
             disp_name,
             15,
@@ -3666,6 +3765,10 @@ class MouseBatteryApp:
             self._floating_save_pending = False
         if position_pending:
             save_config(self.cfg)
+        try:
+            self.history_store.flush()
+        except Exception:
+            pass
         self._close_alert_window(instant=True)
         self.tray_hover_popup.close()
         self.taskbar_strip.close()
@@ -3769,6 +3872,10 @@ class MouseBatteryApp:
             for d in devices:
                 self._known_devices[d.device_id] = d
             self._last_poll_ts = time.time()
+            try:
+                self.history_store.record_poll(devices, now_ts=self._last_poll_ts)
+            except Exception:
+                pass
             # 充电状态或电量更新后，立即同步托盘、悬浮窗与主窗口（托盘零额外延迟）
             self._update_tray_visual()
             self._sync_floating_widget()
@@ -4154,11 +4261,8 @@ class MouseBatteryApp:
     def _tray_hover_rows_from_snapshot(
         self, devices: list[DeviceBattery], held_mouse_percents: dict[str, int]
     ) -> list[TrayHoverRow]:
-        ordered_pairs = sorted(
-            enumerate(devices),
-            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
-        )
-        ordered_devs = [d for _, d in ordered_pairs]
+        lang = self._effective_language()
+        ordered_devs = self._sort_device_objects(devices)
         aliases: dict[str, str] = {}
         hidden_ids: set[str] = set()
         custom_icons: dict[str, str] = {}
@@ -4177,6 +4281,7 @@ class MouseBatteryApp:
             hidden_ids=hidden_ids,
             held_mouse_percents=held_mouse_percents,
             custom_icons=custom_icons,
+            lang=lang,
         )
 
     def _show_tray_context_menu(self) -> bool:
@@ -4194,11 +4299,7 @@ class MouseBatteryApp:
         with self._tray_lock:
             devices = self.devices
             held_mouse_percents = self._tray_held_mouse_percents
-        ordered_pairs = sorted(
-            enumerate(devices),
-            key=lambda pair: (self._pref_for_device(pair[1]).order, pair[0], pair[1].device_id),
-        )
-        ordered_devs = [d for _, d in ordered_pairs]
+        ordered_devs = self._sort_device_objects(devices)
         hidden_ids: set[str] = set()
         custom_icons: dict[str, str] = {}
         for d in ordered_devs:
@@ -4216,12 +4317,12 @@ class MouseBatteryApp:
         )
 
     def _on_taskbar_strip_visibility_changed(self, strip_visible: bool) -> None:
-        """任务栏电量条实际可见时自动隐藏重复托盘图标；关闭或空间不足避让时立即恢复托盘图标兜底。"""
+        """严格任务栏电量条/托盘图标互斥：开启任务栏电量条时托盘图标始终保持抑制，仅关闭开关时才恢复托盘。"""
         with self._tray_lock:
             tray = self._tray
             if tray is None or self._quitting:
                 return
-            should_suppress = bool(getattr(self.cfg, "taskbar_strip_enabled", False)) and bool(strip_visible)
+            should_suppress = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
             try:
                 tray.set_suppressed(should_suppress)
             except Exception:
@@ -4232,28 +4333,20 @@ class MouseBatteryApp:
         if strip is None or self._quitting:
             return
         enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
-        pre_suppressed = False
-        if fast_snap and enabled:
-            # 先同步隐藏托盘图标让 Explorer 立即开始收缩通知区，再即时布局电量条并启动短脉冲秒回填
-            try:
-                if self._build_taskbar_strip_items():
-                    self._on_taskbar_strip_visibility_changed(True)
-                    pre_suppressed = True
-            except Exception:
-                pre_suppressed = False
+        if enabled:
+            # 严格互斥：只要任务栏常显电量条处于开启状态（含全屏游戏临时避让期间），始终抑制系统托盘图标
+            self._on_taskbar_strip_visibility_changed(True)
         try:
             pl = strip.sync(force_reanchor=force_reanchor)
-            if pl is not None:
-                self._on_taskbar_strip_visibility_changed(bool(pl.visible))
-                if fast_snap and pl.visible:
-                    try:
-                        strip.schedule_fast_reanchor()
-                    except Exception:
-                        pass
-            elif not enabled or pre_suppressed:
+            if not enabled:
                 self._on_taskbar_strip_visibility_changed(False)
+            elif fast_snap and pl is not None and pl.visible:
+                try:
+                    strip.schedule_fast_reanchor()
+                except Exception:
+                    pass
         except Exception:
-            if not enabled or pre_suppressed:
+            if not enabled:
                 self._on_taskbar_strip_visibility_changed(False)
 
     def _on_tray_system_message(self, msg: int, wparam: int, lparam: int) -> None:
@@ -4328,14 +4421,15 @@ class MouseBatteryApp:
                 else:
                     tray.ensure_visible()
 
+                lang = self._effective_language()
                 if self.cfg.tray_hover_popup_enabled:
                     # 开启自定义悬停浮层时清空原生 szTip，防止与 Windows 原生 Tooltip 重复弹出
                     next_title = ""
                 elif not devices:
-                    next_title = f"{APP_NAME}（未检测到外设）"
+                    next_title = tr("tray.no_devices", lang, app=APP_NAME)
                 else:
                     lines = []
-                    for d in devices[:3]:
+                    for d in self._sort_device_objects(devices)[:3]:
                         pref = self._pref_for_device(d)
                         nm = pref.alias or d.name
                         d_stale = bool(getattr(d, "stale", False) or not d.online)
@@ -4349,17 +4443,19 @@ class MouseBatteryApp:
                             d_live_pct is not None and d.charging,
                             d_live_pct is not None and d.full,
                             d_disp_pct,
+                            lang=lang,
                         )
                         if d_live_pct is not None:
                             lines.append(f"{nm}: {d_live_pct}% ({sub})" if sub else f"{nm}: {d_live_pct}%")
                         elif d_disp_pct is not None:
                             lines.append(f"{nm}: {d_disp_pct}% ({sub})" if sub else f"{nm}: {d_disp_pct}%")
                         elif d_stale and d.percent is not None:
-                            lines.append(f"{nm}: — ({sub}·上次{d.percent}%)" if sub else f"{nm}: — (上次{d.percent}%)")
+                            last_txt = tr("tray.last_pct", lang, pct=d.percent)
+                            lines.append(f"{nm}: — ({sub}·{last_txt})" if sub else f"{nm}: — ({last_txt})")
                         else:
                             lines.append(f"{nm}: — ({sub})" if sub else f"{nm}: —")
                     if len(devices) > 3:
-                        lines.append(f"…共 {len(devices)} 台外设")
+                        lines.append(tr("tray.more_devices", lang, count=len(devices)))
                     next_title = "\n".join(lines)[:124]
 
                 if next_title != self._last_tray_title:
@@ -4374,39 +4470,39 @@ class MouseBatteryApp:
                 pass
 
     def _build_tray_menu_entries(self) -> list[TrayMenuEntry]:
-        """构建托盘与任务栏电量条共用的三组有序右键菜单（原生分割线分组、默认项加粗、正式版隐藏测试项）。"""
+        """构建托盘与任务栏电量条共用的三组有序右键菜单（原生分割线分组、动态双语、正式版隐藏测试项）。"""
         entries: list[TrayMenuEntry] = [
             # 第一组：窗口与桌面常显入口
-            TrayMenuEntry(f"打开 {APP_NAME}", action=self.show_main_window, default=True),
+            TrayMenuEntry(lambda: tr("menu.open", self._effective_language(), app=APP_NAME), action=self.show_main_window, default=True),
             TrayMenuEntry(
-                "显示桌面悬浮窗",
+                lambda: tr("menu.floating", self._effective_language()),
                 action=self.toggle_floating_widget,
                 checked=self._is_floating_enabled,
             ),
             TrayMenuEntry(
-                "任务栏常显电量条",
+                lambda: tr("menu.taskbar_strip", self._effective_language()),
                 action=self.toggle_taskbar_strip,
                 checked=self._is_taskbar_strip_enabled,
             ),
             TrayMenuEntry(separator=True),
             # 第二组：常用操作与工具
-            TrayMenuEntry("立即刷新电量", action=self.refresh_now),
-            TrayMenuEntry("设置", action=lambda: self.open_settings_window("general")),
+            TrayMenuEntry(lambda: tr("menu.refresh", self._effective_language()), action=self.refresh_now),
+            TrayMenuEntry(lambda: tr("menu.settings", self._effective_language()), action=lambda: self.open_settings_window("general")),
             TrayMenuEntry(
-                "检查更新",
+                lambda: tr("menu.check_update", self._effective_language()),
                 action=lambda: (self.open_settings_window("about"), self.check_updates(silent=False)),
             ),
             TrayMenuEntry(
-                "导出诊断报告",
+                lambda: tr("menu.export_diag", self._effective_language()),
                 action=lambda: threading.Thread(target=self.export_diagnostics, daemon=True).start(),
             ),
         ]
         if self._is_test_alert_allowed():
-            entries.append(TrayMenuEntry("测试低电量弹窗", action=self.test_low_battery))
+            entries.append(TrayMenuEntry(lambda: tr("menu.test_alert", self._effective_language()), action=self.test_low_battery))
         entries.extend([
             TrayMenuEntry(separator=True),
             # 第三组：退出
-            TrayMenuEntry(f"退出 {APP_NAME}", action=self.quit_app),
+            TrayMenuEntry(lambda: tr("menu.quit", self._effective_language(), app=APP_NAME), action=self.quit_app),
         ])
         return entries
 
@@ -4414,7 +4510,8 @@ class MouseBatteryApp:
         """幂等启动原生 Win32 动态电池托盘图标（避免重复创建，并与主窗口生命周期解耦）。"""
         with self._tray_lock:
             if self._tray is not None and self._tray.get_health_snapshot().get("running"):
-                self._tray.ensure_visible()
+                if not bool(getattr(self.cfg, "taskbar_strip_enabled", False)):
+                    self._tray.ensure_visible()
                 return
             entries = self._build_tray_menu_entries()
             tray = TrayIconController(
@@ -4434,6 +4531,7 @@ class MouseBatteryApp:
                 on_interaction_start=lambda: self._hide_tray_hover_popup(instant=True),
                 on_environment_change=self._on_tray_environment_change,
                 on_system_message=self._on_tray_system_message,
+                suppressed=bool(getattr(self.cfg, "taskbar_strip_enabled", False)),
             )
             self._tray = tray
         tray.start(wait_timeout=1.5)
@@ -4602,6 +4700,12 @@ class _JsApi:
 
     def move_device_order(self, device_id: str, direction: int) -> dict[str, Any]:
         return self._app.move_device_order(device_id, direction)
+
+    def pin_device_to_top(self, device_id: str) -> dict[str, Any]:
+        return self._app.pin_device_to_top(device_id)
+
+    def get_device_battery_history(self, device_id: str, range_hours: int = 24) -> dict[str, Any]:
+        return self._app.get_device_battery_history(device_id, range_hours)
 
     def scan_manual_candidates(self) -> dict[str, Any]:
         return self._app.scan_manual_candidates()

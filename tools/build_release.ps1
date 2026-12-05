@@ -53,6 +53,8 @@ Write-Host "[2/6] 使用 PyInstaller 构建 BattDock.exe（含品牌图标与 Wi
     --hidden-import battdock.tray_hover_popup `
     --hidden-import battdock.taskbar_strip `
     --hidden-import battdock.updater `
+    --hidden-import battdock.i18n `
+    --hidden-import battdock.battery_history `
     --hidden-import battdock.floating_widget `
     --collect-submodules battdock `
     --collect-all webview `

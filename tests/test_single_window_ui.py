@@ -194,12 +194,13 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         common_css = (ROOT / "src" / "battdock" / "ui" / "common.css").read_text(encoding="utf-8")
         for token in (
             '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif',
-            "--bg-app: #F3F3F3;",
+            "--bg-app: #F0F2F5;",
+            "--bg-sidebar: #E8ECF1;",
             "--bg-card: #FFFFFF;",
-            "--bg-card-hover: #F9F9F9;",
-            "--border-window: #D6D8DE;",
+            "--bg-card-hover: #F7F8FA;",
+            "--border-window: #C9CFD9;",
             "--text-primary: #1B1B1B;",
-            "--text-secondary: #606060;",
+            "--text-secondary: #5C616B;",
             "--brand: #005FB8;",
             "--bg-app: #202020;",
             "--bg-card: #2B2B2B;",
@@ -227,7 +228,8 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             return index_html.split(f'id="{sec_id}"', 1)[1].split("</section>", 1)[0]
 
         gen = _sec("page-general")
-        self.assertEqual(gen.count('class="setting-card'), 3)
+        self.assertEqual(gen.count('class="setting-card'), 4)
+        self.assertIn('id="cs-language"', gen)
         for hidden_id in ("sw-startMin", "sw-autoMon"):
             self.assertNotIn(hidden_id, gen)
 
@@ -422,17 +424,17 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
             else:
                 groups[-1].append(e)
         self.assertEqual(len(groups), 3)
-        self.assertEqual([e.label for e in groups[0]], ["打开 BattDock", "显示桌面悬浮窗", "任务栏常显电量条"])
+        self.assertEqual([e.resolved_label() for e in groups[0]], ["打开 BattDock", "显示桌面悬浮窗", "任务栏常显电量条"])
         self.assertTrue(groups[0][0].default)
         self.assertIsNotNone(groups[0][1].checked)
         self.assertIsNotNone(groups[0][2].checked)
-        self.assertEqual([e.label for e in groups[1]], ["立即刷新电量", "设置", "检查更新", "导出诊断报告"])
-        self.assertEqual([e.label for e in groups[2]], ["退出 BattDock"])
+        self.assertEqual([e.resolved_label() for e in groups[1]], ["立即刷新电量", "设置", "检查更新", "导出诊断报告"])
+        self.assertEqual([e.resolved_label() for e in groups[2]], ["退出 BattDock"])
 
         # 2) 测试版/源码模式在第二组保留测试低电量弹窗
         with patch.object(mba, "IS_FROZEN", True), patch.object(mba, "APP_VERSION", "3.1.1-test.1"):
             test_entries = app._build_tray_menu_entries()
-        self.assertIn("测试低电量弹窗", [e.label for e in test_entries if not e.separator])
+        self.assertIn("测试低电量弹窗", [e.resolved_label() for e in test_entries if not e.separator])
 
         # 3) 托盘快捷切换任务栏常显电量条同步持久化
         with patch.object(mba, "save_config"):
@@ -447,7 +449,7 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         self.assertNotIn("配置完整保留", html)
         self.assertIn('id="btnBrowserDownload"', html)
         self.assertIn("浏览器下载", html)
-        self.assertIn("正在取消…", html)
+        self.assertIn("upd.cancelling", html)
         self.assertIn('stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/>', html)
 
         # 5) 发版规范文档明确写入禁废话要求

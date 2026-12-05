@@ -490,27 +490,21 @@ def normalize_device_display_name(
     return normalized or clean_raw
 
 
-def format_connection_mode_cn(connection_mode: str) -> str:
-    """将底层连接方式规范为简洁自然的中文连接方式（绝不展示品牌技术词，无法确认则留空）。
+def format_connection_mode_cn(connection_mode: str, *, lang: str = "zh-CN") -> str:
+    """规范化设备连接方式标签（按界面语言返回简体中文或 English）。"""
+    from ..i18n import tr
 
-    允许输出：
-    - 2.4GHz 无线连接（仅当确认使用 2.4GHz 接收器时）
-    - 蓝牙连接
-    - USB 有线连接
-    - 无线连接（通用无线或无法确认频段时）
-    - ""（完全无法确认连接方式时，不编造）
-    """
     m = (connection_mode or "").strip().lower()
     if not m or m in ("unknown", "none", "n/a"):
         return ""
     if m in ("wired", "usb", "usb wired", "usb-wired", "cable"):
-        return "USB 有线连接"
+        return tr("conn.usb_wired", lang)
     if m in ("bluetooth", "bt", "ble"):
-        return "蓝牙连接"
+        return tr("conn.bluetooth", lang)
     if m in ("2.4g", "2.4ghz", "2.4g无线", "dongle", "lightspeed", "hyperspeed", "slipstream", "omni", "speednova", "unifying", "bolt"):
-        return "2.4GHz 无线连接"
+        return tr("conn.wireless_24g", lang)
     if m in ("wireless", "rf"):
-        return "无线连接"
+        return tr("conn.wireless", lang)
     return ""
 
 
@@ -523,26 +517,26 @@ def format_device_subtitle(
     full: bool,
     percent: Optional[int],
     battery_status: str = "",
+    *,
+    lang: str = "zh-CN",
 ) -> str:
-    """生成规范副标题：“连接方式” 或 “连接方式 · 特殊状态”。
+    """生成规范副标题：“连接方式” 或 “连接方式 · 特殊状态”。"""
+    from ..i18n import tr
 
-    - 正常连接状态不重复添加“已连接”。
-    - 无法确认连接方式时省略连接方式，仅在有特殊状态时显示状态。
-    """
-    conn = format_connection_mode_cn(connection_mode)
+    conn = format_connection_mode_cn(connection_mode, lang=lang)
     state = ""
     if not connected:
-        state = "未连接"
+        state = tr("status.disconnected", lang)
     elif asleep:
-        state = "休眠中"
+        state = tr("status.asleep", lang)
     elif full or (charging and percent is not None and percent >= 100):
-        state = "已充满"
+        state = tr("status.full", lang)
     elif charging:
-        state = "充电中"
+        state = tr("status.charging", lang)
     elif battery_status:
         state = battery_status
     elif not online and percent is None:
-        state = "未连接"
+        state = tr("status.disconnected", lang)
 
     if conn and state:
         return f"{conn} · {state}"

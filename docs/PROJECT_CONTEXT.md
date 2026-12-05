@@ -55,7 +55,9 @@ BattDock/
 │       ├── tray_hover_popup.py  # 原生 WinForms 非激活托盘悬停紧凑电量浮层
 │       ├── taskbar_strip.py     # 可选任务栏常显电量条
 │       ├── floating_widget.py   # 原生 WinForms 桌面悬浮窗、动态电池绘图与提示音
-│       ├── app_config.py        # 配置持久化、旧版配置与开机自启迁移
+│       ├── app_config.py        # 配置持久化、语言与排序配置、旧版配置与开机自启迁移
+│       ├── i18n.py              # 中英双语（zh-CN / en-US）词典与本地化时间格式化
+│       ├── battery_history.py   # 7 天轻量电量历史、断连标记与自适应上次充电检测
 │       ├── updater.py           # 在线更新、加速优选、SHA-256/ZIP 校验与回滚重启
 │       ├── device_icons.py      # 全局统一 24x24 黑白实心设备类型图标库
 │       ├── vgn_battery.py       # 已真机验证的 VGN 17 字节只读 HID 协议实现

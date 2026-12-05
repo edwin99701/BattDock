@@ -787,12 +787,13 @@ class TestBrandAndDeviceNaming(unittest.TestCase):
             else:
                 os.environ["BATTDOCK_FORCE_WIN10_ROUND"] = old_env
 
-        # 4. 单窗口设置视图 HTML 结构不变量：设置标题栏无齿轮图标、无底层协议名暴露、无逗号分隔阈值输入框、保留左侧导航图标
+        # 4. 单窗口设置视图 HTML 结构不变量：设置标题栏无齿轮图标、无底层协议名暴露、无拖拽手柄、保留 3 按钮排序与左侧导航图标
         settings_html = (Path(__file__).resolve().parent.parent / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("协议：", settings_html)
         self.assertNotIn("用逗号分隔百分比", settings_html)
-        self.assertIn("dev-drag-handle", settings_html)
-        self.assertIn("reorder_devices", settings_html)
+        self.assertNotIn("dev-drag-handle", settings_html)
+        self.assertIn("pin_device_to_top", settings_html)
+        self.assertIn("move_device_order", settings_html)
         titlebar_block = settings_html.split('id="titlebarSettingsLeft"', 1)[1].split("</div>", 1)[0]
         self.assertNotIn("M19.4 15", titlebar_block)  # 设置视图标题栏左侧无齿轮 SVG
         self.assertIn("返回主窗口", titlebar_block)  # 保留返回箭头
@@ -1785,9 +1786,9 @@ class TestV260WirelessHeadsetsAndKeyboards(unittest.TestCase):
         self.assertIn("复制诊断", set_html)
 
         app_src = (root / "src" / "battdock" / "mouse_battery_app.py").read_text(encoding="utf-8")
-        idx_open = app_src.index('f"打开 {APP_NAME}"')
-        idx_flt = app_src.index('"显示桌面悬浮窗"')
-        idx_set = app_src.index('"设置", action=lambda: self.open_settings_window')
+        idx_open = app_src.index('"menu.open"')
+        idx_flt = app_src.index('"menu.floating"')
+        idx_set = app_src.index('"menu.settings"')
         self.assertLess(idx_open, idx_flt)
         self.assertLess(idx_flt, idx_set)
         self.assertIn("checked=self._is_floating_enabled", app_src)

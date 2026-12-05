@@ -225,8 +225,11 @@ class TestManualPanelTierDropdownsAndShortNames(unittest.TestCase):
             self.assertIn(f'data-val="{k}"', seg_block)
             self.assertIn(label, seg_block)
 
-        self.assertIn("暂不支持读取电量", html)
-        self.assertIn(">仍要添加</button>", html)
+        from battdock.i18n import tr
+        self.assertIn("manual.no_battery", html)
+        self.assertEqual(tr("manual.no_battery", "zh-CN"), "暂不支持读取电量")
+        self.assertIn("manual.add_anyway", html)
+        self.assertEqual(tr("manual.add_anyway", "zh-CN"), "仍要添加")
         self.assertNotIn("暂未检测到该设备的公开只读电量通道", html)
         self.assertNotIn("manual-result-box ok", html)
         for fn_tok in (

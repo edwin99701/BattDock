@@ -43,6 +43,7 @@ from .floating_widget import (
     apply_non_activating_tool_style,
     is_exclusive_fullscreen_active,
     is_windows_11,
+    query_user_notification_state,
     resolve_winforms_font_family,
     set_window_topmost_noactivate,
 )
@@ -139,6 +140,40 @@ _IGNORED_TOPLEVEL_CLASSES = frozenset({
 _SYSTEM_FLYOUT_CLASSES = frozenset({
     "#32768",
 })
+
+# 系统任务栏、开始菜单与搜索浮层窗口（按 Win 键唤出时置于全屏应用之上，不算全屏遮挡源）
+_TASKBAR_OR_START_CLASSES = frozenset({
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "Windows.UI.Core.CoreWindow",
+    "StartMenuExperienceHost",
+    "SearchHost",
+    "SearchApp",
+    "XamlExplorerHostIslandWindow",
+    "NotifyIconOverflowWindow",
+    "TopLevelWindowForOverflowXamlIsland",
+    "TaskListThumbnailWnd",
+    "MultitaskingViewFrame",
+})
+
+_TASKBAR_OR_START_PROCESSES = frozenset({
+    "startmenuexperiencehost.exe",
+    "searchhost.exe",
+    "searchapp.exe",
+    "shellexperiencehost.exe",
+    "searchui.exe",
+})
+
+_NON_OCCLUDING_SYSTEM_CLASSES = frozenset({
+    "Progman",
+    "WorkerW",
+    "#32768",
+    "tooltips_class32",
+    "IME",
+    "MSCTFIME UI",
+    "EdgeUiInputTopWndClass",
+    "EdgeUiInputWndClass",
+}) | _TASKBAR_OR_START_CLASSES
 
 _PINNED_COUNT_CACHE: tuple[float, int] = (0.0, 0)
 
@@ -677,32 +712,269 @@ def _query_monitor_rect_and_scale_for_hwnd(hwnd: int) -> tuple[tuple[int, int, i
         return default_rect, 1.0
 
 
+@dataclass(frozen=True)
+class TopLevelWindowProbe:
+    """顶层窗口 Z-Order 采样快照，用于精确判定 Shell_TrayWnd 是否被全屏窗遮挡。"""
+
+    hwnd: int
+    class_name: str
+    rect: tuple[int, int, int, int]
+    process_name: str = ""
+    pid: int = 0
+    visible: bool = True
+    iconic: bool = False
+    cloaked: bool = False
+    alpha: int = 255
+
+
+def _query_process_basename_by_hwnd(hwnd: int) -> str:
+    """轻量读取窗口所属进程短名（仅用于区分系统 StartMenu/Search 宿主进程）。"""
+    if sys.platform != "win32" or not hwnd:
+        return ""
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        hproc = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid.value))
+        if not hproc:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(260)
+            size = wintypes.DWORD(260)
+            if kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+                return Path(buf.value).name.lower()
+        finally:
+            kernel32.CloseHandle(hproc)
+    except Exception:
+        pass
+    return ""
+
+
+def _rect_occludes_taskbar(
+    win_rect: tuple[int, int, int, int],
+    monitor_rect: tuple[int, int, int, int],
+    taskbar_rect: Optional[tuple[int, int, int, int]],
+) -> bool:
+    """判定指定窗口矩形是否实际覆盖显示器或压住任务栏区域（排除普通停靠在工作区上方/内部的小窗）。"""
+    wl, wt, wr, wb = win_rect
+    ww = wr - wl
+    wh = wb - wt
+    if ww <= 0 or wh <= 0:
+        return False
+    ml, mt, mr, mb = monitor_rect
+    mh = max(1, mb - mt)
+    tol = 2
+    if wl <= ml + tol and wt <= mt + tol and wr >= mr - tol and wb >= mb - tol:
+        return True
+    if taskbar_rect is not None:
+        tl, tt, tr, tb = taskbar_rect
+        tb_h = max(1, tb - tt)
+        h_overlap = min(wr, tr) - max(wl, tl)
+        min_cov_w = max(100, int((tr - tl) * 0.75))
+        if (
+            h_overlap >= min_cov_w
+            and wt <= tt + tol
+            and wb >= tb - tol
+            and wh >= max(tb_h * 2, mh // 2)
+        ):
+            return True
+    return False
+
+
+def evaluate_taskbar_occlusion_state(
+    tray_hwnd: int,
+    monitor_rect: tuple[int, int, int, int],
+    taskbar_rect: Optional[tuple[int, int, int, int]],
+    zorder_windows: list[TopLevelWindowProbe] | tuple[TopLevelWindowProbe, ...],
+    *,
+    quns_state: int = 5,
+    fg_hwnd: int = 0,
+    fg_class: str = "",
+    fg_process: str = "",
+    own_pid: int = 0,
+    exclude_hwnd: int = 0,
+) -> bool:
+    """结合 Win32 Z-Order 栈与 QUNS 状态判定 Shell_TrayWnd 是否被全屏窗口真实遮挡。
+
+    - 场景 1（全屏游戏按 Win 呼出任务栏/开始菜单）：Shell_TrayWnd 与 StartMenu 跃升至游戏之上，
+      Z-Order 上方无全屏窗遮挡且前台为任务栏/开始菜单，立即解除遮挡并置顶显示电量条；点回游戏立即隐藏。
+    - 场景 2（无边框全屏游戏上叠放小窗播放器并点击小窗）：前景虽变为小窗，但 Z-Order 中
+      底层全屏游戏仍压在 Shell_TrayWnd 之上并覆盖任务栏区域，判定为 True 保持隐藏不悬空。
+    """
+    start_or_tb_active = (
+        (bool(tray_hwnd) and fg_hwnd == tray_hwnd)
+        or (fg_class in _TASKBAR_OR_START_CLASSES)
+        or (fg_process.strip().lower() in _TASKBAR_OR_START_PROCESSES)
+    )
+
+    for probe in zorder_windows:
+        if tray_hwnd and probe.hwnd == tray_hwnd:
+            break
+        if exclude_hwnd and probe.hwnd == exclude_hwnd:
+            continue
+        if own_pid and probe.pid == own_pid:
+            continue
+        if not probe.visible or probe.iconic or probe.cloaked or probe.alpha == 0:
+            continue
+        if probe.class_name in _NON_OCCLUDING_SYSTEM_CLASSES:
+            continue
+        if probe.process_name.strip().lower() in _TASKBAR_OR_START_PROCESSES:
+            continue
+        if _rect_occludes_taskbar(probe.rect, monitor_rect, taskbar_rect):
+            return True
+
+    if int(quns_state) == 3:
+        return not start_or_tb_active
+
+    return False
+
+
+def _collect_zorder_windows_above_taskbar(
+    tray_hwnd: int,
+    *,
+    exclude_hwnd: int = 0,
+    own_pid: int = 0,
+) -> list[TopLevelWindowProbe]:
+    """按 Win32 Z-Order 从顶向下采集位于 Shell_TrayWnd 之上的可见顶层窗口（到达任务栏即早停）。"""
+    if sys.platform != "win32":
+        return []
+    probes: list[TopLevelWindowProbe] = []
+    try:
+        user32 = ctypes.windll.user32
+        dwmapi = ctypes.windll.dwmapi
+        _WS_EX_LAYERED = 0x00080000
+        _LWA_ALPHA = 0x00000002
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def _cb(hw, _lp):
+            try:
+                hw_int = int(hw)
+                if tray_hwnd and hw_int == tray_hwnd:
+                    probes.append(TopLevelWindowProbe(hwnd=hw_int, class_name="Shell_TrayWnd", rect=(0, 0, 0, 0)))
+                    return False
+                if exclude_hwnd and hw_int == exclude_hwnd:
+                    return True
+                if not user32.IsWindowVisible(hw) or user32.IsIconic(hw):
+                    return True
+                pid = wintypes.DWORD(0)
+                user32.GetWindowThreadProcessId(hw, ctypes.byref(pid))
+                pid_val = int(pid.value or 0)
+                if own_pid and pid_val == own_pid:
+                    return True
+                buf = ctypes.create_unicode_buffer(128)
+                user32.GetClassNameW(hw, buf, 128)
+                cls = buf.value
+                if cls in _NON_OCCLUDING_SYSTEM_CLASSES:
+                    return True
+                cloaked = ctypes.c_int(0)
+                if dwmapi.DwmGetWindowAttribute(hw, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0:
+                    if cloaked.value != 0:
+                        return True
+                alpha = 255
+                ex = int(user32.GetWindowLongW(hw, _GWL_EXSTYLE)) & 0xFFFFFFFF
+                if ex & _WS_EX_LAYERED:
+                    cr_key = wintypes.COLORREF(0)
+                    b_alpha = ctypes.c_ubyte(255)
+                    dw_flags = wintypes.DWORD(0)
+                    if user32.GetLayeredWindowAttributes(hw, ctypes.byref(cr_key), ctypes.byref(b_alpha), ctypes.byref(dw_flags)):
+                        if (int(dw_flags.value) & _LWA_ALPHA) and int(b_alpha.value) == 0:
+                            return True
+                        alpha = int(b_alpha.value)
+                rc = wintypes.RECT()
+                if not user32.GetWindowRect(hw, ctypes.byref(rc)):
+                    return True
+                rect = (int(rc.left), int(rc.top), int(rc.right), int(rc.bottom))
+                proc_name = _query_process_basename_by_hwnd(hw_int) if cls in ("Windows.UI.Core.CoreWindow", "ApplicationFrameWindow") else ""
+                probes.append(TopLevelWindowProbe(
+                    hwnd=hw_int,
+                    class_name=cls,
+                    rect=rect,
+                    process_name=proc_name,
+                    pid=pid_val,
+                    visible=True,
+                    iconic=False,
+                    cloaked=False,
+                    alpha=alpha,
+                ))
+            except Exception:
+                pass
+            return True
+
+        user32.EnumWindows(_cb, 0)
+    except Exception:
+        return []
+    return probes
+
+
 def _is_taskbar_occluded_by_fullscreen(
     tray_hwnd: int,
     monitor_rect: tuple[int, int, int, int],
+    taskbar_rect: Optional[tuple[int, int, int, int]] = None,
+    exclude_hwnd: int = 0,
 ) -> bool:
-    """检测前台窗口是否全屏覆盖主显示器（兼顾无边框全屏游戏/视频播放器）。"""
+    """检测主任务栏 Shell_TrayWnd 是否真正被全屏窗口（独占或无边框全屏）遮挡。"""
     if sys.platform != "win32":
         return False
-    if is_exclusive_fullscreen_active():
-        return True
     try:
         user32 = ctypes.windll.user32
         fg = int(user32.GetForegroundWindow() or 0)
-        if not fg or fg == tray_hwnd:
-            return False
-        buf = ctypes.create_unicode_buffer(128)
-        user32.GetClassNameW(wintypes.HWND(fg), buf, 128)
-        cls = buf.value
-        if cls in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd") or cls in _SYSTEM_FLYOUT_CLASSES:
-            return False
-        rc = wintypes.RECT()
-        if not user32.GetWindowRect(wintypes.HWND(fg), ctypes.byref(rc)):
-            return False
-        ml, mt, mr, mb = monitor_rect
-        return rc.left <= ml and rc.top <= mt and rc.right >= mr and rc.bottom >= mb
+        fg_cls = ""
+        fg_proc = ""
+        if fg:
+            buf = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(wintypes.HWND(fg), buf, 128)
+            fg_cls = buf.value
+            if fg_cls in ("Windows.UI.Core.CoreWindow", "ApplicationFrameWindow", "XamlExplorerHostIslandWindow"):
+                fg_proc = _query_process_basename_by_hwnd(fg)
+
+        quns = query_user_notification_state()
+        probes = _collect_zorder_windows_above_taskbar(
+            tray_hwnd,
+            exclude_hwnd=exclude_hwnd,
+            own_pid=os.getpid(),
+        )
+        return evaluate_taskbar_occlusion_state(
+            tray_hwnd,
+            monitor_rect,
+            taskbar_rect,
+            probes,
+            quns_state=quns,
+            fg_hwnd=fg,
+            fg_class=fg_cls,
+            fg_process=fg_proc,
+            own_pid=os.getpid(),
+            exclude_hwnd=exclude_hwnd,
+        )
     except Exception:
         return False
+
+
+def is_primary_taskbar_occluded(exclude_hwnd: int = 0) -> bool:
+    """轻量检查主任务栏 Shell_TrayWnd 是否正被全屏游戏/全屏应用遮挡。"""
+    if sys.platform != "win32":
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        tray_hwnd = int(user32.FindWindowW("Shell_TrayWnd", None) or 0)
+        if not tray_hwnd:
+            return is_exclusive_fullscreen_active()
+        tb_rc = wintypes.RECT()
+        tb_rect = None
+        if user32.GetWindowRect(wintypes.HWND(tray_hwnd), ctypes.byref(tb_rc)):
+            tb_rect = (int(tb_rc.left), int(tb_rc.top), int(tb_rc.right), int(tb_rc.bottom))
+        mon_rect, _ = _query_monitor_rect_and_scale_for_hwnd(tray_hwnd)
+        return _is_taskbar_occluded_by_fullscreen(
+            tray_hwnd,
+            mon_rect,
+            tb_rect,
+            exclude_hwnd=exclude_hwnd,
+        )
+    except Exception:
+        return is_exclusive_fullscreen_active()
 
 
 def is_hwnd_above_target(hwnd: int, target_hwnd: int) -> bool:
@@ -946,7 +1218,7 @@ def query_primary_taskbar_geometry(exclude_hwnd: int = 0) -> Optional[TaskbarGeo
             taskbar_glom_level=glom_level,
         )
 
-        occluded = _is_taskbar_occluded_by_fullscreen(tray_hwnd, mon_rect)
+        occluded = _is_taskbar_occluded_by_fullscreen(tray_hwnd, mon_rect, tb_rect, exclude_hwnd=exclude_hwnd)
         return TaskbarGeometry(
             taskbar_hwnd=tray_hwnd,
             taskbar_rect=tb_rect,
@@ -1140,7 +1412,7 @@ class TaskbarBatteryStrip:
         self._on_visibility_changed = on_visibility_changed
         self._query_geometry = query_geometry or query_primary_taskbar_geometry
         self._detect_light_taskbar = detect_light_taskbar or detect_windows_light_taskbar
-        self._check_fullscreen = check_fullscreen or is_exclusive_fullscreen_active
+        self._check_fullscreen = check_fullscreen or (lambda: is_primary_taskbar_occluded(self._hwnd))
 
         self._lock = threading.RLock()
         self._closed = False
@@ -1485,11 +1757,19 @@ class TaskbarBatteryStrip:
             except Exception:
                 pass
 
+        occluded_now = False
         try:
-            # 1) 每次 380ms 守护都做极轻量 Z-Order 复核，点击 ^ 托盘箭头后 380ms 内自动浮回任务栏上方
+            # 1) 每次 380ms 守护都做极轻量 Z-Order 复核与任务栏遮挡复核，支持 Win 键唤出即显与无边框游戏点击小窗保持隐藏
+            occluded_now = bool(self._check_fullscreen())
             self.ensure_above_taskbar()
-            # 2) 前台变化、通知区宽度变化或每 ~1.1s 执行完整几何防遮挡与全屏状态复核
-            if fg_changed or notify_changed or (tick_num % GEOMETRY_SYNC_EVERY_TICKS == 0) or (not self._visible_logical):
+            # 2) 前台变化、通知区宽度变化、隐藏态恢复探测、或检测到遮挡变化时立即同步
+            if (
+                fg_changed
+                or notify_changed
+                or occluded_now != (not self._visible_logical)
+                or (tick_num % GEOMETRY_SYNC_EVERY_TICKS == 0)
+                or (not self._visible_logical)
+            ):
                 self.sync(force_reanchor=False)
         except Exception:
             pass

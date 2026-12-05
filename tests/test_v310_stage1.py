@@ -470,7 +470,7 @@ class TestV310Stage1AlertIsolationAndReleaseMode(unittest.TestCase):
             app._tray = None
             app._start_tray()
             menu_entries = mock_tray_cls.call_args.kwargs["menu_entries"]
-            labels = [e.label for e in menu_entries if not e.separator]
+            labels = [e.resolved_label() for e in menu_entries if not e.separator]
             self.assertIn("测试低电量弹窗", labels)
 
         # 前端合同：存在 #btnTestAlert 并按 show_test_alert_btn 控制显隐，保留提示音试听按钮

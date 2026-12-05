@@ -28,14 +28,22 @@ from PIL import Image
 
 @dataclass(frozen=True)
 class TrayMenuEntry:
-    """系统托盘右键菜单项定义。"""
+    """系统托盘右键菜单项定义（label 支持动态可调用以实时响应语言切换）。"""
 
-    label: str = ""
+    label: str | Callable[[], str] = ""
     action: Optional[Callable[[], Any]] = None
     checked: Optional[Callable[[], bool]] = None
     default: bool = False
     enabled: bool = True
     separator: bool = False
+
+    def resolved_label(self) -> str:
+        if callable(self.label):
+            try:
+                return str(self.label() or "")
+            except Exception:
+                return ""
+        return str(self.label or "")
 
 
 # Win32 常量
@@ -447,6 +455,7 @@ class TrayIconController:
         on_interaction_start: Optional[Callable[[], Any]] = None,
         on_environment_change: Optional[Callable[[], Any]] = None,
         on_system_message: Optional[Callable[[int, int, int], Any]] = None,
+        suppressed: bool = False,
         _notify_api: Optional[Callable[[int, Any], bool]] = None,
         _icon_factory: Optional[Callable[[Image.Image], int]] = None,
         _icon_destroyer: Optional[Callable[[int], None]] = None,
@@ -477,7 +486,7 @@ class TrayIconController:
         self._running: bool = False
         self._registered: bool = False
         self._visible: bool = False
-        self._suppressed: bool = False
+        self._suppressed: bool = bool(suppressed)
         self._menu_open: bool = False
         self._thread: Optional[threading.Thread] = None
         self._retry_timer: Optional[threading.Timer] = None
@@ -899,7 +908,7 @@ class TrayIconController:
                     mii.fType = MFT_STRING
                     mii.fState = state
                     mii.wID = cmd_id
-                    mii.dwTypeData = entry.label
+                    mii.dwTypeData = entry.resolved_label()
                     if entry.action is not None:
                         actions[cmd_id] = entry.action
                     cmd_id += 1
@@ -1122,8 +1131,9 @@ class TrayIconController:
             with self._lock:
                 self._hwnd = hwnd
                 self._running = True
-                if not self._register_icon_locked(is_reregister=False):
-                    self._schedule_retry_locked(1)
+                if not self._suppressed:
+                    if not self._register_icon_locked(is_reregister=False):
+                        self._schedule_retry_locked(1)
 
             self._ready_event.set()
 
