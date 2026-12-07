@@ -45,7 +45,12 @@ from battdock.taskbar_strip import (
     STRIP_ICON_DIP,
     STRIP_MAX_DEVICES,
     STRIP_SAFE_GAP_LEFT_DIP,
+    STRIP_SAFE_GAP_RIGHT_DIP,
+    SLIDE_ANIM_DURATION_SEC,
+    SLIDE_ANIM_MIN_DELTA_PX,
+    WATCHDOG_INTERVAL_SEC,
     TaskbarBatteryStrip,
+    TaskbarCandidateWindow,
     TaskbarGeometry,
     TaskbarStripItem,
     WM_DISPLAYCHANGE,
@@ -55,10 +60,12 @@ from battdock.taskbar_strip import (
     _strip_palette,
     _strip_value_rgb,
     build_taskbar_strip_items,
+    compute_slide_animation_x,
     compute_strip_item_width_dip,
     compute_strip_logical_size,
     compute_taskbar_strip_placement,
     estimate_occupied_left_x,
+    extract_third_party_taskbar_obstacles,
     render_strip_icon_pil,
     render_taskbar_strip_pil,
 )
@@ -631,9 +638,9 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
             im_hover_light.close()
 
     def test_zorder_recovery_after_clicking_tray_chevron(self):
-        # 守护间隔位于 300~500ms 区间，且 Shell_TrayWnd / ^ 托盘折叠窗绝不抑制 Z-Order 恢复
-        self.assertGreaterEqual(ts.WATCHDOG_INTERVAL_SEC, 0.30)
-        self.assertLessEqual(ts.WATCHDOG_INTERVAL_SEC, 0.50)
+        # 守护间隔已提速至 150~200ms 区间，且 Shell_TrayWnd / ^ 托盘折叠窗绝不抑制 Z-Order 恢复
+        self.assertGreaterEqual(ts.WATCHDOG_INTERVAL_SEC, 0.15)
+        self.assertLessEqual(ts.WATCHDOG_INTERVAL_SEC, 0.20)
         self.assertNotIn("Shell_TrayWnd", ts._SYSTEM_FLYOUT_CLASSES)
         self.assertNotIn("NotifyIconOverflowWindow", ts._SYSTEM_FLYOUT_CLASSES)
 
@@ -1023,6 +1030,235 @@ class TestV310FinalPolishFourItems(unittest.TestCase):
         self.assertEqual(bt._infer_bt_brand_and_kind("AULA F75")[1], KIND_KEYBOARD)
         self.assertEqual(bt._infer_bt_brand_and_kind("AJAZZ AK820")[1], KIND_KEYBOARD)
         self.assertNotEqual(bt._infer_bt_brand_and_kind("AJAZZ AJ199")[1], KIND_KEYBOARD)
+
+
+class TestThirdPartyTaskbarAvoidanceAndSlide(unittest.TestCase):
+    """第三方任务栏挂件精准避让（汽水音乐 / TrafficMonitor）、动态限流、快速响应与丝滑滑位。"""
+
+    def test_extract_third_party_obstacles_filters_native_and_own_windows(self):
+        tb_rect = (0, 1032, 1920, 1080)
+        notify_rect = (1680, 1032, 1920, 1080)
+        own_pid = 4242
+        explorer_pid = 1000
+
+        candidates = [
+            # 1) 必须排除：Windows 原生任务栏容器与按钮
+            TaskbarCandidateWindow(101, explorer_pid, "ReBarWindow32", (0, 1032, 1680, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(102, explorer_pid, "MSTaskSwWClass", (400, 1032, 1600, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(103, explorer_pid, "MSTaskListWClass", (400, 1032, 1600, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(104, explorer_pid, "Start", (0, 1032, 48, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(105, explorer_pid, "TrayButton", (1620, 1032, 1660, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(106, explorer_pid, "Button", (1580, 1032, 1618, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(107, explorer_pid, "TrayNotifyWnd", (1680, 1032, 1920, 1080), is_child=True, is_explorer_process=True, inside_notify=True),
+            # 2) 必须排除：BattDock 自身窗口、桌面窗口、全屏/超大窗口、最小化/Cloaked/全透明窗口
+            TaskbarCandidateWindow(201, own_pid, "WindowsForms10.Window.8", (1450, 1041, 1670, 1071), is_child=False),
+            TaskbarCandidateWindow(202, 7777, "Chrome_WidgetWin_1", (1450, 1041, 1670, 1071), is_child=False),  # 将被 exclude_hwnd 排除
+            TaskbarCandidateWindow(203, explorer_pid, "Progman", (0, 1032, 1670, 1080), is_child=False),
+            TaskbarCandidateWindow(204, explorer_pid, "WorkerW", (1200, 1032, 1670, 1080), is_child=False),
+            TaskbarCandidateWindow(205, 8888, "GameFullscreenWnd", (0, 0, 1920, 1080), is_child=False),
+            TaskbarCandidateWindow(206, 8889, "NormalAppWnd", (1200, 400, 1670, 1080), is_child=False),
+            TaskbarCandidateWindow(207, 8890, "Chrome_WidgetWin_1", (1300, 1036, 1500, 1076), is_child=False, is_minimized=True),
+            TaskbarCandidateWindow(208, 8891, "Chrome_WidgetWin_1", (1300, 1036, 1500, 1076), is_child=False, is_cloaked=True),
+            TaskbarCandidateWindow(209, 8892, "Chrome_WidgetWin_1", (1300, 1036, 1500, 1076), is_child=False, alpha=0),
+            # 3) 必须命中：汽水音乐顶层贴靠任务栏播控条 + TrafficMonitor 任务栏内部子窗
+            TaskbarCandidateWindow(301, 9001, "Chrome_WidgetWin_1", (1420, 1034, 1676, 1078), is_child=False),
+            TaskbarCandidateWindow(302, 9002, "TrafficMonitorTaskBar", (1310, 1034, 1410, 1076), is_child=True, is_explorer_process=False),
+        ]
+
+        obstacles, left_right = extract_third_party_taskbar_obstacles(
+            candidates,
+            tb_rect,
+            notify_rect,
+            own_pid=own_pid,
+            exclude_hwnd=202,
+            scale=1.0,
+        )
+        # 仅保留 TrafficMonitor (1310..1410) 与汽水音乐 (1420..1676)，零误判原生控件与自身窗口
+        self.assertEqual(obstacles, ((1310, 1410), (1420, 1676)))
+        # Start 按钮位于左半区 -> 更新 left_controls_right=48，而不成为右侧障碍物
+        self.assertEqual(left_right, 48)
+
+    def test_avoidance_shift_left_reset_and_device_throttling(self):
+        items = build_taskbar_strip_items([
+            _make_device("m1", KIND_MOUSE, 85),
+            _make_device("k1", KIND_KEYBOARD, 92),
+            _make_device("h1", KIND_HEADSET, 68),
+            _make_device("e1", KIND_EARBUDS, 75),
+        ])
+        tb = (0, 1032, 1920, 1080)
+        notify = (1680, 1032, 1920, 1080)
+        default_right_anchor = notify[0] - STRIP_SAFE_GAP_RIGHT_DIP  # 1674
+
+        # 1) 默认无第三方挂件：右边界紧贴 TrayNotifyWnd 左侧留 6px，完整显示 4 台
+        geom_clean = _make_geom(tb_rect=tb, notify_rect=notify, occupied_left_x=960, right_anchor_x=default_right_anchor, obstacles=())
+        pl_clean = compute_taskbar_strip_placement(items, geom_clean, enabled=True)
+        self.assertTrue(pl_clean.visible)
+        self.assertEqual(len(pl_clean.visible_items), 4)
+        assert pl_clean.rect is not None
+        self.assertEqual(pl_clean.rect[0] + pl_clean.rect[2], default_right_anchor)
+
+        # 2) 汽水音乐播控条固定在托盘左侧 (1420..1676)：电量条自动左移紧贴其左边界并留 6px (1414)
+        geom_soda = _make_geom(
+            tb_rect=tb,
+            notify_rect=notify,
+            occupied_left_x=960,
+            right_anchor_x=default_right_anchor,
+            obstacles=((1420, 1676),),
+        )
+        pl_soda = compute_taskbar_strip_placement(items, geom_soda, enabled=True)
+        self.assertTrue(pl_soda.visible)
+        self.assertEqual(len(pl_soda.visible_items), 4)
+        assert pl_soda.rect is not None
+        self.assertEqual(pl_soda.rect[0] + pl_soda.rect[2], 1420 - STRIP_SAFE_GAP_RIGHT_DIP)
+        self.assertLess(pl_soda.rect[0], pl_clean.rect[0])
+        self.assertGreaterEqual(pl_soda.rect[0], 960 + STRIP_SAFE_GAP_LEFT_DIP)
+
+        # 3) 避让后左侧空间紧张（中间程序图标扩展至 1240）：自动限流缩减设备数，不遮挡中间图标也不叠压汽水音乐
+        geom_narrow = _make_geom(
+            tb_rect=tb,
+            notify_rect=notify,
+            occupied_left_x=1240,
+            right_anchor_x=default_right_anchor,
+            obstacles=((1420, 1676),),
+        )
+        pl_narrow = compute_taskbar_strip_placement(items, geom_narrow, enabled=True)
+        self.assertTrue(pl_narrow.visible)
+        self.assertLess(len(pl_narrow.visible_items), 4)
+        self.assertGreaterEqual(len(pl_narrow.visible_items), 1)
+        assert pl_narrow.rect is not None
+        self.assertEqual(pl_narrow.rect[0] + pl_narrow.rect[2], 1420 - STRIP_SAFE_GAP_RIGHT_DIP)
+        self.assertGreaterEqual(pl_narrow.rect[0], 1240 + STRIP_SAFE_GAP_LEFT_DIP)
+
+        # 4) 汽水音乐关闭/取消固定（obstacles 变回空）：右边界自动复位紧贴 TrayNotifyWnd 左侧 (1674)
+        pl_reset = compute_taskbar_strip_placement(items, geom_clean, enabled=True)
+        self.assertTrue(pl_reset.visible)
+        assert pl_reset.rect is not None
+        self.assertEqual(pl_reset.rect[0] + pl_reset.rect[2], default_right_anchor)
+        self.assertEqual(pl_reset.rect, pl_clean.rect)
+
+    def test_slide_animation_ease_out_monotonic_and_fast_response_without_redraw(self):
+        # 1) 快速检测周期严格 <= 200ms，不依赖 25s 电量轮询
+        self.assertLessEqual(WATCHDOG_INTERVAL_SEC, 0.20)
+        self.assertGreaterEqual(WATCHDOG_INTERVAL_SEC, 0.14)
+        self.assertEqual(SLIDE_ANIM_MIN_DELTA_PX, 4)
+
+        # 2) Cubic Ease-Out 水平插值：左移与右移均严格单调无回弹，终点精准落位
+        xs_left = [compute_slide_animation_x(1500, 1240, t, SLIDE_ANIM_DURATION_SEC)[0] for t in (0.0, 0.03, 0.07, 0.11, 0.14)]
+        self.assertEqual(xs_left[0], 1500)
+        self.assertEqual(xs_left[-1], 1240)
+        self.assertTrue(all(xs_left[i] >= xs_left[i + 1] for i in range(len(xs_left) - 1)))
+        # Ease-Out 前半段位移应大于总位移一半（快速起步、平滑减速）
+        mid_x, mid_done = compute_slide_animation_x(1500, 1240, SLIDE_ANIM_DURATION_SEC * 0.5, SLIDE_ANIM_DURATION_SEC)
+        self.assertFalse(mid_done)
+        self.assertLess(mid_x, 1500 - (1500 - 1240) // 2)
+
+        xs_right = [compute_slide_animation_x(1240, 1500, t, SLIDE_ANIM_DURATION_SEC)[0] for t in (0.0, 0.04, 0.09, 0.14)]
+        self.assertEqual(xs_right[0], 1240)
+        self.assertEqual(xs_right[-1], 1500)
+        self.assertTrue(all(xs_right[i] <= xs_right[i + 1] for i in range(len(xs_right) - 1)))
+        _, end_done = compute_slide_animation_x(1240, 1500, SLIDE_ANIM_DURATION_SEC, SLIDE_ANIM_DURATION_SEC)
+        self.assertTrue(end_done)
+
+        # 3) _apply_on_ui 纯水平位移路径：变化 > 4px 时触发滑位动画且零位图重绘；变化 <= 4px 直接 SetWindowPos 落位
+        import clr
+
+        clr.AddReference("System.Windows.Forms")
+        clr.AddReference("System.Drawing")
+        item = TaskbarStripItem("m1", KIND_MOUSE, 85, False, False, False, False, "85%", False)
+        strip = TaskbarBatteryStrip(
+            get_native_host=lambda: None,
+            get_items_snapshot=lambda: [item],
+            is_enabled=lambda: True,
+            query_geometry=lambda: _make_geom(occupied_left_x=900, right_anchor_x=1674),
+            detect_light_taskbar=lambda: False,
+            check_fullscreen=lambda: False,
+        )
+        fake_form = MagicMock()
+        fake_form.IsDisposed = False
+        fake_form.Handle.ToInt64.return_value = 0x1234
+        strip._form = fake_form
+        strip._hwnd = 0x1234
+        strip._visible_logical = True
+        strip._layered_initialized = True
+        strip._taskbar_hwnd = 1001
+        strip._scale = 1.0
+        strip._light_taskbar = False
+        strip._hovered = False
+        strip._strip_rect = (1590, 1041, 1674, 1071)
+        strip._last_style_sig = (False, 1.0, False)
+        strip._last_content_sig = ((item.device_id, item.kind, item.custom_icon, item.value_text, item.show_bolt, item.color_role, item.percent),)
+        strip._last_layout_sig = (1590, 1041, 84, 30, 1.0, 1001)
+
+        try:
+            pl_shift = ts.TaskbarStripPlacement(True, "ok", (1330, 1041, 84, 30), (item,), 400, 84)
+            with patch.object(ts.ctypes.windll.user32, "IsWindowVisible", return_value=1), \
+                 patch.object(strip, "_ensure_form_ui", return_value=fake_form), \
+                 patch.object(strip, "_commit_layered_bitmap_ui") as mock_commit, \
+                 patch.object(strip, "_start_slide_animation_ui") as mock_slide, \
+                 patch.object(ts, "move_window_pos_noactivate") as mock_move:
+                strip._apply_on_ui(
+                    placement=pl_shift,
+                    geom=None,
+                    light_taskbar=False,
+                    scale=1.0,
+                    taskbar_hwnd=1001,
+                    force_reanchor=False,
+                )
+            mock_commit.assert_not_called()
+            mock_slide.assert_called_once_with(0x1234, 1590, 1330, 1041, 84, 30)
+            mock_move.assert_not_called()
+
+            # 微小偏移 (<= 4px)：直接单步 SetWindowPos，不启动滑位动画也不重绘
+            strip._strip_rect = (1330, 1041, 1414, 1071)
+            pl_micro = ts.TaskbarStripPlacement(True, "ok", (1333, 1041, 84, 30), (item,), 400, 84)
+            with patch.object(ts.ctypes.windll.user32, "IsWindowVisible", return_value=1), \
+                 patch.object(strip, "_ensure_form_ui", return_value=fake_form), \
+                 patch.object(strip, "_commit_layered_bitmap_ui") as mock_commit2, \
+                 patch.object(strip, "_start_slide_animation_ui") as mock_slide2, \
+                 patch.object(ts, "move_window_pos_noactivate", return_value=True) as mock_move2:
+                strip._apply_on_ui(
+                    placement=pl_micro,
+                    geom=None,
+                    light_taskbar=False,
+                    scale=1.0,
+                    taskbar_hwnd=1001,
+                    force_reanchor=False,
+                )
+            mock_commit2.assert_not_called()
+            mock_slide2.assert_not_called()
+            mock_move2.assert_called_once_with(0x1234, 1333, 1041)
+            self.assertEqual(strip.get_strip_rect(), (1333, 1041, 1417, 1071))
+        finally:
+            strip._form = None
+            strip._hwnd = 0
+            strip.close()
+
+        # 4) _on_watchdog_tick 探测到第三方障碍物变化时（即使通知区和前台窗口都未变化），立即触发 sync()
+        sync_calls: list[bool] = []
+        strip2 = TaskbarBatteryStrip(
+            get_native_host=lambda: None,
+            get_items_snapshot=lambda: [item],
+            is_enabled=lambda: True,
+            check_fullscreen=lambda: False,
+        )
+        strip2._visible_logical = True
+        strip2._taskbar_hwnd = 500
+        strip2._last_taskbar_rect = (0, 1032, 1920, 1080)
+        strip2._last_notify_rect = (1680, 1032, 1920, 1080)
+        strip2._last_obstacles = ()
+        strip2._last_fg_hwnd = 999
+        try:
+            with patch.object(ts.ctypes.windll.user32, "GetForegroundWindow", return_value=999), \
+                 patch.object(ts.ctypes.windll.user32, "FindWindowExW", return_value=501), \
+                 patch.object(ts.ctypes.windll.user32, "GetWindowRect", side_effect=lambda _h, r: (setattr(r._obj, "left", 1680), setattr(r._obj, "top", 1032), setattr(r._obj, "right", 1920), setattr(r._obj, "bottom", 1080), 1)[-1]), \
+                 patch.object(ts, "_probe_taskbar_obstacles_fast", return_value=(((1420, 1676),), {301})), \
+                 patch.object(strip2, "ensure_above_taskbar", return_value=False), \
+                 patch.object(strip2, "sync", side_effect=lambda force_reanchor=False: sync_calls.append(force_reanchor)), \
+                 patch.object(strip2, "_ensure_watchdog_locked"):
+                strip2._on_watchdog_tick()
+            self.assertEqual(sync_calls, [False])
+        finally:
+            strip2.close()
 
 
 if __name__ == "__main__":

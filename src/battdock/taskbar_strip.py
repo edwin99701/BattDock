@@ -66,14 +66,18 @@ STRIP_FONT_PX = 13
 STRIP_SAFE_GAP_LEFT_DIP = 12
 STRIP_SAFE_GAP_RIGHT_DIP = 6
 
-WATCHDOG_INTERVAL_SEC = 0.38  # 300~500ms 低开销 Z-Order 与全屏守护间隔，点击 ^ 托盘箭头后迅速浮回任务栏上方
-GEOMETRY_SYNC_EVERY_TICKS = 3  # 每 3 个轻量守护周期（约 1.1s）执行一次完整任务栏几何防遮挡复检
+WATCHDOG_INTERVAL_SEC = 0.18  # 180ms 低开销快速监测（第三方任务栏挂件/通知区变化 <200ms 响应，绝不依赖 25s 电量轮询）
+GEOMETRY_SYNC_EVERY_TICKS = 6  # 每 6 个轻量周期（约 1.08s）执行一次完整任务栏几何防遮挡复检
 REANCHOR_RETRY_DELAYS_SEC: tuple[float, ...] = (0.20, 0.80, 1.80)
 FAST_SNAP_DELAYS_SEC: tuple[float, ...] = (0.04, 0.11, 0.24, 0.42)  # 开关切换隐藏托盘图标后快速秒回填贴齐通知区
+SLIDE_ANIM_MIN_DELTA_PX = 4  # 目标 X 坐标变化超过 4px 时启用丝滑 Ease-Out 位移插值
+SLIDE_ANIM_DURATION_SEC = 0.14  # 140ms 轻量 Cubic Ease-Out 平滑位移（零重绘、无回弹）
+SLIDE_ANIM_FRAME_MS = 15  # 约 60fps UI 线程位移步进
+WINEVENT_DEBOUNCE_SEC = 0.025  # Win32 任务栏窗口事件防抖合并（25ms）
 MAX_ICON_CACHE_ENTRIES = 32
 MAX_FONT_CACHE_ENTRIES = 12
 
-# Win32 消息常量（与 tray_icon.py 保持一致）
+# Win32 消息与事件钩子常量（与 tray_icon.py 保持一致）
 WM_SETTINGCHANGE = 0x001A
 WM_DISPLAYCHANGE = 0x007E
 WM_DPICHANGED = 0x02E0
@@ -85,7 +89,7 @@ if sys.platform == "win32":
 else:
     WM_TASKBARCREATED = 0
 
-# Win32 窗口查询常量
+# Win32 窗口查询、SetWindowPos 与 SetWinEventHook 常量
 _GW_HWNDPREV = 3
 _GW_OWNER = 4
 _GWL_STYLE = -16
@@ -93,8 +97,21 @@ _GWL_EXSTYLE = -20
 _WS_VISIBLE = 0x10000000
 _WS_EX_TOOLWINDOW = 0x00000080
 _WS_EX_APPWINDOW = 0x00040000
+_WS_EX_LAYERED = 0x00080000
+_LWA_ALPHA = 0x00000002
+_DWMWA_EXTENDED_FRAME_BOUNDS = 9
 _DWMWA_CLOAKED = 14
 _MONITOR_DEFAULTTONEAREST = 2
+_SWP_NOSIZE = 0x0001
+_SWP_NOZORDER = 0x0004
+_SWP_NOACTIVATE = 0x0010
+_SWP_MOVE_ONLY = _SWP_NOSIZE | _SWP_NOZORDER | _SWP_NOACTIVATE
+_OBJID_WINDOW = 0
+_EVENT_OBJECT_SHOW = 0x8002
+_EVENT_OBJECT_HIDE = 0x8003
+_EVENT_OBJECT_LOCATIONCHANGE = 0x800B
+_WINEVENT_OUTOFCONTEXT = 0x0000
+_WINEVENT_SKIPOWNPROCESS = 0x0002
 
 # 充电绿色小闪电归一化 6 点矢量路径（紧跟百分比后，无电池外框）
 _BOLT_NORM_POINTS: tuple[tuple[float, float], ...] = (
@@ -116,7 +133,19 @@ _TASKBAR_CONTAINER_CLASSES = frozenset({
     "MSTaskListWClass",
 })
 
-# 扫描第三方任务栏悬浮模式/歌词插件顶层窗时需忽略的系统窗口类
+# Windows 原生任务栏按钮与输入法/搜索子控件类（绝不误判为第三方占位挂件）
+_NATIVE_TASKBAR_BUTTON_CLASSES = frozenset({
+    "Start",
+    "TrayButton",
+    "TrayShowDesktopButtonWClass",
+    "TrayDummySearchControl",
+    "Taskbar.TaskListButton",
+    "Windows.UI.Input.InputSite.WindowClass",
+    "CiceroUIWndFrame",
+    "Button",
+})
+
+# 扫描第三方任务栏悬浮模式/播控条/歌词插件顶层窗时需忽略的系统窗口类
 _IGNORED_TOPLEVEL_CLASSES = frozenset({
     "Shell_TrayWnd",
     "Shell_SecondaryTrayWnd",
@@ -134,6 +163,11 @@ _IGNORED_TOPLEVEL_CLASSES = frozenset({
     "EdgeUiInputTopWndClass",
     "EdgeUiInputWndClass",
     "NativeHWNDHost",
+    "XamlExplorerHostIslandWindow",
+    "StartMenuExperienceHost",
+    "SearchHost",
+    "SearchApp",
+    "MultitaskingViewFrame",
 })
 
 # 仅在弹出右键菜单时暂不争夺 Z-order；点击 Shell_TrayWnd 或 ^ 托盘折叠窗绝不抑制电量条浮回任务栏上方
@@ -224,6 +258,150 @@ class TaskbarStripPlacement:
     visible_items: tuple[TaskbarStripItem, ...]
     available_width_px: int
     required_width_px: int
+
+
+@dataclass(frozen=True)
+class TaskbarCandidateWindow:
+    """任务栏子窗或顶层窗的候选探测快照（用于无副作用的第三方任务栏挂件过滤与单测验证）。"""
+
+    hwnd: int
+    pid: int
+    class_name: str
+    rect: tuple[int, int, int, int]  # (left, top, right, bottom)
+    is_child: bool = False
+    is_visible: bool = True
+    is_minimized: bool = False
+    is_cloaked: bool = False
+    alpha: int = 255
+    is_explorer_process: bool = False
+    inside_notify: bool = False
+    inside_tasklist: bool = False
+
+
+def compute_slide_animation_x(
+    start_x: int,
+    target_x: int,
+    elapsed_sec: float,
+    duration_sec: float = SLIDE_ANIM_DURATION_SEC,
+) -> tuple[int, bool]:
+    """计算 Cubic Ease-Out 水平平滑位移插值坐标，返回 (cur_x, finished)，严格单调无回弹。"""
+    dur = float(duration_sec or 0.0)
+    if dur <= 0.0 or start_x == target_x:
+        return int(target_x), True
+    t = max(0.0, min(1.0, float(elapsed_sec) / dur))
+    eased = 1.0 - ((1.0 - t) ** 3)
+    cur_x = int(round(start_x + (target_x - start_x) * eased))
+    if t >= 1.0:
+        return int(target_x), True
+    return cur_x, False
+
+
+def move_window_pos_noactivate(hwnd: int, x: int, y: int) -> bool:
+    """仅移动窗口坐标（SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE），零重建、零重绘、不抢焦点。"""
+    if sys.platform != "win32" or not hwnd:
+        return False
+    try:
+        return bool(
+            ctypes.windll.user32.SetWindowPos(
+                wintypes.HWND(int(hwnd)),
+                None,
+                int(x),
+                int(y),
+                0,
+                0,
+                _SWP_MOVE_ONLY,
+            )
+        )
+    except Exception:
+        return False
+
+
+def extract_third_party_taskbar_obstacles(
+    candidates: list[TaskbarCandidateWindow] | tuple[TaskbarCandidateWindow, ...],
+    taskbar_rect: tuple[int, int, int, int],
+    notify_rect: tuple[int, int, int, int],
+    *,
+    own_pid: int,
+    exclude_hwnd: int = 0,
+    scale: float = 1.0,
+) -> tuple[tuple[tuple[int, int], ...], int]:
+    """从任务栏内部子窗与顶层贴靠窗候选中，精准提取托盘左侧第三方占位区间与左侧系统控件右边界。
+
+    严格排除：
+    - BattDock 自身进程窗口与 exclude_hwnd；
+    - Windows 原生容器与按钮（ReBarWindow32、MSTaskSwWClass、MSTaskListWClass、Start、TrayButton 等）；
+    - 桌面窗口（Progman/WorkerW）、全屏/超大窗口、最小化/隐形/Cloaked 窗口及通知区内部控件。
+    """
+    tb_l, tb_t, tb_r, tb_b = taskbar_rect
+    tb_w = tb_r - tb_l
+    tb_h = tb_b - tb_t
+    if tb_w <= 0 or tb_h <= 0:
+        return (), tb_l
+
+    sc = max(0.75, min(3.0, float(scale or 1.0)))
+    notify_l = int(notify_rect[0])
+    tb_mid_x = tb_l + tb_w // 2
+    max_widget_w = int(tb_w * 0.72)
+    v_pad = int(round(18 * sc))
+    max_overlay_h = max(tb_h + int(round(24 * sc)), int(round(tb_h * 1.75)))
+
+    left_controls_right = tb_l
+    raw_obstacles: list[tuple[int, int]] = []
+
+    for c in candidates or ():
+        if not c.is_visible or c.is_minimized or c.is_cloaked or c.alpha <= 0:
+            continue
+        if c.hwnd and exclude_hwnd and int(c.hwnd) == int(exclude_hwnd):
+            continue
+        if own_pid and c.pid and int(c.pid) == int(own_pid):
+            continue
+        if c.inside_notify or c.inside_tasklist:
+            continue
+
+        cl, ct, cr, cb = c.rect
+        cw = cr - cl
+        ch = cb - ct
+        if cw <= 0 or ch <= 0:
+            continue
+
+        cls = str(c.class_name or "")
+
+        if c.is_child:
+            if cls in _TASKBAR_CONTAINER_CLASSES:
+                continue
+            if cw < 16 or ch < 12 or cw >= max_widget_w:
+                continue
+            # 必须与任务栏区域垂直相交且左边界位于通知区左侧
+            if cb <= tb_t or ct >= tb_b or cl >= notify_l - 2 or cr <= tb_l + 4:
+                continue
+            if cls in _NATIVE_TASKBAR_BUTTON_CLASSES:
+                # 原生开始/搜索/任务视图按钮仅用于估计左侧占用，绝不误判为托盘左侧第三方占位窗
+                if cr <= tb_mid_x and cw < int(tb_w * 0.45):
+                    left_controls_right = max(left_controls_right, cr)
+                continue
+            # 非 explorer.exe 的第三方任务栏子窗（如 TrafficMonitor / 播控条 DeskBand）一律视为第三方占位
+            if not c.is_explorer_process and c.pid != 0:
+                raw_obstacles.append((cl, min(cr, notify_l)))
+            elif cr <= tb_mid_x and cw < int(tb_w * 0.45):
+                left_controls_right = max(left_controls_right, cr)
+            else:
+                raw_obstacles.append((cl, min(cr, notify_l)))
+        else:
+            if cls in _IGNORED_TOPLEVEL_CLASSES:
+                continue
+            if cw < 24 or cw >= max_widget_w or ch < 14 or ch > max_overlay_h:
+                continue
+            if ct < tb_t - v_pad or cb > tb_b + v_pad:
+                continue
+            v_overlap = min(cb, tb_b) - max(ct, tb_t)
+            if v_overlap < max(10, min(ch, tb_h) // 2):
+                continue
+            if cr <= tb_l + 4 or cl >= notify_l - 2:
+                continue
+            raw_obstacles.append((cl, min(cr, notify_l)))
+
+    merged = _merge_horizontal_intervals(raw_obstacles, min_bound=tb_l, max_bound=notify_l)
+    return merged, left_controls_right
 
 
 def _strip_palette(light_taskbar: bool) -> dict[str, Any]:
@@ -1012,13 +1190,242 @@ def is_system_flyout_foreground() -> bool:
         return False
 
 
+def _get_window_visible_rect(user32: Any, dwmapi: Any, hwnd: Any, *, prefer_dwm_bounds: bool = True) -> Optional[tuple[int, int, int, int]]:
+    """读取窗口可见边界；顶层窗优先使用 DWMWA_EXTENDED_FRAME_BOUNDS 去除透明阴影虚胖。"""
+    wrc = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(wrc)):
+        return None
+    raw = (int(wrc.left), int(wrc.top), int(wrc.right), int(wrc.bottom))
+    if raw[2] <= raw[0] or raw[3] <= raw[1]:
+        return None
+    if prefer_dwm_bounds:
+        try:
+            drc = wintypes.RECT()
+            if dwmapi.DwmGetWindowAttribute(
+                hwnd,
+                _DWMWA_EXTENDED_FRAME_BOUNDS,
+                ctypes.byref(drc),
+                ctypes.sizeof(drc),
+            ) == 0:
+                dwm = (int(drc.left), int(drc.top), int(drc.right), int(drc.bottom))
+                if dwm[2] > dwm[0] and dwm[3] > dwm[1]:
+                    inter_w = min(raw[2], dwm[2]) - max(raw[0], dwm[0])
+                    inter_h = min(raw[3], dwm[3]) - max(raw[1], dwm[1])
+                    if inter_w > 0 and inter_h > 0:
+                        return dwm
+        except Exception:
+            pass
+    return raw
+
+
+def _collect_taskbar_obstacle_candidates(
+    tray_hwnd: int,
+    tb_rect: tuple[int, int, int, int],
+    notify_hwnd: int,
+    notify_rect: tuple[int, int, int, int],
+    *,
+    exclude_hwnd: int = 0,
+    scale: float = 1.0,
+) -> tuple[list[TaskbarCandidateWindow], Optional[tuple[int, int, int, int]], set[int]]:
+    """一次枚举 Shell_TrayWnd 内部子窗与任务栏区域顶层贴靠窗，返回候选列表、任务列表矩形与障碍窗口 HWND 集合。"""
+    user32 = ctypes.windll.user32
+    dwmapi = ctypes.windll.dwmapi
+    own_pid = os.getpid()
+    explorer_pid_val = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(wintypes.HWND(tray_hwnd), ctypes.byref(explorer_pid_val))
+    explorer_pid = int(explorer_pid_val.value)
+
+    tb_l, tb_t, tb_r, tb_b = tb_rect
+    tb_w = tb_r - tb_l
+    tb_h = tb_b - tb_t
+    sc = max(0.75, min(3.0, float(scale or 1.0)))
+    max_widget_w = int(tb_w * 0.72)
+    v_pad = int(round(18 * sc))
+    max_overlay_h = max(tb_h + int(round(24 * sc)), int(round(tb_h * 1.75)))
+
+    tasklist_rect: Optional[tuple[int, int, int, int]] = None
+    tasksw_hwnds: list[int] = []
+    candidates: list[TaskbarCandidateWindow] = []
+    matched_hwnds: set[int] = set()
+
+    # 1. 先定位 MSTaskSwWClass / MSTaskListWClass，避免误把任务栏应用按钮区当成第三方障碍物
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _find_tasksw(ch, _lp):
+        nonlocal tasklist_rect
+        try:
+            if not user32.IsWindowVisible(ch):
+                return True
+            buf = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(ch, buf, 128)
+            cls = buf.value
+            if cls in ("MSTaskSwWClass", "MSTaskListWClass"):
+                tasksw_hwnds.append(int(ch))
+                crc = wintypes.RECT()
+                if user32.GetWindowRect(ch, ctypes.byref(crc)) and crc.right > crc.left and crc.bottom > crc.top:
+                    tasklist_rect = (int(crc.left), int(crc.top), int(crc.right), int(crc.bottom))
+        except Exception:
+            pass
+        return True
+
+    user32.EnumChildWindows(wintypes.HWND(tray_hwnd), _find_tasksw, 0)
+
+    # 2. 扫描 Shell_TrayWnd / ReBarWindow32 内部子窗（捕获 TrafficMonitor 等 DeskBand / SetParent 挂件）
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _inspect_child(ch, _lp):
+        try:
+            ch_int = int(ch)
+            if ch_int == exclude_hwnd or not user32.IsWindowVisible(ch):
+                return True
+            inside_notify = bool(notify_hwnd and (ch_int == notify_hwnd or user32.IsChild(wintypes.HWND(notify_hwnd), ch)))
+            if inside_notify:
+                return True
+            inside_tasklist = any(ch_int == tsw or user32.IsChild(wintypes.HWND(tsw), ch) for tsw in tasksw_hwnds)
+            if inside_tasklist:
+                return True
+            pid_v = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(ch, ctypes.byref(pid_v))
+            pid_int = int(pid_v.value)
+            if pid_int == own_pid:
+                return True
+            buf = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(ch, buf, 128)
+            cls = buf.value
+            if cls in _TASKBAR_CONTAINER_CLASSES:
+                return True
+            rect = _get_window_visible_rect(user32, dwmapi, ch, prefer_dwm_bounds=False)
+            if rect is None:
+                return True
+            candidates.append(
+                TaskbarCandidateWindow(
+                    hwnd=ch_int,
+                    pid=pid_int,
+                    class_name=cls,
+                    rect=rect,
+                    is_child=True,
+                    is_visible=True,
+                    is_explorer_process=(explorer_pid != 0 and pid_int == explorer_pid),
+                )
+            )
+        except Exception:
+            pass
+        return True
+
+    user32.EnumChildWindows(wintypes.HWND(tray_hwnd), _inspect_child, 0)
+
+    # 3. 扫描顶层可见贴靠窗（捕获汽水音乐任务栏播控条、QQ/网易云迷你条、TrafficMonitor 悬浮条等）
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _inspect_toplevel(hw, _lp):
+        try:
+            hw_int = int(hw)
+            if hw_int == tray_hwnd or hw_int == exclude_hwnd or not user32.IsWindowVisible(hw):
+                return True
+            if user32.IsIconic(hw):
+                return True
+            pid_v = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hw, ctypes.byref(pid_v))
+            pid_int = int(pid_v.value)
+            if pid_int == own_pid:
+                return True
+            # 先按 GetWindowRect 粗筛，排除全屏/桌面/非任务栏区域窗口，避免对无关窗口调 DWM/GetClassName
+            wrc = wintypes.RECT()
+            if not user32.GetWindowRect(hw, ctypes.byref(wrc)):
+                return True
+            raw_w = int(wrc.right) - int(wrc.left)
+            raw_h = int(wrc.bottom) - int(wrc.top)
+            if raw_w < 24 or raw_w >= max_widget_w + 48 or raw_h < 14 or raw_h > max_overlay_h + 32:
+                return True
+            if int(wrc.bottom) < tb_t - v_pad or int(wrc.top) > tb_b + v_pad:
+                return True
+            cloaked = ctypes.c_int(0)
+            if dwmapi.DwmGetWindowAttribute(hw, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0:
+                if cloaked.value != 0:
+                    return True
+            buf = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(hw, buf, 128)
+            cls = buf.value
+            if cls in _IGNORED_TOPLEVEL_CLASSES:
+                return True
+            alpha_val = 255
+            ex = int(user32.GetWindowLongW(hw, _GWL_EXSTYLE)) & 0xFFFFFFFF
+            if ex & _WS_EX_LAYERED:
+                cr_key = wintypes.COLORREF(0)
+                b_alpha = ctypes.c_ubyte(255)
+                dw_flags = wintypes.DWORD(0)
+                if user32.GetLayeredWindowAttributes(hw, ctypes.byref(cr_key), ctypes.byref(b_alpha), ctypes.byref(dw_flags)):
+                    if int(dw_flags.value) & _LWA_ALPHA:
+                        alpha_val = int(b_alpha.value)
+                        if alpha_val <= 0:
+                            return True
+            rect = _get_window_visible_rect(user32, dwmapi, hw, prefer_dwm_bounds=True)
+            if rect is None:
+                return True
+            candidates.append(
+                TaskbarCandidateWindow(
+                    hwnd=hw_int,
+                    pid=pid_int,
+                    class_name=cls,
+                    rect=rect,
+                    is_child=False,
+                    is_visible=True,
+                    is_minimized=False,
+                    is_cloaked=False,
+                    alpha=alpha_val,
+                    is_explorer_process=(explorer_pid != 0 and pid_int == explorer_pid),
+                )
+            )
+            if rect[0] < notify_rect[0] - 2 and rect[2] > tb_l + 4:
+                matched_hwnds.add(hw_int)
+        except Exception:
+            pass
+        return True
+
+    user32.EnumWindows(_inspect_toplevel, 0)
+    for c in candidates:
+        if c.is_child and c.hwnd and not c.is_explorer_process:
+            matched_hwnds.add(int(c.hwnd))
+    return candidates, tasklist_rect, matched_hwnds
+
+
+def _probe_taskbar_obstacles_fast(
+    tray_hwnd: int,
+    tb_rect: tuple[int, int, int, int],
+    notify_hwnd: int,
+    notify_rect: tuple[int, int, int, int],
+    *,
+    exclude_hwnd: int = 0,
+    scale: float = 1.0,
+) -> tuple[tuple[tuple[int, int], ...], set[int]]:
+    """轻量级（<1ms）托盘左侧第三方占位窗口快速探测，供 180ms 监测与 WinEvent 触发即时比对。"""
+    if sys.platform != "win32" or not tray_hwnd:
+        return (), set()
+    try:
+        candidates, _tasklist_rect, matched_hwnds = _collect_taskbar_obstacle_candidates(
+            tray_hwnd,
+            tb_rect,
+            notify_hwnd,
+            notify_rect,
+            exclude_hwnd=exclude_hwnd,
+            scale=scale,
+        )
+        obstacles, _left = extract_third_party_taskbar_obstacles(
+            candidates,
+            tb_rect,
+            notify_rect,
+            own_pid=os.getpid(),
+            exclude_hwnd=exclude_hwnd,
+            scale=scale,
+        )
+        return obstacles, matched_hwnds
+    except Exception:
+        return (), set()
+
+
 def query_primary_taskbar_geometry(exclude_hwnd: int = 0) -> Optional[TaskbarGeometry]:
     """查询 Windows 主任务栏 Shell_TrayWnd、通知区 TrayNotifyWnd 及第三方任务栏插件障碍物快照。"""
     if sys.platform != "win32":
         return None
     try:
         user32 = ctypes.windll.user32
-        dwmapi = ctypes.windll.dwmapi
         own_pid = os.getpid()
         tray_hwnd = int(user32.FindWindowW("Shell_TrayWnd", None) or 0)
         if not tray_hwnd:
@@ -1068,133 +1475,23 @@ def query_primary_taskbar_geometry(exclude_hwnd: int = 0) -> Optional[TaskbarGeo
 
         gap_right_px = int(round(STRIP_SAFE_GAP_RIGHT_DIP * scale))
         right_anchor_x = notify_rect[0] - gap_right_px
-        left_controls_right = tb_l
-        tasklist_rect: Optional[tuple[int, int, int, int]] = None
-        tasksw_hwnds: list[int] = []
-        tb_mid_x = tb_l + tb_w // 2
-        raw_obstacles: list[tuple[int, int]] = []
-        max_widget_w = int(tb_w * 0.72)
 
-        # 第一遍先定位 MSTaskSwWClass / MSTaskListWClass，避免误把任务栏应用按钮区当成第三方障碍物
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def _find_tasksw(ch, _lp):
-            nonlocal tasklist_rect
-            try:
-                if not user32.IsWindowVisible(ch):
-                    return True
-                buf = ctypes.create_unicode_buffer(128)
-                user32.GetClassNameW(ch, buf, 128)
-                cls = buf.value
-                if cls in ("MSTaskSwWClass", "MSTaskListWClass"):
-                    tasksw_hwnds.append(int(ch))
-                    crc = wintypes.RECT()
-                    if user32.GetWindowRect(ch, ctypes.byref(crc)) and crc.right > crc.left and crc.bottom > crc.top:
-                        tasklist_rect = (int(crc.left), int(crc.top), int(crc.right), int(crc.bottom))
-            except Exception:
-                pass
-            return True
-
-        user32.EnumChildWindows(wintypes.HWND(tray_hwnd), _find_tasksw, 0)
-
-        # 第二遍扫描 Shell_TrayWnd / ReBarWindow32 内的子控件与第三方 DeskBand / SetParent 插件
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def _inspect_child(ch, _lp):
-            nonlocal left_controls_right
-            try:
-                ch_int = int(ch)
-                if ch_int == exclude_hwnd or not user32.IsWindowVisible(ch):
-                    return True
-                if notify_hwnd and (ch_int == notify_hwnd or user32.IsChild(wintypes.HWND(notify_hwnd), ch)):
-                    return True
-                for tsw in tasksw_hwnds:
-                    if ch_int == tsw or user32.IsChild(wintypes.HWND(tsw), ch):
-                        return True
-                pid = wintypes.DWORD(0)
-                user32.GetWindowThreadProcessId(ch, ctypes.byref(pid))
-                if int(pid.value) == own_pid:
-                    return True
-                buf = ctypes.create_unicode_buffer(128)
-                user32.GetClassNameW(ch, buf, 128)
-                cls = buf.value
-                if cls in _TASKBAR_CONTAINER_CLASSES:
-                    return True
-                crc = wintypes.RECT()
-                if not user32.GetWindowRect(ch, ctypes.byref(crc)):
-                    return True
-                cl, ct, cr, cb = int(crc.left), int(crc.top), int(crc.right), int(crc.bottom)
-                cw = cr - cl
-                ch_h = cb - ct
-                if cw < 20 or ch_h < 12 or cw >= max_widget_w:
-                    return True
-                # 必须与任务栏区域垂直相交且位于通知区左侧
-                if cb <= tb_t or ct >= tb_b or cl >= notify_rect[0] - 2 or cr <= tb_l + 4:
-                    return True
-                if cr <= tb_mid_x and cw < int(tb_w * 0.45):
-                    left_controls_right = max(left_controls_right, cr)
-                else:
-                    # 位于中右侧的第三方任务栏模式/DeskBand/资讯与兴趣/语言栏均记为障碍物
-                    raw_obstacles.append((cl, min(cr, notify_rect[0])))
-            except Exception:
-                pass
-            return True
-
-        user32.EnumChildWindows(wintypes.HWND(tray_hwnd), _inspect_child, 0)
-
-        # 第三遍扫描停靠在任务栏上的第三方顶层悬浮插件（如 QQ 音乐任务栏模式 / 网易云歌词 / TrafficMonitor 悬浮条）
-        v_pad = int(round(14 * scale))
-        max_overlay_h = tb_h + int(round(20 * scale))
-        _WS_EX_LAYERED = 0x00080000
-        _LWA_ALPHA = 0x00000002
-
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def _inspect_toplevel(hw, _lp):
-            try:
-                hw_int = int(hw)
-                if hw_int == tray_hwnd or hw_int == exclude_hwnd or not user32.IsWindowVisible(hw):
-                    return True
-                pid = wintypes.DWORD(0)
-                user32.GetWindowThreadProcessId(hw, ctypes.byref(pid))
-                if int(pid.value) == own_pid:
-                    return True
-                cloaked = ctypes.c_int(0)
-                if dwmapi.DwmGetWindowAttribute(hw, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0:
-                    if cloaked.value != 0:
-                        return True
-                wrc = wintypes.RECT()
-                if not user32.GetWindowRect(hw, ctypes.byref(wrc)):
-                    return True
-                wl, wt, wr, wb = int(wrc.left), int(wrc.top), int(wrc.right), int(wrc.bottom)
-                ww = wr - wl
-                wh = wb - wt
-                if ww < 24 or ww >= max_widget_w or wh < 14 or wh > max_overlay_h:
-                    return True
-                if wt < tb_t - v_pad or wb > tb_b + v_pad:
-                    return True
-                v_overlap = min(wb, tb_b) - max(wt, tb_t)
-                if v_overlap < max(10, min(wh, tb_h) // 2):
-                    return True
-                if wr <= tb_l + 4 or wl >= notify_rect[0] - 2:
-                    return True
-                buf = ctypes.create_unicode_buffer(128)
-                user32.GetClassNameW(hw, buf, 128)
-                if buf.value in _IGNORED_TOPLEVEL_CLASSES:
-                    return True
-                ex = int(user32.GetWindowLongW(hw, _GWL_EXSTYLE)) & 0xFFFFFFFF
-                if ex & _WS_EX_LAYERED:
-                    cr_key = wintypes.COLORREF(0)
-                    b_alpha = ctypes.c_ubyte(255)
-                    dw_flags = wintypes.DWORD(0)
-                    if user32.GetLayeredWindowAttributes(hw, ctypes.byref(cr_key), ctypes.byref(b_alpha), ctypes.byref(dw_flags)):
-                        if (int(dw_flags.value) & _LWA_ALPHA) and int(b_alpha.value) == 0:
-                            return True
-                raw_obstacles.append((wl, min(wr, notify_rect[0])))
-            except Exception:
-                pass
-            return True
-
-        user32.EnumWindows(_inspect_toplevel, 0)
-
-        obstacles = _merge_horizontal_intervals(raw_obstacles, min_bound=tb_l, max_bound=notify_rect[0])
+        candidates, tasklist_rect, _matched = _collect_taskbar_obstacle_candidates(
+            tray_hwnd,
+            tb_rect,
+            notify_hwnd,
+            notify_rect,
+            exclude_hwnd=exclude_hwnd,
+            scale=scale,
+        )
+        obstacles, left_controls_right = extract_third_party_taskbar_obstacles(
+            candidates,
+            tb_rect,
+            notify_rect,
+            own_pid=own_pid,
+            exclude_hwnd=exclude_hwnd,
+            scale=scale,
+        )
 
         win11 = is_windows_11()
         align = detect_taskbar_alignment(win11)
@@ -1420,9 +1717,15 @@ class TaskbarBatteryStrip:
         self._watchdog_tick_count: int = 0
         self._last_fg_hwnd: int = 0
         self._last_notify_rect: Optional[tuple[int, int, int, int]] = None
+        self._last_taskbar_rect: Optional[tuple[int, int, int, int]] = None
+        self._last_obstacles: tuple[tuple[int, int], ...] = ()
+        self._tracked_obstacle_hwnds: set[int] = set()
         self._zorder_recovery_count: int = 0
         self._reanchor_timers: list[threading.Timer] = []
         self._snap_timers: list[threading.Timer] = []
+        self._win_event_debounce_timer: Optional[threading.Timer] = None
+        self._win_event_hooks: list[int] = []
+        self._win_event_cb: Any = None
         self._system_events_hooked = False
         self._sys_display_handler = None
         self._sys_pref_handler = None
@@ -1447,6 +1750,15 @@ class TaskbarBatteryStrip:
         self._last_event_reason: str = ""
         self._font_cache: OrderedDict[int, Any] = OrderedDict()
         self._icon_cache: OrderedDict[tuple[str, str, int, bool, bool], Any] = OrderedDict()
+        # 水平滑位 Ease-Out 动画状态（仅在 UI 线程读写，零重绘）
+        self._slide_timer = None
+        self._slide_start_x: int = 0
+        self._slide_target_x: int = 0
+        self._slide_y: int = 0
+        self._slide_w: int = 0
+        self._slide_h: int = 0
+        self._slide_start_mono: float = 0.0
+        self._slide_active: bool = False
 
     def _notify_visibility(self, visible: bool) -> None:
         cb = self._on_visibility_changed
@@ -1521,6 +1833,7 @@ class TaskbarBatteryStrip:
                 self._stop_watchdog_locked()
                 self._cancel_reanchor_timers_locked()
                 self._cancel_snap_timers_locked()
+                self._cancel_win_event_debounce_locked()
                 placement = TaskbarStripPlacement(False, "disabled", None, (), 0, 0)
                 self._last_placement = placement
                 need_hide = self._visible_logical or self._form is not None
@@ -1551,8 +1864,11 @@ class TaskbarBatteryStrip:
             if self._closed:
                 return None
             self._last_placement = placement
-            if geom is not None and geom.notify_rect is not None:
-                self._last_notify_rect = geom.notify_rect
+            if geom is not None:
+                self._last_taskbar_rect = geom.taskbar_rect
+                self._last_obstacles = tuple(geom.obstacles or ())
+                if geom.notify_rect is not None:
+                    self._last_notify_rect = geom.notify_rect
             self._ensure_watchdog_locked()
 
         if not placement.visible or placement.rect is None:
@@ -1672,6 +1988,35 @@ class TaskbarBatteryStrip:
             except Exception:
                 pass
 
+    def _cancel_win_event_debounce_locked(self) -> None:
+        t = self._win_event_debounce_timer
+        self._win_event_debounce_timer = None
+        if t is not None:
+            try:
+                t.cancel()
+            except Exception:
+                pass
+
+    def _schedule_win_event_sync(self) -> None:
+        """Win32 任务栏相关窗口显隐/移动事件触发后的 25ms 防抖合并调度。"""
+        with self._lock:
+            if self._closed or not self._is_enabled():
+                return
+            if self._win_event_debounce_timer is not None and self._win_event_debounce_timer.is_alive():
+                return
+
+            def _fire() -> None:
+                with self._lock:
+                    self._win_event_debounce_timer = None
+                    if self._closed or not self._is_enabled():
+                        return
+                self.sync(force_reanchor=False)
+
+            t = threading.Timer(WINEVENT_DEBOUNCE_SEC, _fire)
+            t.daemon = True
+            self._win_event_debounce_timer = t
+            t.start()
+
     def _ensure_watchdog_locked(self) -> None:
         if self._closed or not self._is_enabled():
             return
@@ -1733,10 +2078,15 @@ class TaskbarBatteryStrip:
             self._watchdog_tick_count += 1
             tick_num = self._watchdog_tick_count
             tb_hwnd = self._taskbar_hwnd
+            own_hwnd = self._hwnd
+            scale = self._scale
             prev_notify = self._last_notify_rect
+            prev_tb_rect = self._last_taskbar_rect
+            prev_obstacles = self._last_obstacles
 
         fg_changed = False
         notify_changed = False
+        obstacles_changed = False
         if sys.platform == "win32":
             try:
                 user32 = ctypes.windll.user32
@@ -1744,28 +2094,48 @@ class TaskbarBatteryStrip:
                 if cur_fg != self._last_fg_hwnd:
                     self._last_fg_hwnd = cur_fg
                     fg_changed = True
-                # 极轻量复核通知区 TrayNotifyWnd 坐标变化（托盘图标增减时 <=380ms 内立刻贴齐）
+                # 极轻量复核通知区 TrayNotifyWnd 与第三方任务栏占位窗变化（<180ms 内立刻响应滑位）
                 tray_h = tb_hwnd or int(user32.FindWindowW("Shell_TrayWnd", None) or 0)
                 if tray_h:
+                    tb_rect = prev_tb_rect
+                    if tb_rect is None:
+                        tbr = wintypes.RECT()
+                        if user32.GetWindowRect(wintypes.HWND(tray_h), ctypes.byref(tbr)):
+                            tb_rect = (int(tbr.left), int(tbr.top), int(tbr.right), int(tbr.bottom))
                     nf = int(user32.FindWindowExW(wintypes.HWND(tray_h), None, "TrayNotifyWnd", None) or 0)
+                    cur_nr: Optional[tuple[int, int, int, int]] = None
                     if nf:
                         nrc = wintypes.RECT()
                         if user32.GetWindowRect(wintypes.HWND(nf), ctypes.byref(nrc)):
                             cur_nr = (int(nrc.left), int(nrc.top), int(nrc.right), int(nrc.bottom))
                             if prev_notify is not None and cur_nr != prev_notify:
                                 notify_changed = True
+                    if tb_rect is not None and cur_nr is not None:
+                        cur_obs, matched_hwnds = _probe_taskbar_obstacles_fast(
+                            tray_h,
+                            tb_rect,
+                            nf,
+                            cur_nr,
+                            exclude_hwnd=own_hwnd,
+                            scale=scale,
+                        )
+                        with self._lock:
+                            self._tracked_obstacle_hwnds = matched_hwnds
+                        if cur_obs != prev_obstacles:
+                            obstacles_changed = True
             except Exception:
                 pass
 
         occluded_now = False
         try:
-            # 1) 每次 380ms 守护都做极轻量 Z-Order 复核与任务栏遮挡复核，支持 Win 键唤出即显与无边框游戏点击小窗保持隐藏
+            # 1) 每次 180ms 守护都做极轻量 Z-Order 复核与任务栏遮挡复核，支持 Win 键唤出即显与无边框游戏点击小窗保持隐藏
             occluded_now = bool(self._check_fullscreen())
             self.ensure_above_taskbar()
-            # 2) 前台变化、通知区宽度变化、隐藏态恢复探测、或检测到遮挡变化时立即同步
+            # 2) 前台变化、通知区宽度变化、第三方挂件显隐/移动、隐藏态恢复探测或遮挡变化时立即同步
             if (
                 fg_changed
                 or notify_changed
+                or obstacles_changed
                 or occluded_now != (not self._visible_logical)
                 or (tick_num % GEOMETRY_SYNC_EVERY_TICKS == 0)
                 or (not self._visible_logical)
@@ -1776,6 +2146,95 @@ class TaskbarBatteryStrip:
         with self._lock:
             if not self._closed and self._is_enabled():
                 self._ensure_watchdog_locked()
+
+    def _hook_win_events_ui(self) -> None:
+        """在 WinForms UI 线程安装轻量 WinEventHook，监听第三方任务栏挂件显隐与位置变更以实现 <50ms 瞬时响应。"""
+        if sys.platform != "win32" or self._win_event_hooks:
+            return
+        try:
+            user32 = ctypes.windll.user32
+            WINEVENTPROC = ctypes.WINFUNCTYPE(
+                None,
+                wintypes.HANDLE,
+                wintypes.DWORD,
+                wintypes.HWND,
+                wintypes.LONG,
+                wintypes.LONG,
+                wintypes.DWORD,
+                wintypes.DWORD,
+            )
+
+            def _on_win_event(_hook, event, hwnd, id_object, id_child, _thread, _time):
+                try:
+                    if int(id_object) != _OBJID_WINDOW or int(id_child) != 0 or not hwnd:
+                        return
+                    hw_int = int(hwnd)
+                    with self._lock:
+                        if self._closed or not self._is_enabled():
+                            return
+                        if hw_int == self._hwnd:
+                            return
+                        tb_rect = self._last_taskbar_rect
+                        tracked = hw_int in self._tracked_obstacle_hwnds
+                    if tracked:
+                        self._schedule_win_event_sync()
+                        return
+                    if tb_rect is None:
+                        return
+                    # 仅对垂直落在任务栏附近的窗口显隐/位移触发同步，普通桌面应用完全零开销忽略
+                    rc = wintypes.RECT()
+                    if not user32.GetWindowRect(hwnd, ctypes.byref(rc)):
+                        return
+                    tb_l, tb_t, tb_r, tb_b = tb_rect
+                    wh = int(rc.bottom) - int(rc.top)
+                    ww = int(rc.right) - int(rc.left)
+                    tb_h = tb_b - tb_t
+                    if ww < 16 or wh < 12 or wh > max(tb_h + 36, int(tb_h * 2.0)):
+                        return
+                    if int(rc.bottom) < tb_t - 24 or int(rc.top) > tb_b + 24:
+                        return
+                    if int(rc.right) <= tb_l + 4 or int(rc.left) >= tb_r:
+                        return
+                    self._schedule_win_event_sync()
+                except Exception:
+                    pass
+
+            cb = WINEVENTPROC(_on_win_event)
+            user32.SetWinEventHook.restype = wintypes.HANDLE
+            user32.SetWinEventHook.argtypes = [
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.HMODULE,
+                WINEVENTPROC,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.DWORD,
+            ]
+            flags = _WINEVENT_OUTOFCONTEXT | _WINEVENT_SKIPOWNPROCESS
+            h1 = int(user32.SetWinEventHook(_EVENT_OBJECT_SHOW, _EVENT_OBJECT_HIDE, None, cb, 0, 0, flags) or 0)
+            h2 = int(user32.SetWinEventHook(_EVENT_OBJECT_LOCATIONCHANGE, _EVENT_OBJECT_LOCATIONCHANGE, None, cb, 0, 0, flags) or 0)
+            hooks = [h for h in (h1, h2) if h]
+            if hooks:
+                self._win_event_cb = cb
+                self._win_event_hooks = hooks
+        except Exception:
+            pass
+
+    def _unhook_win_events_ui(self) -> None:
+        hooks = list(self._win_event_hooks)
+        self._win_event_hooks = []
+        self._win_event_cb = None
+        if sys.platform != "win32" or not hooks:
+            return
+        try:
+            user32 = ctypes.windll.user32
+            for h in hooks:
+                try:
+                    user32.UnhookWinEvent(wintypes.HANDLE(h))
+                except Exception:
+                    pass
+        except Exception:
+            pass
 
     def _hook_system_events_ui(self) -> None:
         if self._system_events_hooked:
@@ -1796,8 +2255,10 @@ class TaskbarBatteryStrip:
             self._system_events_hooked = True
         except Exception:
             pass
+        self._hook_win_events_ui()
 
     def _unhook_system_events_ui(self) -> None:
+        self._unhook_win_events_ui()
         if not self._system_events_hooked:
             return
         try:
@@ -2050,6 +2511,57 @@ class TaskbarBatteryStrip:
                 pass
         self._run_callback_async(self._on_right_click)
 
+    def _stop_slide_animation_ui(self) -> None:
+        """立即停止并释放水平平滑位移动画定时器。"""
+        self._slide_active = False
+        tmr = self._slide_timer
+        self._slide_timer = None
+        if tmr is not None:
+            try:
+                tmr.Stop()
+                tmr.Dispose()
+            except Exception:
+                pass
+
+    def _start_slide_animation_ui(self, hwnd: int, start_x: int, target_x: int, y: int, w: int, h: int) -> None:
+        """在 UI 线程执行 140ms Cubic Ease-Out 纯坐标平滑滑位（仅调用 SetWindowPos，零重绘零闪烁）。"""
+        import System.Windows.Forms as WinForms
+
+        self._slide_start_x = int(start_x)
+        self._slide_target_x = int(target_x)
+        self._slide_y = int(y)
+        self._slide_w = int(w)
+        self._slide_h = int(h)
+        self._slide_start_mono = time.monotonic()
+        self._slide_active = True
+
+        if self._slide_timer is not None:
+            return
+
+        tmr = WinForms.Timer()
+        tmr.Interval = SLIDE_ANIM_FRAME_MS
+
+        def _on_slide_tick(_s, _e) -> None:
+            if not self._slide_active or self._closed or not self._visible_logical or not self._hwnd:
+                self._stop_slide_animation_ui()
+                return
+            elapsed = time.monotonic() - self._slide_start_mono
+            cur_x, done = compute_slide_animation_x(
+                self._slide_start_x,
+                self._slide_target_x,
+                elapsed,
+                SLIDE_ANIM_DURATION_SEC,
+            )
+            move_window_pos_noactivate(self._hwnd, cur_x, self._slide_y)
+            with self._lock:
+                self._strip_rect = (cur_x, self._slide_y, cur_x + self._slide_w, self._slide_y + self._slide_h)
+            if done:
+                self._stop_slide_animation_ui()
+
+        tmr.Tick += _on_slide_tick
+        self._slide_timer = tmr
+        tmr.Start()
+
     def _apply_on_ui(
         self,
         *,
@@ -2134,6 +2646,36 @@ class TaskbarBatteryStrip:
                     set_window_topmost_noactivate(hwnd, True, show=False)
                 return
 
+            # 纯水平位移快速路径：窗口尺寸与内容未变，仅通过 SetWindowPos 平滑滑位，绝不重复渲染/重建位图
+            with self._lock:
+                prev_rect = self._strip_rect
+            same_surface = (
+                is_visible_now
+                and not force_reanchor
+                and self._layered_initialized
+                and prev_rect is not None
+                and (prev_rect[2] - prev_rect[0]) == w
+                and (prev_rect[3] - prev_rect[1]) == h
+                and prev_rect[1] == y
+                and style_sig == self._last_style_sig
+                and content_sig == self._last_content_sig
+                and taskbar_hwnd == self._taskbar_hwnd
+            )
+            if same_surface and prev_rect is not None:
+                cur_x = int(prev_rect[0])
+                self._last_layout_sig = layout_sig
+                if abs(x - cur_x) > SLIDE_ANIM_MIN_DELTA_PX:
+                    self._start_slide_animation_ui(hwnd, cur_x, x, y, w, h)
+                else:
+                    self._stop_slide_animation_ui()
+                    if x != cur_x:
+                        move_window_pos_noactivate(hwnd, x, y)
+                        with self._lock:
+                            self._strip_rect = (x, y, x + w, y + h)
+                self._notify_visibility(True)
+                return
+
+            self._stop_slide_animation_ui()
             self._items = list(refined.visible_items)
             self._light_taskbar = light_taskbar
             self._scale = scale
@@ -2167,6 +2709,7 @@ class TaskbarBatteryStrip:
 
     def _hide_on_ui(self) -> None:
         try:
+            self._stop_slide_animation_ui()
             with self._lock:
                 self._visible_logical = False
                 self._hovered = False
@@ -2200,6 +2743,7 @@ class TaskbarBatteryStrip:
             self._stop_watchdog_locked()
             self._cancel_reanchor_timers_locked()
             self._cancel_snap_timers_locked()
+            self._cancel_win_event_debounce_locked()
             self._visible_logical = False
             self._hovered = False
             self._strip_rect = None
@@ -2207,6 +2751,7 @@ class TaskbarBatteryStrip:
         self._notify_visibility(False)
 
         def _dispose_on_ui() -> None:
+            self._stop_slide_animation_ui()
             self._unhook_system_events_ui()
             if self._form is not None:
                 try:

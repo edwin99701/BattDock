@@ -1,8 +1,8 @@
 # PROGRESS.md — BattDock 项目真实开发进度看板
 
-> 最后更新：2026-12-06
+> 最后更新：2026-12-07
 >
-> 正式版本基线：**BattDock v3.1.1**（当前测试开发分支：`feat/v320-i18n-ui-and-taskbar` @ `v3.2.0-test.2`）
+> 正式版本基线：**BattDock v3.1.1**（当前测试开发分支：`feat/v320-i18n-ui-and-taskbar` @ `v3.2.0-test.3`）
 
 ---
 
@@ -11,7 +11,7 @@
 | 项目 | 当前实况 |
 | :--- | :--- |
 | 本次正式版本 | **BattDock v3.1.1**（Tag `v3.1.1`，`master` 未改动） |
-| 开发测试分支 | `feat/v320-i18n-ui-and-taskbar`（已生成 `v3.2.0-test.2` 便携测试包，待实机测试批准） |
+| 开发测试分支 | `feat/v320-i18n-ui-and-taskbar`（已生成 `v3.2.0-test.3` 便携测试包，待实机测试批准） |
 | 主分支状态 | `master` 已合入 `origin/feat/v310-device-coverage` 与 `feat/v311-updater-and-polish` 全部改动，完成正式构建与发布 |
 | 关键历史版本演进 | `v2.0.0` 多品牌底层 → `v2.3.0` BattDock 品牌升级 → `v2.4.0` 统一黑白图标与同盘回滚更新 → `v2.5.0` 设备拖拽与安装包 → `v2.5.1` Win10 圆角去白框 → `v2.5.2` 生命周期与 HID 缓存 → `v2.6.0` 无线键鼠耳机大扩展 → `v2.6.1` 国内更新加速 → `v2.7.0` 蓝牙 MAC 聚合与标准 HID → `v2.7.1` 全适配器精度加固与托盘悬浮窗开关 → `v2.7.2` 任务栏点击切换 → `v2.7.3` 原生 Win32 托盘控制器与核心回归门禁 → `v2.7.4` 游戏场景防白屏/防抢焦点加固与低电量提醒独立最高置顶 → `v2.7.5` 电量读取准确性专项修复、充电快速响应与全局字体优化 → `v2.7.6` 系统托盘极简动态电池图标重绘与悬停紧凑电量浮层 → `v2.7.7` 原生托盘电池重绘与多设备悬浮窗 → `v2.7.8` 鼠标准闲置保留 → `v2.7.9` 在线更新选路与防重复安装 → `v2.8.0` Win10 稳定性加固、悬浮窗左右贴边胶囊、在线更新提速与 28 款外设协议扩充 → `v3.0.0` 微软原生 Fluent 单窗口极简设计、后台常驻内存瘦身（~10 MB）、自定义外设图标、托盘三样式与 430+ 外设适配 → `v3.1.0` 可选任务栏常显电量条、双模自动合卡、休眠全端保电量、充电免动鼠标快速识别、单设备三级独立开关同步与在线更新零残留清理 → `v3.1.1` 478 项外设覆盖（789 VID:PID）、跨节点单流断点续传更新引擎（2.5s 竞速/高进度防误断/秒级取消）、三段式右键菜单与更新图标精修 |
 | 回滚基线分支 | `backup/v2.7.0-baseline`（`8ce3fdb`，`master` 的直接祖先） |
@@ -19,6 +19,10 @@
 ---
 
 ## 二、最近完成的工作与 Bug 修复
+
+- **BattDock v3.2.0-test.3 任务栏第三方挂件避让与丝滑滑位升级（分支 `feat/v320-i18n-ui-and-taskbar`，2026-12-07，待实测）**：
+  - **托盘左侧第三方任务栏占位精准探测（`taskbar_strip.py`）**：新增可单测纯函数 `extract_third_party_taskbar_obstacles()` 与 `DWMWA_EXTENDED_FRAME_BOUNDS` 可见边界采集，双通道扫描 `Shell_TrayWnd` 内部可见第三方子窗（如 TrafficMonitor 任务栏模式）与顶层任务栏贴靠窗（如汽水音乐迷你播控条），严格排除 `ReBarWindow32`/`MSTaskSwWClass`/`MSTaskListWClass`/`Start`/`TrayButton` 等原生控件及 BattDock 自身、桌面窗与全屏/隐形窗；命中时右边界紧贴占位窗左侧留 6px 间距，占位消失自动复位紧贴 `TrayNotifyWnd` 左侧，并按左侧真实剩余宽度动态限流设备数（4→3→2→1）。
+  - **<200ms 瞬时响应 + 140ms 纯坐标 Ease-Out 滑位（`taskbar_strip.py`）**：守护检测提速至 180ms 极速比对第三方占位变化，并叠加 Win32 `SetWinEventHook`（`EVENT_OBJECT_SHOW` / `HIDE` / `LOCATIONCHANGE` + 25ms 防抖，关闭自动 `UnhookWinEvent`）；内容尺寸未变且目标 `|Δx| > 4px` 时，以 `SetWindowPos(..., SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)` 执行 140ms Cubic Ease-Out 平滑位移插值，零重建零重绘零闪烁。
 
 - **BattDock v3.2.0-test.2 专项修复与独立测试包构建（分支 `feat/v320-i18n-ui-and-taskbar`，2026-12-06，待实测）**：
   - **根治 i18n 原始键名泄露与中英混杂（`i18n.py`、`ui/index.html`、`mouse_battery_app.py`、`floating_widget.py`、`tests/test_v320_features.py`）**：补齐并统一 `about.*` / `upd.*` / `flt.*` / `lic.role_*` / `manual.*` / `status.*` 等全部 31 处失配键与缺失键；清零前端 JS 残留硬编码中文（含开源许可说明、支持设备清单计数与连接方式、提示音/重复提醒/缩放下拉默认值、手动识别提示等）及主程序/悬浮窗残余中文提示；新增全自动 i18n 完整性单测（扫描全仓 HTML/JS/Python 引用键，断言 100% 存在于 `zh-CN` 与 `en-US` 且键集合一致、JS 零硬编码中文残留）。
