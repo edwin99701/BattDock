@@ -1,8 +1,8 @@
 # PROGRESS.md — BattDock 项目真实开发进度看板
 
-> 最后更新：2026-12-07
+> 最后更新：2026-12-08
 >
-> 正式版本基线：**BattDock v3.1.1**（当前测试开发分支：`feat/v320-i18n-ui-and-taskbar` @ `v3.2.0-test.4`）
+> 正式版本基线：**BattDock v3.2.0**
 
 ---
 
@@ -10,34 +10,21 @@
 
 | 项目 | 当前实况 |
 | :--- | :--- |
-| 本次正式版本 | **BattDock v3.1.1**（Tag `v3.1.1`，`master` 未改动） |
-| 开发测试分支 | `feat/v320-i18n-ui-and-taskbar`（已生成 `v3.2.0-test.4` 便携测试包，待实机测试批准） |
-| 主分支状态 | `master` 已合入 `origin/feat/v310-device-coverage` 与 `feat/v311-updater-and-polish` 全部改动，完成正式构建与发布 |
-| 关键历史版本演进 | `v2.0.0` 多品牌底层 → `v2.3.0` BattDock 品牌升级 → `v2.4.0` 统一黑白图标与同盘回滚更新 → `v2.5.0` 设备拖拽与安装包 → `v2.5.1` Win10 圆角去白框 → `v2.5.2` 生命周期与 HID 缓存 → `v2.6.0` 无线键鼠耳机大扩展 → `v2.6.1` 国内更新加速 → `v2.7.0` 蓝牙 MAC 聚合与标准 HID → `v2.7.1` 全适配器精度加固与托盘悬浮窗开关 → `v2.7.2` 任务栏点击切换 → `v2.7.3` 原生 Win32 托盘控制器与核心回归门禁 → `v2.7.4` 游戏场景防白屏/防抢焦点加固与低电量提醒独立最高置顶 → `v2.7.5` 电量读取准确性专项修复、充电快速响应与全局字体优化 → `v2.7.6` 系统托盘极简动态电池图标重绘与悬停紧凑电量浮层 → `v2.7.7` 原生托盘电池重绘与多设备悬浮窗 → `v2.7.8` 鼠标准闲置保留 → `v2.7.9` 在线更新选路与防重复安装 → `v2.8.0` Win10 稳定性加固、悬浮窗左右贴边胶囊、在线更新提速与 28 款外设协议扩充 → `v3.0.0` 微软原生 Fluent 单窗口极简设计、后台常驻内存瘦身（~10 MB）、自定义外设图标、托盘三样式与 430+ 外设适配 → `v3.1.0` 可选任务栏常显电量条、双模自动合卡、休眠全端保电量、充电免动鼠标快速识别、单设备三级独立开关同步与在线更新零残留清理 → `v3.1.1` 478 项外设覆盖（789 VID:PID）、跨节点单流断点续传更新引擎（2.5s 竞速/高进度防误断/秒级取消）、三段式右键菜单与更新图标精修 |
+| 本次正式版本 | **BattDock v3.2.0**（Tag `v3.2.0`） |
+| 开发测试分支 | `feat/v320-i18n-ui-and-taskbar` 已合并至 `master` 并完成正式构建与发布 |
+| 主分支状态 | `master` 已合入 `v3.2.0` 全部特性与修复，工作区干净（保留根目录未跟踪参考图） |
+| 关键历史版本演进 | `v2.0.0` 多品牌底层 → `v2.3.0` BattDock 品牌升级 → `v2.4.0` 统一黑白图标与同盘回滚更新 → `v2.5.0` 设备拖拽与安装包 → `v2.5.1` Win10 圆角去白框 → `v2.5.2` 生命周期与 HID 缓存 → `v2.6.0` 无线键鼠耳机大扩展 → `v2.6.1` 国内更新加速 → `v2.7.0` 蓝牙 MAC 聚合与标准 HID → `v2.7.1` 全适配器精度加固与托盘悬浮窗开关 → `v2.7.2` 任务栏点击切换 → `v2.7.3` 原生 Win32 托盘控制器与核心回归门禁 → `v2.7.4` 游戏场景防白屏/防抢焦点加固与低电量提醒独立最高置顶 → `v2.7.5` 电量读取准确性专项修复、充电快速响应与全局字体优化 → `v2.7.6` 系统托盘极简动态电池图标重绘与悬停紧凑电量浮层 → `v2.7.7` 原生托盘电池重绘与多设备悬浮窗 → `v2.7.8` 鼠标准闲置保留 → `v2.7.9` 在线更新选路与防重复安装 → `v2.8.0` Win10 稳定性加固、悬浮窗左右贴边胶囊、在线更新提速与 28 款外设协议扩充 → `v3.0.0` 微软原生 Fluent 单窗口极简设计、后台常驻内存瘦身（~10 MB）、自定义外设图标、托盘三样式与 430+ 外设适配 → `v3.1.0` 可选任务栏常显电量条、双模自动合卡、休眠全端保电量、充电免动鼠标快速识别、单设备三级独立开关同步与在线更新零残留清理 → `v3.1.1` 478 项外设覆盖（789 VID:PID）、跨节点单流断点续传更新引擎（2.5s 竞速/高进度防误断/秒级取消）、三段式右键菜单与更新图标精修 → `v3.2.0` 中英双语、任务栏电量条挂件避让与 Z-Order 全屏互斥、7 天原生 SVG 趋势图、浅色层次与极简实心图标焕新 |
 | 回滚基线分支 | `backup/v2.7.0-baseline`（`8ce3fdb`，`master` 的直接祖先） |
 
 ---
 
 ## 二、最近完成的工作与 Bug 修复
 
-- **BattDock v3.2.0-test.4 汽水音乐任务栏挂件底边溢出兼容修复（分支 `feat/v320-i18n-ui-and-taskbar`，2026-12-07，待实测）**：
-  - **垂直交集 + `owner == Shell_TrayWnd` 精准判定（`taskbar_strip.py`、`tests/test_taskbar_strip.py`）**：根据本机实测抓包数据（`Shell_TrayWnd` `48px` vs 汽水音乐 `SodaMusic.exe` 播控条 `1190..1578, 1036..1100` 总高 `64px` 且 `owner=Shell_TrayWnd`），将顶层任务栏挂件垂直接触判定改为「与任务栏垂直交集 `>= 50%` 任务栏高且总高 `<= 2.0×` 任务栏高，并对 `owner == taskbar_hwnd` 挂件放行」，同步更新粗筛与 `WinEventHook` 过滤条件及 `exclude_hwnd` 双重排除自身窗口，使电量条精准左移贴齐 `1184`（汽水音乐 `1190` 左侧留 `6px`，含 `♡` 零重叠），并补充真实几何回归单测。
-
-- **BattDock v3.2.0-test.3 任务栏第三方挂件避让与丝滑滑位升级（分支 `feat/v320-i18n-ui-and-taskbar`，2026-12-07，待实测）**：
-  - **托盘左侧第三方任务栏占位精准探测（`taskbar_strip.py`）**：新增可单测纯函数 `extract_third_party_taskbar_obstacles()` 与 `DWMWA_EXTENDED_FRAME_BOUNDS` 可见边界采集，双通道扫描 `Shell_TrayWnd` 内部可见第三方子窗（如 TrafficMonitor 任务栏模式）与顶层任务栏贴靠窗（如汽水音乐迷你播控条），严格排除 `ReBarWindow32`/`MSTaskSwWClass`/`MSTaskListWClass`/`Start`/`TrayButton` 等原生控件及 BattDock 自身、桌面窗与全屏/隐形窗；命中时右边界紧贴占位窗左侧留 6px 间距，占位消失自动复位紧贴 `TrayNotifyWnd` 左侧，并按左侧真实剩余宽度动态限流设备数（4→3→2→1）。
-  - **<200ms 瞬时响应 + 140ms 纯坐标 Ease-Out 滑位（`taskbar_strip.py`）**：守护检测提速至 180ms 极速比对第三方占位变化，并叠加 Win32 `SetWinEventHook`（`EVENT_OBJECT_SHOW` / `HIDE` / `LOCATIONCHANGE` + 25ms 防抖，关闭自动 `UnhookWinEvent`）；内容尺寸未变且目标 `|Δx| > 4px` 时，以 `SetWindowPos(..., SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)` 执行 140ms Cubic Ease-Out 平滑位移插值，零重建零重绘零闪烁。
-
-- **BattDock v3.2.0-test.2 专项修复与独立测试包构建（分支 `feat/v320-i18n-ui-and-taskbar`，2026-12-06，待实测）**：
-  - **根治 i18n 原始键名泄露与中英混杂（`i18n.py`、`ui/index.html`、`mouse_battery_app.py`、`floating_widget.py`、`tests/test_v320_features.py`）**：补齐并统一 `about.*` / `upd.*` / `flt.*` / `lic.role_*` / `manual.*` / `status.*` 等全部 31 处失配键与缺失键；清零前端 JS 残留硬编码中文（含开源许可说明、支持设备清单计数与连接方式、提示音/重复提醒/缩放下拉默认值、手动识别提示等）及主程序/悬浮窗残余中文提示；新增全自动 i18n 完整性单测（扫描全仓 HTML/JS/Python 引用键，断言 100% 存在于 `zh-CN` 与 `en-US` 且键集合一致、JS 零硬编码中文残留）。
-  - **单独替换 `mouse` 内置图标（`device_icons.py`、`assets/icons/mouse.svg`、`ui/index.html`）**：仅将 `mouse` 图标升级为无收腰对称圆角胶囊轮廓（`x=6..18, y=2.5..21.5, r=6`）+ 居中竖向圆角滚轮镂空（`x=11..13, y=6..10.2, r=1`，无顶部中缝），前后端与 PIL 超采样同源，其余 5 款内置图标保持原样不变。
-  - **VGN F2 Pro Max 有线充电自动愈合重枚举与抗插线瞬时虚高历史记录（`vgn_battery.py`、`providers/manager.py`、`mouse_battery_app.py`、`battery_history.py`）**：`VgnBatteryReader` 保留同逻辑组兄弟通道兜底并在 `io_error`/有线切换/充电读空时触发定向无感自愈重枚举；`DeviceManager.poll()` 同轮遇专用 HID 失联或 I/O 错误立即自愈重扫一次；热插拔新增 2.0s USB 枚举稳定兜底复检；`BatteryHistoryStore` 新增插线 180s 电压虚高防护与拔线后 120s 真实电量回落修正窗口，防止短时插线虚高（如 60% 跳 95% 后回落 64%）污染「上次充电至 XX%」。
-
-- **BattDock v3.2.0-test.1 开发与独立测试包构建（分支 `feat/v320-i18n-ui-and-taskbar`，2026-12-05，待实测）**：
-  - **中英双语 i18n（`i18n.py`、`app_config.py`、`mouse_battery_app.py`、`ui/index.html`、`tray_hover_popup.py`、`floating_widget.py`）**：新增 `language` 配置项（默认 `system` 自动检测 Windows UI 语言），全面覆盖主窗口、6 大设置页、右键菜单、悬停浮层、桌面悬浮窗与低电量提醒弹窗（硬件型号名、百分比与单位保持通用）。
-  - **严格任务栏电量条/托盘互斥与真实 `Shell_TrayWnd` Z-Order 全屏遮挡判定（`taskbar_strip.py`、`tray_icon.py`、`mouse_battery_app.py`）**：开启任务栏常显电量条期间（含全屏避让与空间受限时）系统托盘图标始终抑制，仅在关闭开关时恢复；结合 Z-Order 栈精确识别全屏游戏按 Win 键呼出任务栏/开始菜单与全屏游戏上方小窗播放器点击前景两种真实遮挡状态。
-  - **浅色主题视觉分层与无拖拽 3 按钮设备排序（`ui/common.css`、`ui/index.html`、`app_config.py`、`mouse_battery_app.py`）**：主画布 `#F0F2F5`、侧栏 `#E8ECF1` 与 1px 分割线、纯白卡片 `#FFFFFF`（柔和边界与轻量投影）、去除设备管理页嵌套外层白框；彻底移除拖拽手柄并替换为页眉 `排序`（自定义 / 低电量优先）下拉 + 展开卡片底部 `显示顺序`（`置顶 / 上移 / 下移`）三按钮，多端同步。
-  - **7 天轻量电量历史与纯原生 `<svg>` 阶梯折线图（`battery_history.py`、`mouse_battery_app.py`、`ui/index.html`）**：按双模统一 `canonical_id` 归档，仅状态/电量变化或 1 小时心跳落盘、休眠断连记录单次断点标记（绝不伪造 `0%`），自动捕获插线充满/结束及离线净涨 >= 15% 的最近充电记录；主窗口卡片默认折叠、仅悬停浮现浅展开箭头，手风琴展开呈现 24 小时 / 7 天原生 SVG 阶梯折线图、悬停 Tooltip 与自适应历史充电标题。
-  - **6 大内置黑白实心外设图标升级（`device_icons.py`、`assets/icons/*.svg`、`ui/index.html`）**：升级微收腰流线无线鼠标（去通天中缝+圆角滚轮镂空）、单层实心机械键盘（去双层套框）等 6 款统一实心极简图标。
+- **BattDock v3.2.0 正式发布（2026-12-08）**：
+  - **中英双语界面（`i18n.py`、`app_config.py`、`ui/index.html`、`mouse_battery_app.py`、`floating_widget.py`、`tray_hover_popup.py`）**：新增 `language` 配置项（`system` 跟随系统 / `zh-CN` / `en-US`），覆盖主窗口、设置页、右键菜单、悬停浮层、桌面悬浮窗与低电量提醒弹窗，全仓 i18n 完整性零键名泄露与 JS 零硬编码中文。
+  - **任务栏常显电量条升级（`taskbar_strip.py`、`tray_icon.py`、`mouse_battery_app.py`、`tests/test_taskbar_strip.py`）**：开启常显时与系统托盘图标严格互斥；基于 `Shell_TrayWnd` 真实遮挡与 Z-Order 检测修复全屏按 `Win` 键不显示及无边框全屏叠小窗误弹出问题；新增对汽水音乐等第三方任务栏挂件的垂直交集 + `owner == Shell_TrayWnd` 精准探测避让，配合 `SetWinEventHook` 与 `140ms` Cubic Ease-Out 丝滑滑位并按剩余宽度动态限流。
+  - **界面层次、无拖拽排序与极简实心图标（`ui/common.css`、`ui/index.html`、`device_icons.py`、`assets/icons/*.svg`）**：优化浅色模式画布/侧栏/卡片层次对比；设备管理移除拖拽手柄，改为页眉排序（自定义 / 低电量优先）与卡片底部 `置顶 / 上移 / 下移` 三键排序；全套 6 个内置外设图标焕新为单层实心极简风。
+  - **轻量 SVG 电量走线与 VGN 充电自愈（`battery_history.py`、`vgn_battery.py`、`providers/manager.py`、`mouse_battery_app.py`）**：主窗口悬停卡片展开原生 SVG 轻量电量走线（含 `24 小时 / 7 天` 切换与上次充电记录，内置插线瞬时虚高防护与回落修正）；优化 VGN 双模鼠标插线充电过程中的 HID 重枚举自愈与热插拔复检。
 
 - **源码 / 构建脚本彻底收拢与主页截图更新（分支 `refactor/v311-layout-and-tight-screenshots`）**。应用源码与运行时资源统一迁入 `src/battdock/`，构建、测试、安装器与启动器迁入 `tools/`；根目录仅保留 14 项入口文件与目录。同步修正包内相对导入、PyInstaller 入口/打包参数、Inno Setup、测试路径与文档链接，并用 6 张纯界面截图替换主页旧图。
 
@@ -94,10 +81,9 @@
 
 | 验证级别 | 当前状态 | 详情 |
 | :--- | :--- | :--- |
-| **代码检查通过** | 通过 | 已完成 `floating_widget.py`、`tray_icon.py`、`tray_hover_popup.py`、`taskbar_strip.py`、`device_icons.py`、`mouse_battery_app.py`、`updater.py`、`ui/index.html`、`ui/common.css`、`ui/supported_devices.json`、`providers/*`、`brand.py`、`tools/build_release.ps1`、`tools/installer/BattDock.iss` 及项目文档核查 |
-| **自动化测试通过** | **288 / 288 全部通过** | 覆盖核心生命周期、中英双语 i18n、Z-Order 遮挡与互斥、3 按钮与低电量排序、7 天电量历史记录与原生 SVG 图表合同、6 款新版实心图标及全部硬件协议模拟测试 |
-| **本机实际运行通过** | 通过（`v3.1.1` 正式版） | `v3.2.0-test.1` 完成便携包构建与 Inno Setup 安装脚本编译验证；GUI 实机交互验收待用户测试 |
-| **用户实测通过** | 待用户实测 `v3.2.0-test.1` | 已合入全部 P0+P1 改动，按规范交付 `v3.2.0-test.1` 便携测试包等待实机反馈与批准 |
+| **代码检查通过** | 通过 | 已完成 `floating_widget.py`、`tray_icon.py`、`tray_hover_popup.py`、`taskbar_strip.py`、`device_icons.py`、`mouse_battery_app.py`、`updater.py`、`i18n.py`、`battery_history.py`、`ui/index.html`、`ui/common.css`、`providers/*`、`brand.py`、`tools/build_release.ps1`、`tools/installer/BattDock.iss` 及项目文档核查 |
+| **自动化测试通过** | **297 / 297 全部通过** | 覆盖核心生命周期、中英双语 i18n、Z-Order 遮挡与互斥、第三方挂件垂直交集避让与滑位、3 按钮与低电量排序、7 天电量历史记录与原生 SVG 图表合同、6 款新版实心图标及全部硬件协议模拟测试 |
+| **本机实际运行通过** | 通过 | `v3.2.0` 正式版前经 `v3.2.0-test.1` 至 `v3.2.0-test.4` 实机运行并由用户明确批准正式发布 |
 | **尚未验证** | 明确待测 | 见下方第四节（含 Windows 10 22H2 实体机、真实多 DPI/多显示器桌面、独占全屏游戏及非 VGN 物理外设实测） |
 
 ---
