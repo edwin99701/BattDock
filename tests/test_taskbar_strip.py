@@ -1260,6 +1260,101 @@ class TestThirdPartyTaskbarAvoidanceAndSlide(unittest.TestCase):
         finally:
             strip2.close()
 
+    def test_live_captured_soda_music_bottom_overflow_window_avoidance(self):
+        """回归验证本机实测抓取的汽水音乐任务栏播控条真实几何：
+        Shell_TrayWnd=(0,1032,1920,1080) 高 48px，SodaMusic.exe=(1190,1036,1578,1100) 高 64px（底边超出屏幕底沿 20px、owner=Shell_TrayWnd）。
+        """
+        tray_hwnd = 0x101E8
+        tb_rect = (0, 1032, 1920, 1080)
+        notify_rect = (1590, 1032, 1920, 1080)
+        own_pid = 14484
+        explorer_pid = 14612
+
+        live_candidates = [
+            # Shell_TrayWnd 原生子窗
+            TaskbarCandidateWindow(0x10344, explorer_pid, "Windows.UI.Composition.DesktopWindowContentBridge", (0, 1032, 1920, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(0x101FE, explorer_pid, "TrayNotifyWnd", (1590, 1032, 1920, 1080), is_child=True, is_explorer_process=True, inside_notify=True),
+            TaskbarCandidateWindow(0x1020A, explorer_pid, "ReBarWindow32", (55, 1032, 337, 1080), is_child=True, is_explorer_process=True),
+            TaskbarCandidateWindow(0x30208, explorer_pid, "MSTaskSwWClass", (55, 1032, 337, 1080), is_child=True, is_explorer_process=True),
+            # BattDock 自身电量条窗口（必须严格排除，绝不计入 obstacles）
+            TaskbarCandidateWindow(0x90D82, own_pid, "WindowsForms10.Window.8.app.0.aec740_r24_ad1", (1517, 1041, 1584, 1071), is_child=False, owner_hwnd=0x90D84),
+            # 汽水音乐任务栏播控条（总高 64px，底边 1100 超出任务栏底边 1080，owner=Shell_TrayWnd）
+            TaskbarCandidateWindow(0x1D0C26, 32988, "Chrome_WidgetWin_1", (1190, 1036, 1578, 1100), is_child=False, owner_hwnd=tray_hwnd),
+            # 汽水音乐离屏伴随窗与主窗口（必须排除）
+            TaskbarCandidateWindow(0x70C1E, 32988, "Chrome_WidgetWin_1", (-32000, -32000, -31612, -31936), is_child=False, owner_hwnd=tray_hwnd),
+            TaskbarCandidateWindow(0x503C4, 32988, "Chrome_WidgetWin_1", (410, 156, 1510, 876), is_child=False),
+            # 网易云最大化主窗（必须排除）
+            TaskbarCandidateWindow(0x41134, 24316, "OrpheusBrowserHost", (0, 0, 1920, 1032), is_child=False),
+            # 即使没有设置 owner=Shell_TrayWnd，只要垂直交集 >= 50% 任务栏高且总高 <= 2 倍任务栏高也必须识别
+            TaskbarCandidateWindow(0x101E8, explorer_pid, "Shell_TrayWnd", (0, 1032, 1920, 1080), is_child=False),
+        ]
+
+        obstacles, _left = extract_third_party_taskbar_obstacles(
+            live_candidates,
+            tb_rect,
+            notify_rect,
+            own_pid=own_pid,
+            exclude_hwnd=0x90D82,
+            taskbar_hwnd=tray_hwnd,
+            scale=1.0,
+        )
+        self.assertEqual(obstacles, ((1190, 1578),))
+
+        # 同步验证即使第三方挂件未设 owner=Shell_TrayWnd（owner_hwnd=0），底边略超底沿 (1036..1100, 交集 44px >= 24px) 仍能精准识别
+        no_owner_soda = TaskbarCandidateWindow(0x1D0C26, 32988, "Chrome_WidgetWin_1", (1190, 1036, 1578, 1100), is_child=False, owner_hwnd=0)
+        obs_no_owner, _ = extract_third_party_taskbar_obstacles(
+            [no_owner_soda],
+            tb_rect,
+            notify_rect,
+            own_pid=own_pid,
+            taskbar_hwnd=tray_hwnd,
+            scale=1.0,
+        )
+        self.assertEqual(obs_no_owner, ((1190, 1578),))
+
+        # 使用本机真实 occupied_left_x=1051 与 right_anchor_x=1584，验证单设备 45% 稳定左移至右边界 1184 (紧贴 1190 留 6px)
+        items = [TaskbarStripItem("m1", KIND_MOUSE, 45, False, False, False, False, "45%", False)]
+        geom_with_soda = TaskbarGeometry(
+            taskbar_hwnd=tray_hwnd,
+            taskbar_rect=tb_rect,
+            notify_rect=notify_rect,
+            occupied_left_x=1051,
+            right_anchor_x=1584,
+            scale=1.0,
+            is_win11=True,
+            taskbar_align="left",
+            is_horizontal=True,
+            is_visible=True,
+            occluded_by_fullscreen=False,
+            obstacles=obstacles,
+        )
+        pl_soda = compute_taskbar_strip_placement(items, geom_with_soda, enabled=True)
+        self.assertTrue(pl_soda.visible)
+        assert pl_soda.rect is not None
+        sx, _sy, sw, _sh = pl_soda.rect
+        self.assertEqual(sx + sw, 1184)
+        self.assertGreaterEqual(sx, 1051 + STRIP_SAFE_GAP_LEFT_DIP)
+
+        # 汽水音乐关闭后自动复位至右边界 1584（紧贴 TrayNotifyWnd=1590 左侧留 6px）
+        geom_clear = TaskbarGeometry(
+            taskbar_hwnd=tray_hwnd,
+            taskbar_rect=tb_rect,
+            notify_rect=notify_rect,
+            occupied_left_x=1051,
+            right_anchor_x=1584,
+            scale=1.0,
+            is_win11=True,
+            taskbar_align="left",
+            is_horizontal=True,
+            is_visible=True,
+            occluded_by_fullscreen=False,
+            obstacles=(),
+        )
+        pl_clear = compute_taskbar_strip_placement(items, geom_clear, enabled=True)
+        self.assertTrue(pl_clear.visible)
+        assert pl_clear.rect is not None
+        self.assertEqual(pl_clear.rect[0] + pl_clear.rect[2], 1584)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -276,6 +276,7 @@ class TaskbarCandidateWindow:
     is_explorer_process: bool = False
     inside_notify: bool = False
     inside_tasklist: bool = False
+    owner_hwnd: int = 0
 
 
 def compute_slide_animation_x(
@@ -323,14 +324,14 @@ def extract_third_party_taskbar_obstacles(
     *,
     own_pid: int,
     exclude_hwnd: int = 0,
+    taskbar_hwnd: int = 0,
     scale: float = 1.0,
 ) -> tuple[tuple[tuple[int, int], ...], int]:
     """从任务栏内部子窗与顶层贴靠窗候选中，精准提取托盘左侧第三方占位区间与左侧系统控件右边界。
 
-    严格排除：
-    - BattDock 自身进程窗口与 exclude_hwnd；
-    - Windows 原生容器与按钮（ReBarWindow32、MSTaskSwWClass、MSTaskListWClass、Start、TrayButton 等）；
-    - 桌面窗口（Progman/WorkerW）、全屏/超大窗口、最小化/隐形/Cloaked 窗口及通知区内部控件。
+    垂直接触判定采用与 taskbar_rect 的垂直交集高度（>= 任务栏高度 50%，窗口总高 <= 任务栏高度 2.0 倍；
+    对 owner == taskbar_hwnd 的任务栏专属挂件进一步放行），兼容汽水音乐等底边略超出屏幕底沿的播控条，
+    同时严格排除 BattDock 自身窗口、Windows 原生任务栏容器/按钮、桌面窗口与普通桌面/最大化窗口。
     """
     tb_l, tb_t, tb_r, tb_b = taskbar_rect
     tb_w = tb_r - tb_l
@@ -342,8 +343,12 @@ def extract_third_party_taskbar_obstacles(
     notify_l = int(notify_rect[0])
     tb_mid_x = tb_l + tb_w // 2
     max_widget_w = int(tb_w * 0.72)
-    v_pad = int(round(18 * sc))
-    max_overlay_h = max(tb_h + int(round(24 * sc)), int(round(tb_h * 1.75)))
+    max_overlay_h = max(tb_h + int(round(24 * sc)), int(round(tb_h * 2.0)))
+    max_owned_h = max(max_overlay_h, int(round(tb_h * 2.25)))
+    min_v_overlap = max(10, int(round(tb_h * 0.5)))
+    min_owned_v_overlap = max(10, int(round(tb_h * 0.35)))
+    # 允许底边超出屏幕底沿（如汽水音乐 1036..1100），但顶边不能远离任务栏上方太高以免误伤独立桌面浮窗
+    min_top_y = tb_t - max(int(round(tb_h * 0.75)), int(round(24 * sc)))
 
     left_controls_right = tb_l
     raw_obstacles: list[tuple[int, int]] = []
@@ -389,15 +394,20 @@ def extract_third_party_taskbar_obstacles(
         else:
             if cls in _IGNORED_TOPLEVEL_CLASSES:
                 continue
-            if cw < 24 or cw >= max_widget_w or ch < 14 or ch > max_overlay_h:
-                continue
-            if ct < tb_t - v_pad or cb > tb_b + v_pad:
-                continue
-            v_overlap = min(cb, tb_b) - max(ct, tb_t)
-            if v_overlap < max(10, min(ch, tb_h) // 2):
+            if cw < 24 or cw >= max_widget_w or ch < 14:
                 continue
             if cr <= tb_l + 4 or cl >= notify_l - 2:
                 continue
+            owned_by_taskbar = bool(taskbar_hwnd and c.owner_hwnd and int(c.owner_hwnd) == int(taskbar_hwnd))
+            v_overlap = min(cb, tb_b) - max(ct, tb_t)
+            if owned_by_taskbar:
+                if ch > max_owned_h or v_overlap < min_owned_v_overlap:
+                    continue
+            else:
+                if ch > max_overlay_h or v_overlap < min_v_overlap:
+                    continue
+                if ct < min_top_y:
+                    continue
             raw_obstacles.append((cl, min(cr, notify_l)))
 
     merged = _merge_horizontal_intervals(raw_obstacles, min_bound=tb_l, max_bound=notify_l)
@@ -1240,8 +1250,8 @@ def _collect_taskbar_obstacle_candidates(
     tb_h = tb_b - tb_t
     sc = max(0.75, min(3.0, float(scale or 1.0)))
     max_widget_w = int(tb_w * 0.72)
-    v_pad = int(round(18 * sc))
-    max_overlay_h = max(tb_h + int(round(24 * sc)), int(round(tb_h * 1.75)))
+    max_overlay_h = max(tb_h + int(round(24 * sc)), int(round(tb_h * 2.25)))
+    min_raw_v_overlap = max(8, int(round(tb_h * 0.30)))
 
     tasklist_rect: Optional[tuple[int, int, int, int]] = None
     tasksw_hwnds: list[int] = []
@@ -1326,15 +1336,16 @@ def _collect_taskbar_obstacle_candidates(
             pid_int = int(pid_v.value)
             if pid_int == own_pid:
                 return True
-            # 先按 GetWindowRect 粗筛，排除全屏/桌面/非任务栏区域窗口，避免对无关窗口调 DWM/GetClassName
+            # 先按 GetWindowRect 垂直交集粗筛，排除全屏/桌面/非任务栏区域窗口，兼容底边超出任务栏底沿的挂件
             wrc = wintypes.RECT()
             if not user32.GetWindowRect(hw, ctypes.byref(wrc)):
                 return True
             raw_w = int(wrc.right) - int(wrc.left)
             raw_h = int(wrc.bottom) - int(wrc.top)
-            if raw_w < 24 or raw_w >= max_widget_w + 48 or raw_h < 14 or raw_h > max_overlay_h + 32:
+            if raw_w < 24 or raw_w >= max_widget_w + 48 or raw_h < 14 or raw_h > max_overlay_h + 24:
                 return True
-            if int(wrc.bottom) < tb_t - v_pad or int(wrc.top) > tb_b + v_pad:
+            raw_v_overlap = min(int(wrc.bottom), tb_b) - max(int(wrc.top), tb_t)
+            if raw_v_overlap < min_raw_v_overlap:
                 return True
             cloaked = ctypes.c_int(0)
             if dwmapi.DwmGetWindowAttribute(hw, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0:
@@ -1359,6 +1370,7 @@ def _collect_taskbar_obstacle_candidates(
             rect = _get_window_visible_rect(user32, dwmapi, hw, prefer_dwm_bounds=True)
             if rect is None:
                 return True
+            owner_hwnd = int(user32.GetWindow(hw, _GW_OWNER) or 0)
             candidates.append(
                 TaskbarCandidateWindow(
                     hwnd=hw_int,
@@ -1371,6 +1383,7 @@ def _collect_taskbar_obstacle_candidates(
                     is_cloaked=False,
                     alpha=alpha_val,
                     is_explorer_process=(explorer_pid != 0 and pid_int == explorer_pid),
+                    owner_hwnd=owner_hwnd,
                 )
             )
             if rect[0] < notify_rect[0] - 2 and rect[2] > tb_l + 4:
@@ -1413,6 +1426,7 @@ def _probe_taskbar_obstacles_fast(
             notify_rect,
             own_pid=os.getpid(),
             exclude_hwnd=exclude_hwnd,
+            taskbar_hwnd=tray_hwnd,
             scale=scale,
         )
         return obstacles, matched_hwnds
@@ -1490,6 +1504,7 @@ def query_primary_taskbar_geometry(exclude_hwnd: int = 0) -> Optional[TaskbarGeo
             notify_rect,
             own_pid=own_pid,
             exclude_hwnd=exclude_hwnd,
+            taskbar_hwnd=tray_hwnd,
             scale=scale,
         )
 
@@ -1707,7 +1722,7 @@ class TaskbarBatteryStrip:
         self._on_hover_move = on_hover_move
         self._on_interaction_start = on_interaction_start
         self._on_visibility_changed = on_visibility_changed
-        self._query_geometry = query_geometry or query_primary_taskbar_geometry
+        self._query_geometry = query_geometry or (lambda: query_primary_taskbar_geometry(exclude_hwnd=self._hwnd))
         self._detect_light_taskbar = detect_light_taskbar or detect_windows_light_taskbar
         self._check_fullscreen = check_fullscreen or (lambda: is_primary_taskbar_occluded(self._hwnd))
 
@@ -2189,9 +2204,10 @@ class TaskbarBatteryStrip:
                     wh = int(rc.bottom) - int(rc.top)
                     ww = int(rc.right) - int(rc.left)
                     tb_h = tb_b - tb_t
-                    if ww < 16 or wh < 12 or wh > max(tb_h + 36, int(tb_h * 2.0)):
+                    v_overlap = min(int(rc.bottom), tb_b) - max(int(rc.top), tb_t)
+                    if ww < 16 or wh < 12 or wh > max(tb_h + 36, int(tb_h * 2.25)):
                         return
-                    if int(rc.bottom) < tb_t - 24 or int(rc.top) > tb_b + 24:
+                    if v_overlap < max(8, tb_h // 3):
                         return
                     if int(rc.right) <= tb_l + 4 or int(rc.left) >= tb_r:
                         return
