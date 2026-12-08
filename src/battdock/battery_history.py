@@ -1,12 +1,12 @@
 """BattDock 轻量级外设电量历史记录与自适应上次充电完成检测模块。
 
 设计约束：
-1. 仅在电量/充电状态变化、休眠/断连状态切换或达到 1 小时心跳间隔时记录点位并落盘，避免高频写盘；
+1. 在电量/充电状态变化、休眠/断连状态切换或达到 30 分钟在线心跳间隔时记录点位并落盘，避免高频写盘同时防止在线稳态放电被误判为断连；
 2. 滚动保留最近 7 天（7 * 86400s）历史记录，按合卡后统一设备 ID（canonical_id）归档；
 3. 自动记录最近一次充电完成（last_charged_pct + last_charged_at），同时覆盖：
    - 插线/底座充电结束或充满；
    - 设备断连/休眠重连后电量净上涨 >= 15% 的离线充电回血。
-4. 休眠或断连仅写入一次断线标记（gap=True），绝不记录或伪造 0%。
+4. 仅在设备真正进入休眠或断开连接时写入一次断线标记（gap=True），绝不把在线正常放电记成休眠，也绝不伪造 0%。
 """
 
 from __future__ import annotations
@@ -17,12 +17,14 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from . import app_config as _app_config
 from .app_config import DATA_DIR
 from .providers.base import DeviceBattery, has_retained_battery
 
 HISTORY_PATH = DATA_DIR / "battery_history.json"
+_INITIAL_HISTORY_PATH = HISTORY_PATH
 RETENTION_SECONDS = 7 * 24 * 3600
-HEARTBEAT_INTERVAL_SEC = 3600
+HEARTBEAT_INTERVAL_SEC = 1800
 OFFLINE_RECHARGE_DELTA_PCT = 15
 MAX_POINTS_PER_DEVICE = 2400
 _OFFLINE_REAPPEAR_GAP_SEC = 120.0
@@ -63,11 +65,18 @@ def canonical_device_history_id(
     return did
 
 
+def get_history_path() -> Path:
+    """动态解析当前生效的电量历史文件路径（兼容 --data-dir、BATTDOCK_DATA_DIR 与测试版共享数据目录）。"""
+    if HISTORY_PATH != _INITIAL_HISTORY_PATH:
+        return Path(HISTORY_PATH)
+    return Path(_app_config.DATA_DIR) / "battery_history.json"
+
+
 class BatteryHistoryStore:
-    """线程安全的 7 天外设电量历史与最近充电记录管理器（按变化/心跳节流写盘）。"""
+    """线程安全的 7 天外设电量历史与最近充电记录管理器（按变化/30 分钟在线心跳节流写盘）。"""
 
     def __init__(self, path: Optional[Path] = None) -> None:
-        self._path = Path(path) if path is not None else HISTORY_PATH
+        self._path = Path(path) if path is not None else get_history_path()
         self._lock = threading.RLock()
         self._dirty = False
         self._devices: dict[str, dict[str, Any]] = {}
@@ -118,13 +127,23 @@ class BatteryHistoryStore:
                 continue
             if p.get("gap"):
                 if cleaned and not cleaned[-1].get("gap"):
-                    cleaned.append({"ts": _clean_ts(pts_ts), "gap": True})
+                    gap_entry: dict[str, Any] = {"ts": _clean_ts(pts_ts), "gap": True}
+                    st_val = str(p.get("state") or "").strip()
+                    if st_val in ("sleep", "disconnected"):
+                        gap_entry["state"] = st_val
+                    cleaned.append(gap_entry)
             else:
                 raw_pct = p.get("pct")
                 if raw_pct is None:
                     continue
                 pct = max(0, min(100, int(raw_pct)))
-                cleaned.append({"ts": _clean_ts(pts_ts), "pct": pct, "chg": bool(p.get("chg"))})
+                chg_flag = bool(p.get("chg"))
+                cleaned.append({
+                    "ts": _clean_ts(pts_ts),
+                    "pct": pct,
+                    "chg": chg_flag,
+                    "state": "charging" if chg_flag else "discharging",
+                })
         if len(cleaned) > MAX_POINTS_PER_DEVICE:
             cleaned = cleaned[-MAX_POINTS_PER_DEVICE:]
             while cleaned and cleaned[0].get("gap"):
@@ -444,7 +463,7 @@ class BatteryHistoryStore:
                     bucket["last_live_ts"] = ts_val
                     bucket["saw_gap"] = False
 
-                    # 2. 点位采样节流：仅首点 / 恢复活跃 / 电量变化 / 充电状态变化 / 每小时心跳才落点
+                    # 2. 点位采样节流：首点 / 恢复活跃 / 电量变化 / 充电状态变化 / 每 30 分钟在线心跳稳定落盘
                     last_pt = pts[-1] if pts else None
                     need_point = (
                         last_pt is None
@@ -454,17 +473,43 @@ class BatteryHistoryStore:
                         or (now - float(last_pt.get("ts", 0))) >= float(HEARTBEAT_INTERVAL_SEC)
                     )
                     if need_point:
-                        pts.append({"ts": ts_val, "pct": pct, "chg": is_chg})
+                        pts.append({
+                            "ts": ts_val,
+                            "pct": pct,
+                            "chg": is_chg,
+                            "state": "charging" if is_chg else "discharging",
+                        })
                         self._prune_bucket_locked(bucket, now)
                         changed = True
                 else:
-                    if not bucket.get("saw_gap"):
-                        bucket["saw_gap"] = True
-                        changed = True
-                    # 仅从有效活跃段切换至休眠/断连时写入一次断线标记，绝不写入 0%
-                    if pts and not pts[-1].get("gap"):
-                        pts.append({"ts": ts_val, "gap": True})
-                        changed = True
+                    # 仅在设备真正进入休眠或断开连接时写入断线标记；短暂在线读失败绝不误记为休眠/断连
+                    is_true_gap = (not bool(dev.connected)) or bool(dev.asleep)
+                    if is_true_gap:
+                        if not bucket.get("saw_gap"):
+                            bucket["saw_gap"] = True
+                            changed = True
+                        if pts and not pts[-1].get("gap"):
+                            last_live_ts = bucket.get("last_live_ts")
+                            prev_live_pct = bucket.get("prev_live_pct")
+                            if (
+                                last_live_ts is not None
+                                and prev_live_pct is not None
+                                and float(last_live_ts) > float(pts[-1].get("ts", 0))
+                                and float(last_live_ts) < now
+                            ):
+                                prev_was_chg = bool(bucket.get("was_charging", False))
+                                pts.append({
+                                    "ts": _clean_ts(float(last_live_ts)),
+                                    "pct": max(0, min(100, int(prev_live_pct))),
+                                    "chg": prev_was_chg,
+                                    "state": "charging" if prev_was_chg else "discharging",
+                                })
+                            pts.append({
+                                "ts": ts_val,
+                                "gap": True,
+                                "state": "sleep" if bool(dev.asleep) else "disconnected",
+                            })
+                            changed = True
 
             # 对当前未出现在快照中的历史设备同样推进 7 天过期清理
             for canon, bucket in list(self._devices.items()):
@@ -554,11 +599,14 @@ class BatteryHistoryStore:
                         anchor_before = None
                 else:
                     if not window_pts and anchor_before is not None and not p.get("gap"):
-                        window_pts.append({
-                            "ts": _clean_ts(cutoff),
-                            "pct": int(anchor_before["pct"]),
-                            "chg": bool(anchor_before.get("chg")),
-                        })
+                        if (pts_ts - float(anchor_before.get("ts", 0))) <= 4500.0:
+                            a_chg = bool(anchor_before.get("chg"))
+                            window_pts.append({
+                                "ts": _clean_ts(cutoff),
+                                "pct": int(anchor_before["pct"]),
+                                "chg": a_chg,
+                                "state": "charging" if a_chg else "discharging",
+                            })
                     elif not window_pts and p.get("gap"):
                         continue
                     window_pts.append(dict(p))

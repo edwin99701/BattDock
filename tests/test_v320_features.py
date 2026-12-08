@@ -235,11 +235,11 @@ class TestV320BatteryHistoryAndCharts(unittest.TestCase):
                 "vgn:3554:fb3e",
             )
 
-            # 2) 首次轮询落盘 + 同值高频轮询节流不重复写盘 + 超过 1 小时心跳写入
+            # 2) 首次轮询落盘 + 同值高频轮询节流不重复写盘 + 达到 30 分钟心跳稳定写入
             d_w = _make_dev("vgn:3554:fb3e", "VGN F2", 80, alt_ids=("vgn:usb:3554:fb3d",))
             self.assertTrue(store.record_poll([d_w], now_ts=t0))
             self.assertFalse(store.record_poll([d_w], now_ts=t0 + 25))
-            self.assertFalse(store.record_poll([d_w], now_ts=t0 + 1800))
+            self.assertFalse(store.record_poll([d_w], now_ts=t0 + 900))
             self.assertTrue(store.record_poll([d_w], now_ts=t0 + HEARTBEAT_INTERVAL_SEC + 10))
 
             # 3) 休眠/断连写入单一 gap 标记且绝不写 0%

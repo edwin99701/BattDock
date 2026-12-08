@@ -25,25 +25,97 @@ from .brand import (
 )
 
 APP_AUTHOR = ""
+DATA_DIR_ENV_VAR = "BATTDOCK_DATA_DIR"
 
 IS_FROZEN = getattr(sys, "frozen", False)
+
+
+def parse_cli_data_dir(argv: Optional[list[str] | tuple[str, ...]] = None) -> str:
+    """从命令行参数提取显式 --data-dir <path> 或 --data-dir=<path> 覆盖路径。"""
+    args = list(sys.argv[1:] if argv is None else argv)
+    for idx, tok in enumerate(args):
+        if tok.startswith("--data-dir="):
+            val = tok.split("=", 1)[1].strip()
+            if val:
+                return val
+        elif tok == "--data-dir" and idx + 1 < len(args):
+            val = str(args[idx + 1] or "").strip()
+            if val:
+                return val
+    return ""
+
+
+def resolve_data_dir(
+    *,
+    argv: Optional[list[str] | tuple[str, ...]] = None,
+    env: Optional[dict[str, str]] = None,
+    is_frozen: Optional[bool] = None,
+    app_dir: Optional[Path] = None,
+    config_dir_name: Optional[str] = None,
+    app_version: Optional[str] = None,
+) -> tuple[Path, bool]:
+    """解析用户配置与历史数据目录，返回 (data_dir, is_explicit_override)。
+
+    规则：
+    1. 显式 CLI `--data-dir` 最高优先；
+    2. 显式环境变量 `BATTDOCK_DATA_DIR` 次优先（供测试框架/QA 隔离使用）；
+    3. 冻结运行模式（含正式版与 `-test`/预发布版）默认共享 `%LOCALAPPDATA%\\BattDock`；
+    4. 源码运行模式默认使用当前源码包目录，不触碰真实用户配置。
+    """
+    env_map = os.environ if env is None else env
+    frozen = IS_FROZEN if is_frozen is None else bool(is_frozen)
+    base_app_dir = (
+        Path(sys.executable).resolve().parent if frozen else Path(__file__).resolve().parent
+    ) if app_dir is None else Path(app_dir)
+
+    cli_dir = parse_cli_data_dir(argv)
+    if cli_dir:
+        return Path(cli_dir).expanduser().resolve(), True
+
+    env_dir = str(env_map.get(DATA_DIR_ENV_VAR, "") or "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve(), True
+
+    if frozen:
+        local_app = Path(env_map.get("LOCALAPPDATA", str(base_app_dir)))
+        dir_name = str(CONFIG_DIR_NAME if config_dir_name is None else config_dir_name).strip() or APP_NAME
+        ver = str(_brand.APP_VERSION if app_version is None else app_version)
+        # 无论是否曾有旧测试 hook 改写过 CONFIG_DIR_NAME，-test/预发布版默认与正式版共享主配置目录
+        if _brand.is_prerelease_version(ver) and dir_name != APP_NAME and dir_name.startswith(f"{APP_NAME}-"):
+            dir_name = APP_NAME
+        return local_app / dir_name, False
+
+    return base_app_dir, False
+
 
 if IS_FROZEN:
     APP_DIR = Path(sys.executable).resolve().parent
     RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
     _LOCAL_APP = Path(os.environ.get("LOCALAPPDATA", str(APP_DIR)))
-    DATA_DIR = _LOCAL_APP / CONFIG_DIR_NAME
-    LEGACY_DATA_DIR = _LOCAL_APP / LEGACY_CONFIG_DIR_NAME
+    DATA_DIR, _EXPLICIT_DATA_DIR = resolve_data_dir(
+        is_frozen=True,
+        app_dir=APP_DIR,
+        config_dir_name=_brand.CONFIG_DIR_NAME,
+        app_version=_brand.APP_VERSION,
+    )
+    LEGACY_DATA_DIR = DATA_DIR if _EXPLICIT_DATA_DIR else (_LOCAL_APP / LEGACY_CONFIG_DIR_NAME)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH = DATA_DIR / "config.json"
     LEGACY_CONFIG_PATH = LEGACY_DATA_DIR / "config.json"
 else:
     APP_DIR = Path(__file__).resolve().parent
     RESOURCE_DIR = APP_DIR
-    DATA_DIR = APP_DIR
-    LEGACY_DATA_DIR = APP_DIR
-    CONFIG_PATH = APP_DIR / "config.json"
-    LEGACY_CONFIG_PATH = APP_DIR / "config.json"
+    DATA_DIR, _EXPLICIT_DATA_DIR = resolve_data_dir(
+        is_frozen=False,
+        app_dir=APP_DIR,
+        config_dir_name=_brand.CONFIG_DIR_NAME,
+        app_version=_brand.APP_VERSION,
+    )
+    if _EXPLICIT_DATA_DIR:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+    LEGACY_DATA_DIR = DATA_DIR
+    CONFIG_PATH = DATA_DIR / "config.json"
+    LEGACY_CONFIG_PATH = DATA_DIR / "config.json"
 
 APP_SCRIPT = APP_DIR / "mouse_battery_app.py"
 

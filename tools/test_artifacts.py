@@ -272,9 +272,10 @@ def build_packages(args, run, handle, env):
     version_file.write_text(version_text, encoding="utf-8")
     hook = scratch / "test_version.py"
     identity = "BattDock-" + version
+    # 仅覆盖版本号与独立自启键名（测试版已禁止写自启注册表）；保留默认 CONFIG_DIR_NAME="BattDock"，
+    # 使测试版默认共享正式版 config.json 与 battery_history.json（仍可通过 --data-dir / BATTDOCK_DATA_DIR 隔离）。
     hook.write_text(
         f"import battdock.brand as brand\nbrand.APP_VERSION={version[1:]!r}\nbrand.APP_VERSION_TUPLE={numeric!r}\n"
-        f"brand.CONFIG_DIR_NAME={identity!r}\nbrand.LEGACY_CONFIG_DIR_NAME={identity+'-legacy'!r}\n"
         f"brand.RUN_VALUE_NAME={identity!r}\nbrand.LEGACY_RUN_VALUE_NAME={identity+'-legacy'!r}\n",
         encoding="utf-8",
     )
@@ -358,7 +359,9 @@ def run_test(args):
         env = dict(os.environ, PYTHONUTF8="1", TEMP=str(scratch / "temp"), TMP=str(scratch / "temp"),
                    TMPDIR=str(scratch / "temp"), PYTHONPYCACHEPREFIX=str(scratch / "pycache"),
                    PYINSTALLER_CONFIG_DIR=str(scratch / "pyinstaller-cache"),
-                   LOCALAPPDATA=str(scratch / "profile"), WEBVIEW2_USER_DATA_FOLDER=str(scratch / "webview"),
+                   LOCALAPPDATA=str(scratch / "profile"),
+                   BATTDOCK_DATA_DIR=str(scratch / "profile" / "BattDock"),
+                   WEBVIEW2_USER_DATA_FOLDER=str(scratch / "webview"),
                    BATTDOCK_TEST_RUN=str(run), BATTDOCK_TEST_SCRATCH=str(scratch),
                    BATTDOCK_TEST_EVIDENCE=str(run / "evidence"), BATTDOCK_TEST_PACKAGES=str(run / "packages"))
         launch([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],

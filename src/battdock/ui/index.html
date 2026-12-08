@@ -2733,6 +2733,42 @@
     return `${m}-${day} ${hh}:${mm}`;
   }
 
+  const HISTORY_GAP_THRESHOLD_SEC = 75 * 60;
+
+  function _segmentHistoryRuns(pts, gapThresholdSec = HISTORY_GAP_THRESHOLD_SEC) {
+    // 仅在显式休眠/断连标记或相邻两点间隔显著超过心跳周期（>75 分钟）时切分为断连虚线，
+    // 正常 30 分钟心跳的在线连续放电/充电点位合并为同一活跃实线段，绝不误判为休眠断开。
+    const threshold = Math.max(60, Number(gapThresholdSec) || HISTORY_GAP_THRESHOLD_SEC);
+    const runs = [];
+    let curRun = [];
+    for (const p of (pts || [])) {
+      if (!p) continue;
+      if (p.gap || p.state === "sleep" || p.state === "disconnected") {
+        if (curRun.length > 0) {
+          runs.push(curRun);
+          curRun = [];
+        }
+      } else if (p.pct !== null && p.pct !== undefined) {
+        const pt = {
+          ts: Number(p.ts),
+          pct: Number(p.pct),
+          chg: Boolean(p.chg || p.state === "charging"),
+          state: p.state || (p.chg ? "charging" : "discharging"),
+        };
+        if (curRun.length > 0) {
+          const prevPt = curRun[curRun.length - 1];
+          if ((pt.ts - prevPt.ts) > threshold) {
+            runs.push(curRun);
+            curRun = [];
+          }
+        }
+        curRun.push(pt);
+      }
+    }
+    if (curRun.length > 0) runs.push(curRun);
+    return runs;
+  }
+
   function _buildHistoryChartHtml(dev, hist, rangeHours) {
     const pct = dev.last_charged_pct;
     const tText = dev.last_charged_time_text || hist?.last_charged_time_text || "";
@@ -2763,20 +2799,11 @@
     const mapX = (ts) => pL + Math.max(0, Math.min(1, (ts - cutoffTs) / spanSec)) * plotW;
     const mapY = (v) => pB - (Math.max(0, Math.min(100, v)) / 100) * plotH;
 
-    // 拆分活跃连续段（遇 gap 断线绝不掉到 0%），再按充/放电拆分子路径
-    const runs = [];
-    let curRun = [];
-    for (const p of pts) {
-      if (p.gap) {
-        if (curRun.length > 0) {
-          runs.push(curRun);
-          curRun = [];
-        }
-      } else if (p.pct !== null && p.pct !== undefined) {
-        curRun.push({ ts: Number(p.ts), pct: Number(p.pct), chg: Boolean(p.chg) });
-      }
+    // 拆分活跃连续段（遇显式 gap 或超阈值断档才画灰色虚线，绝不掉到 0%），再按充/放电拆分子路径
+    const runs = _segmentHistoryRuns(pts, HISTORY_GAP_THRESHOLD_SEC);
+    if (!runs.length) {
+      return `${headHtml}<div class="history-empty">${escHtml(T("history.collecting"))}</div>`;
     }
-    if (curRun.length > 0) runs.push(curRun);
 
     const gid = ++_mainChartSeq;
     const gridColor = "var(--border-hairline)";
