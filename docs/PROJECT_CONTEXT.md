@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — BattDock 权威技术架构文档
 
-> 本文档基于 **BattDock v3.2.0** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [AGENTS.md](../AGENTS.md)、[开发进度](PROGRESS.md)一并阅读。
+> 本文档基于 **BattDock v3.2.1** 正式版本源码整理，是跨会话开发与架构维护的权威参考。新开会话或上下文压缩后，请与 [AGENTS.md](../AGENTS.md)、[开发进度](PROGRESS.md)一并阅读。
 
 ---
 
@@ -49,7 +49,7 @@ BattDock/
 │   └── battdock/
 │       ├── __init__.py          # 包元数据与版本导出
 │       ├── __main__.py          # 运行入口（python -m battdock / 直接执行）
-│       ├── brand.py             # 品牌常量与版本号单一真值来源（BattDock / 3.2.0 / EXE / AUMID / 互斥量 / 仓库地址）
+│       ├── brand.py             # 品牌常量与版本号单一真值来源（BattDock / 3.2.1 / EXE / AUMID / 互斥量 / 仓库地址）
 │       ├── mouse_battery_app.py # 主入口与核心控制器（单窗口双视图、--pick-icon-dialog 隔离子进程、工作集修剪、提醒弹窗、JS 桥、后台服务）
 │       ├── tray_icon.py         # 自研独立原生 Win32 NotifyIcon 动态电池托盘控制器
 │       ├── tray_hover_popup.py  # 原生 WinForms 非激活托盘悬停紧凑电量浮层
@@ -244,7 +244,7 @@ BattDock/
 
 ## 13. GitHub 仓库及发布流程
 
-- **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v3.2.0`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
+- **公开仓库**：`https://github.com/edwin99701/BattDock`（主分支 `master`，当前正式版 `v3.2.1`，原历史仓库名 `wireless-peripheral-battery-monitor`）。
 - **旧仓库迁移与重定向兼容说明**：仓库已正式更名为 `BattDock`，经 Python 3.12 实网测试验证，旧版客户端（`v2.2.0–v2.7.4`）使用的旧 GitHub API、`releases/latest/download/update-summary.json`、`SHA256SUMS.txt` 及安装包/便携版直连与全部 4 个国内加速节点均通过 GitHub 301 重定向正常可用；未来版本统一使用新仓库地址（切勿在同账号下重建同名旧仓库 `wireless-peripheral-battery-monitor`，以免覆盖重定向）。
 - **标准构建与发布流程**：
   1. 版本递增：同步更新 `src/battdock/brand.py`、`tools/version_info.txt`、`tools/installer/BattDock.iss` 默认版本、`CHANGELOG.md`、`docs/PROGRESS.md`、`docs/PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
