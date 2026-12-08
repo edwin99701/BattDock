@@ -261,11 +261,13 @@ from .brand import (
     APP_SETTINGS_TITLE,
     APP_TRAY_NAME,
     APP_USER_MODEL_ID,
+    IPC_PIPE_NAME,
     LEGACY_EXE_NAME,
     LEGACY_MUTEX_NAME,
     LEGACY_SHOW_EVENT_NAME,
     MUTEX_NAME,
     SHOW_EVENT_NAME,
+    is_prerelease_version,
     is_release_build,
 )
 from .updater import (
@@ -295,21 +297,32 @@ from .floating_widget import (
     EDGE_MARGIN,
     EXCLUDED_EXTERNAL_WINDOW_CLASSES,
     FloatingDeviceItem,
+    WM_ENDSESSION,
+    WM_QUERYENDSESSION,
     _apply_win11_border_color_rgb,
     _try_win11_round_corners,
     apply_non_activating_tool_style,
     apply_window_rounded_corners,
+    attach_winforms_shutdown_guard,
     draw_battery_icon,
     get_window_class_name,
     get_window_process_id,
+    handle_shutdown_win32_message,
+    install_shutdown_wndproc_hook,
     is_exclusive_fullscreen_active,
+    is_os_shutting_down,
     is_own_process_window,
     is_windows_11,
+    is_windows_shutdown_close_reason,
+    mark_os_shutting_down,
     paint_winforms_rounded_border,
     play_alert_sound,
+    register_shutdown_callback,
+    remove_shutdown_wndproc_hook,
     resolve_winforms_font_family,
     set_layered_window_alpha,
     set_window_topmost_noactivate,
+    trigger_os_shutdown_exit,
 )
 from .providers import (
     DeviceBattery,
@@ -804,6 +817,7 @@ def _install_flicker_free_patch() -> None:
         from webview.platforms import winforms
 
         orig_init = winforms.BrowserView.BrowserForm.__init__
+        orig_on_closing = winforms.BrowserView.BrowserForm.on_closing
 
         def _patched_init(form_self, window, cache_dir):
             orig_init(form_self, window, cache_dir)
@@ -812,14 +826,28 @@ def _install_flicker_free_patch() -> None:
             except Exception:
                 pass
             try:
-                if getattr(window, "frameless", False):
-                    hwnd = int(form_self.Handle.ToInt64())
-                    if hwnd:
+                hwnd = int(form_self.Handle.ToInt64())
+                if hwnd:
+                    install_shutdown_wndproc_hook(hwnd)
+                    if getattr(window, "frameless", False):
                         _ensure_taskbar_toggle_style(hwnd)
             except Exception:
                 pass
 
+        def _patched_on_closing(form_self, sender, args):
+            # Windows 关机/重启/注销时无条件放行关闭，绝不进入 close_to_tray 拦截触发「仍要关机」弹窗
+            if is_windows_shutdown_close_reason(getattr(args, "CloseReason", None)) or is_os_shutting_down():
+                mark_os_shutting_down(True)
+                try:
+                    args.Cancel = False
+                except Exception:
+                    pass
+                trigger_os_shutdown_exit()
+                return
+            orig_on_closing(form_self, sender, args)
+
         winforms.BrowserView.BrowserForm.__init__ = _patched_init
+        winforms.BrowserView.BrowserForm.on_closing = _patched_on_closing
         _FLICKER_PATCH_INSTALLED = True
     except Exception:
         pass
@@ -1401,6 +1429,8 @@ class MouseBatteryApp:
         self._update_cancel = threading.Event()
         self._update_abort_cb: Optional[Callable[[], None]] = None
         self._startup_cleanup_timer: Optional[threading.Timer] = None
+        self._auto_update_timer: Optional[threading.Timer] = None
+        self._ipc_server: Optional[_SingleInstanceIpcServer] = None
         self._last_update_check_mono: float = 0.0
         self._last_tray_icon_key: Optional[tuple[Any, ...]] = None
         self._last_tray_title: Optional[str] = None
@@ -1442,6 +1472,7 @@ class MouseBatteryApp:
             get_work_area_for_rect=_get_rect_monitor_work_area_and_scale,
             on_dock_edge_changed=self._on_floating_dock_edge_changed,
             get_language=self._effective_language,
+            on_session_ending=self.request_shutdown_exit,
         )
 
         # 系统托盘悬停紧凑电量浮层（独立非激活工具窗，复用当前设备快照，零新增轮询）
@@ -1453,6 +1484,7 @@ class MouseBatteryApp:
             is_enabled=lambda: bool(self.cfg.tray_hover_popup_enabled),
             is_menu_open=self._is_tray_menu_open,
             get_language=self._effective_language,
+            on_session_ending=self.request_shutdown_exit,
         )
 
         # 任务栏常显电量条（可选，默认关闭；复用统一设备快照、自定义圆角头像与托盘悬停/右键菜单）
@@ -1466,6 +1498,7 @@ class MouseBatteryApp:
             on_hover_move=self.tray_hover_popup.on_tray_hover_move,
             on_interaction_start=lambda: self._hide_tray_hover_popup(instant=True),
             on_visibility_changed=self._on_taskbar_strip_visibility_changed,
+            on_session_ending=self.request_shutdown_exit,
         )
 
     def _get_alive_native_host(self):
@@ -2052,6 +2085,7 @@ class MouseBatteryApp:
         _safe_eval_js(win, script)
 
     def _hook_os_session_ending(self) -> None:
+        register_shutdown_callback(self.request_shutdown_exit)
         if self._session_hooked or sys.platform != "win32":
             return
         try:
@@ -2059,6 +2093,8 @@ class MouseBatteryApp:
 
             def _on_session_ending(_sender, _args) -> None:
                 self._os_shutting_down = True
+                mark_os_shutting_down(True)
+                self.request_shutdown_exit()
 
             SystemEvents.SessionEnding += _on_session_ending
             self._session_hooked = True
@@ -2119,8 +2155,9 @@ class MouseBatteryApp:
         self._schedule_background_memory_trim(BACKGROUND_TRIM_DELAY_SEC)
 
     def _on_main_window_closing(self) -> bool:
-        """拦截任务栏右键关闭、Alt+F4 与系统 WM_CLOSE，统一遵循 close_to_tray 设置。"""
-        if self._quitting or self._os_shutting_down:
+        """拦截任务栏右键关闭、Alt+F4 与系统 WM_CLOSE，统一遵循 close_to_tray 设置；系统关机时无条件放行。"""
+        if self._quitting or self._os_shutting_down or is_os_shutting_down():
+            self._os_shutting_down = True
             return True
         if self.cfg.close_to_tray:
             self._hide_main_window()
@@ -2136,12 +2173,12 @@ class MouseBatteryApp:
             self._main_maximized = False
             self._main_revealed = False
             self._recreating_main = False
-        if not self._quitting and not self._os_shutting_down and not self.cfg.close_to_tray:
+        if not self._quitting and not self._os_shutting_down and not is_os_shutting_down() and not self.cfg.close_to_tray:
             threading.Thread(target=self.quit_app, daemon=True).start()
 
     def _on_settings_window_closing(self) -> bool:
-        """设置窗口响应任务栏右键关闭或 Alt+F4 时同样隐藏复用，仅退出应用时销毁。"""
-        if self._quitting or self._os_shutting_down:
+        """设置窗口响应任务栏右键关闭或 Alt+F4 时同样隐藏复用，仅退出应用或系统关机时销毁。"""
+        if self._quitting or self._os_shutting_down or is_os_shutting_down():
             return True
         self.close_settings_window()
         return False
@@ -2172,7 +2209,9 @@ class MouseBatteryApp:
             self._sync_single_window_view_js("settings", self._active_settings_section, suppress_anim=True)
         if self._allow_show:
             # 兜底定时器：确保最迟 0.8s 显现，正常情况下由前端 ui_ready() 在首帧就绪时立刻显现
-            threading.Timer(0.8, self._reveal_main_if_needed).start()
+            reveal_tmr = threading.Timer(0.8, self._reveal_main_if_needed)
+            reveal_tmr.daemon = True
+            reveal_tmr.start()
 
     def _on_main_window_minimized(self) -> None:
         """响应任务栏点击最小化或标题栏最小化：清理拖拽与悬停残留，绝不中断后台监控。"""
@@ -2419,11 +2458,12 @@ class MouseBatteryApp:
         if "autostart" in patch:
             if bool(patch["autostart"]) and "start_minimized_to_tray" not in patch:
                 self.cfg.start_minimized_to_tray = True
-            set_autostart(bool(patch["autostart"]), self.cfg.start_minimized_to_tray)
+            if not is_prerelease_version(APP_VERSION):
+                set_autostart(bool(patch["autostart"]), self.cfg.start_minimized_to_tray)
 
         if "start_minimized_to_tray" in patch:
             self.cfg.start_minimized_to_tray = bool(patch["start_minimized_to_tray"])
-            if is_autostart_enabled():
+            if not is_prerelease_version(APP_VERSION) and is_autostart_enabled():
                 set_autostart(True, self.cfg.start_minimized_to_tray)
 
         simple_bools = (
@@ -3625,6 +3665,7 @@ class MouseBatteryApp:
                 # 使用原生 Win32 扩展样式 + SetLayeredWindowAttributes 控制透明度，
                 # 彻底避免 WinForms Form.Opacity / TopMost 触发 UpdateStyles() 抹除 WS_EX_NOACTIVATE 与 WS_EX_TOOLWINDOW
                 apply_non_activating_tool_style(hwnd, layered=True)
+                attach_winforms_shutdown_guard(form, on_end_session=self.request_shutdown_exit)
                 apply_window_rounded_corners(hwnd, radius_dip=8, scale=scale)
                 _apply_win11_border_color_rgb(hwnd, border_rgb)
 
@@ -3741,11 +3782,26 @@ class MouseBatteryApp:
             full_device_name=full_name,
         )
 
-    def quit_app(self) -> None:
+    def request_shutdown_exit(self) -> None:
+        """响应 Windows 关机/重启/注销通知：立即标记关机态并在后台触发快速无阻塞退出。"""
+        self._os_shutting_down = True
+        mark_os_shutting_down(True)
+        if self._quitting:
+            return
+        threading.Thread(
+            target=lambda: self.quit_app(fast_shutdown=True),
+            name="BattDock-FastShutdown",
+            daemon=True,
+        ).start()
+
+    def quit_app(self, *, fast_shutdown: bool = False) -> None:
+        is_shutdown = bool(fast_shutdown or self._os_shutting_down or is_os_shutting_down())
         with self._quit_lock:
             if self._quitting:
                 return
             self._quitting = True
+            if is_shutdown:
+                self._os_shutting_down = True
             self._stop_event.set()
             self._cancel_background_memory_trim()
             if self._startup_cleanup_timer is not None:
@@ -3754,6 +3810,12 @@ class MouseBatteryApp:
                 except Exception:
                     pass
                 self._startup_cleanup_timer = None
+            if self._auto_update_timer is not None:
+                try:
+                    self._auto_update_timer.cancel()
+                except Exception:
+                    pass
+                self._auto_update_timer = None
             if self._device_change_timer is not None:
                 try:
                     self._device_change_timer.cancel()
@@ -3771,29 +3833,41 @@ class MouseBatteryApp:
                     ctypes.windll.user32.PostMessageW(wintypes.HWND(self._device_change_hwnd), 0x0010, 0, 0)
                 except Exception:
                     pass
+            ipc_srv = self._ipc_server
+            self._ipc_server = None
+
+        if ipc_srv is not None:
+            try:
+                ipc_srv.stop()
+            except Exception:
+                pass
 
         with self._floating_save_lock:
             position_pending = self._floating_save_pending
             self._floating_save_pending = False
-        if position_pending:
+        if position_pending and not is_shutdown:
             save_config(self.cfg)
-        try:
-            self.history_store.flush()
-        except Exception:
-            pass
+        if not is_shutdown:
+            try:
+                self.history_store.flush()
+            except Exception:
+                pass
         self._close_alert_window(instant=True)
         self.tray_hover_popup.close()
         self.taskbar_strip.close()
         self.floating_widget.close()
-        self.manager.stop()
+        # 关机路径跳过可能阻塞在 HID/蓝牙 I/O 上的锁等待，确保进程 <1s 退出
+        self.manager.stop(non_blocking=is_shutdown)
         with self._tray_lock:
             tray = self._tray
             self._tray = None
         if tray is not None:
             try:
-                tray.stop(join_timeout=0.8)
+                tray.stop(join_timeout=0.0 if is_shutdown else 0.8)
             except Exception:
                 pass
+        if self.hwnd:
+            remove_shutdown_wndproc_hook(self.hwnd)
         if _is_window_alive(self.window, self.hwnd):
             try:
                 self.window.destroy()
@@ -4108,6 +4182,13 @@ class MouseBatteryApp:
                 ]
 
             def _wnd_proc(h, msg, wp, lp):
+                if msg == WM_QUERYENDSESSION:
+                    return 1
+                if msg == WM_ENDSESSION:
+                    if int(wp) != 0:
+                        self.request_shutdown_exit()
+                        user32.PostQuitMessage(0)
+                    return 0
                 if msg == 0x0010:  # WM_CLOSE
                     user32.PostQuitMessage(0)
                     return 0
@@ -4563,6 +4644,7 @@ class MouseBatteryApp:
                 on_interaction_start=lambda: self._hide_tray_hover_popup(instant=True),
                 on_environment_change=self._on_tray_environment_change,
                 on_system_message=self._on_tray_system_message,
+                on_session_ending=self.request_shutdown_exit,
                 suppressed=bool(getattr(self.cfg, "taskbar_strip_enabled", False)),
             )
             self._tray = tray
@@ -4577,10 +4659,11 @@ class MouseBatteryApp:
             min_age_sec=min_age_sec,
         )
         if IS_FROZEN:
-            try:
-                migrate_legacy_autostart(self.cfg.start_minimized_to_tray)
-            except Exception:
-                pass
+            if not is_prerelease_version(APP_VERSION):
+                try:
+                    migrate_legacy_autostart(self.cfg.start_minimized_to_tray)
+                except Exception:
+                    pass
             try:
                 cleanup_legacy_shortcuts()
             except Exception:
@@ -4618,7 +4701,10 @@ class MouseBatteryApp:
         threading.Thread(target=self._device_change_watch_loop, name="BattDock-DevChange", daemon=True).start()
         self._schedule_startup_update_cleanup(10.0)
         if self.cfg.auto_check_updates:
-            threading.Timer(12.0, lambda: self.check_updates(silent=True)).start()
+            upd_tmr = threading.Timer(12.0, lambda: self.check_updates(silent=True))
+            upd_tmr.daemon = True
+            self._auto_update_timer = upd_tmr
+            upd_tmr.start()
 
     def _on_window_loaded(self) -> None:
         if self.window is not None:
@@ -4939,6 +5025,608 @@ def _find_existing_app_window_for_activation(titles: tuple[str, ...] = (WINDOW_T
         return 0
 
 
+def normalize_instance_path(path: str) -> str:
+    """规范化实例可执行文件/脚本路径，统一大小写与绝对路径以便精确比对。"""
+    raw = str(path or "").strip()
+    if not raw:
+        return ""
+    return os.path.normcase(os.path.abspath(raw))
+
+
+def _current_instance_exe_path() -> str:
+    if IS_FROZEN:
+        return normalize_instance_path(sys.executable)
+    return normalize_instance_path(str(APP_SCRIPT))
+
+
+def should_takeover_running_instance(
+    *,
+    current_version: str,
+    current_exe_path: str,
+    current_is_test: bool,
+    peer_info: Optional[dict[str, Any]],
+    force_replace: bool = False,
+    ipc_status: str = "ok",
+) -> tuple[bool, str]:
+    """判定是否触发跨渠道/异版本无缝接管（纯函数，严格守住同版本同路径绝不重启红线）。"""
+    if force_replace:
+        return (True, "force_replace")
+
+    if isinstance(peer_info, dict) and peer_info.get("pid"):
+        cur_ver = str(current_version or "").strip()
+        peer_ver = str(peer_info.get("version") or "").strip()
+        same_version = bool(cur_ver and peer_ver and cur_ver == peer_ver)
+        cur_norm = normalize_instance_path(current_exe_path)
+        peer_norm = normalize_instance_path(str(peer_info.get("exe_path") or ""))
+        same_path = bool(cur_norm and peer_norm and cur_norm == peer_norm)
+        peer_is_test = bool(peer_info.get("is_test")) or is_prerelease_version(peer_ver)
+
+        if same_version and same_path:
+            return (False, "same_instance")
+        if current_is_test:
+            return (True, "test_takeover")
+        if peer_is_test or not same_version:
+            return (True, "release_takeover")
+        return (False, "same_release_version")
+
+    # 旧版实例不支持新 IPC 协议（如运行中的 v3.2.0）：仅在确认协议不支持且属于异版本/测试版接管场景时走安全兜底
+    if ipc_status == "not_supported":
+        if current_is_test:
+            return (True, "legacy_test_takeover")
+        return (True, "legacy_release_takeover")
+    return (False, "ipc_unavailable")
+
+
+class _OVERLAPPED(ctypes.Structure):
+    _fields_ = [
+        ("Internal", ctypes.c_size_t),
+        ("InternalHigh", ctypes.c_size_t),
+        ("Offset", wintypes.DWORD),
+        ("OffsetHigh", wintypes.DWORD),
+        ("hEvent", wintypes.HANDLE),
+    ]
+
+
+class _PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [
+        ("dwSize", wintypes.DWORD),
+        ("cntUsage", wintypes.DWORD),
+        ("th32ProcessID", wintypes.DWORD),
+        ("th32DefaultHeapID", ctypes.c_size_t),
+        ("th32ModuleID", wintypes.DWORD),
+        ("cntThreads", wintypes.DWORD),
+        ("th32ParentProcessID", wintypes.DWORD),
+        ("pcPriClassBase", wintypes.LONG),
+        ("dwFlags", wintypes.DWORD),
+        ("szExeFile", wintypes.WCHAR * 260),
+    ]
+
+
+class _SingleInstanceIpcServer:
+    """基于原生 Win32 Named Pipe 的单实例握手与优雅退出服务（支持 INFO / SHOW / QUIT）。"""
+
+    def __init__(
+        self,
+        *,
+        pipe_name: str = IPC_PIPE_NAME,
+        get_info: Optional[Callable[[], dict[str, Any]]] = None,
+        on_show: Optional[Callable[[], Any]] = None,
+        on_quit: Optional[Callable[[], Any]] = None,
+    ) -> None:
+        self._pipe_name = str(pipe_name or IPC_PIPE_NAME)
+        self._get_info = get_info or self._default_info
+        self._on_show = on_show
+        self._on_quit = on_quit
+        self._lock = threading.Lock()
+        self._stop_flag = threading.Event()
+        self._stop_ev: int = 0
+        self._thread: Optional[threading.Thread] = None
+
+    @staticmethod
+    def _default_info() -> dict[str, Any]:
+        return {
+            "version": APP_VERSION,
+            "exe_path": _current_instance_exe_path(),
+            "pid": os.getpid(),
+            "is_test": is_prerelease_version(APP_VERSION),
+        }
+
+    def bind_handlers(
+        self,
+        *,
+        on_show: Optional[Callable[[], Any]] = None,
+        on_quit: Optional[Callable[[], Any]] = None,
+    ) -> None:
+        with self._lock:
+            if on_show is not None:
+                self._on_show = on_show
+            if on_quit is not None:
+                self._on_quit = on_quit
+
+    def handle_request_payload(self, payload: dict[str, Any]) -> tuple[dict[str, Any], Optional[Callable[[], Any]]]:
+        """解析单实例 IPC 指令并返回响应 JSON 及需在响应写回后异步触发的回调。"""
+        cmd = str((payload or {}).get("cmd") or "").strip().upper()
+        info = self._get_info()
+        pid = int(info.get("pid") or os.getpid())
+        with self._lock:
+            show_cb = self._on_show
+            quit_cb = self._on_quit
+        if cmd == "INFO":
+            return (
+                {
+                    "ok": True,
+                    "ack": "INFO",
+                    "version": str(info.get("version") or APP_VERSION),
+                    "exe_path": normalize_instance_path(str(info.get("exe_path") or "")),
+                    "pid": pid,
+                    "is_test": bool(info.get("is_test")),
+                },
+                None,
+            )
+        if cmd == "SHOW":
+            return ({"ok": True, "ack": "SHOW", "pid": pid}, show_cb)
+        if cmd == "QUIT":
+            return ({"ok": True, "ack": "QUIT", "pid": pid}, quit_cb)
+        return ({"ok": False, "ack": "UNKNOWN", "pid": pid}, None)
+
+    def start(self) -> None:
+        if sys.platform != "win32":
+            return
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop_flag.clear()
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateEventW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+            k32.CreateEventW.restype = wintypes.HANDLE
+            self._stop_ev = int(k32.CreateEventW(None, True, False, None) or 0)
+            t = threading.Thread(target=self._serve_loop, name="BattDock-IPC", daemon=True)
+            self._thread = t
+            t.start()
+
+    def stop(self) -> None:
+        self._stop_flag.set()
+        with self._lock:
+            ev = self._stop_ev
+            self._stop_ev = 0
+        if ev and sys.platform == "win32":
+            try:
+                k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                k32.SetEvent.argtypes = [wintypes.HANDLE]
+                k32.SetEvent.restype = wintypes.BOOL
+                k32.CloseHandle.argtypes = [wintypes.HANDLE]
+                k32.CloseHandle.restype = wintypes.BOOL
+                k32.SetEvent(wintypes.HANDLE(ev))
+                k32.CloseHandle(wintypes.HANDLE(ev))
+            except Exception:
+                pass
+
+    def _serve_loop(self) -> None:
+        if sys.platform != "win32":
+            return
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        PIPE_ACCESS_DUPLEX = 0x00000003
+        FILE_FLAG_OVERLAPPED = 0x40000000
+        PIPE_TYPE_MESSAGE = 0x00000004
+        PIPE_READMODE_MESSAGE = 0x00000002
+        PIPE_WAIT = 0x00000000
+        PIPE_UNLIMITED_INSTANCES = 255
+        INVALID_HANDLE = ctypes.c_void_p(-1).value
+        ERROR_PIPE_CONNECTED = 535
+        ERROR_IO_PENDING = 997
+        WAIT_OBJECT_0 = 0x00000000
+
+        k32.CreateNamedPipeW.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+            wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        ]
+        k32.CreateNamedPipeW.restype = wintypes.HANDLE
+        k32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, ctypes.POINTER(_OVERLAPPED)]
+        k32.ConnectNamedPipe.restype = wintypes.BOOL
+        k32.ReadFile.argtypes = [
+            wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(_OVERLAPPED),
+        ]
+        k32.ReadFile.restype = wintypes.BOOL
+        k32.WriteFile.argtypes = [
+            wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(_OVERLAPPED),
+        ]
+        k32.WriteFile.restype = wintypes.BOOL
+        k32.GetOverlappedResult.argtypes = [
+            wintypes.HANDLE, ctypes.POINTER(_OVERLAPPED), ctypes.POINTER(wintypes.DWORD), wintypes.BOOL,
+        ]
+        k32.GetOverlappedResult.restype = wintypes.BOOL
+        k32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(_OVERLAPPED)]
+        k32.CancelIoEx.restype = wintypes.BOOL
+        k32.FlushFileBuffers.argtypes = [wintypes.HANDLE]
+        k32.FlushFileBuffers.restype = wintypes.BOOL
+        k32.DisconnectNamedPipe.argtypes = [wintypes.HANDLE]
+        k32.DisconnectNamedPipe.restype = wintypes.BOOL
+        k32.CreateEventW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+        k32.CreateEventW.restype = wintypes.HANDLE
+        k32.ResetEvent.argtypes = [wintypes.HANDLE]
+        k32.ResetEvent.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CloseHandle.restype = wintypes.BOOL
+        k32.WaitForMultipleObjects.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE), wintypes.BOOL, wintypes.DWORD]
+        k32.WaitForMultipleObjects.restype = wintypes.DWORD
+        k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.WaitForSingleObject.restype = wintypes.DWORD
+
+        io_ev = k32.CreateEventW(None, True, False, None)
+        if not io_ev:
+            return
+        pipe = None
+        try:
+            while not self._stop_flag.is_set():
+                if not pipe or int(pipe) == INVALID_HANDLE:
+                    pipe = k32.CreateNamedPipeW(
+                        self._pipe_name,
+                        PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
+                        PIPE_UNLIMITED_INSTANCES,
+                        4096,
+                        4096,
+                        1000,
+                        None,
+                    )
+                    if not pipe or int(pipe) == INVALID_HANDLE:
+                        pipe = None
+                        time.sleep(0.15)
+                        continue
+                post_action: Optional[Callable[[], Any]] = None
+                try:
+                    k32.ResetEvent(io_ev)
+                    ov = _OVERLAPPED()
+                    ov.hEvent = io_ev
+                    connected = bool(k32.ConnectNamedPipe(pipe, ctypes.byref(ov)))
+                    if not connected:
+                        err = ctypes.get_last_error()
+                        if err == ERROR_PIPE_CONNECTED:
+                            connected = True
+                        elif err == ERROR_IO_PENDING:
+                            with self._lock:
+                                stop_ev = self._stop_ev
+                            if not stop_ev:
+                                k32.CancelIoEx(pipe, ctypes.byref(ov))
+                                break
+                            handles = (wintypes.HANDLE * 2)(io_ev, wintypes.HANDLE(stop_ev))
+                            while not self._stop_flag.is_set():
+                                wait_res = k32.WaitForMultipleObjects(2, handles, False, 400)
+                                if wait_res == WAIT_OBJECT_0:
+                                    dummy = wintypes.DWORD(0)
+                                    connected = bool(k32.GetOverlappedResult(pipe, ctypes.byref(ov), ctypes.byref(dummy), False))
+                                    break
+                                if wait_res == WAIT_OBJECT_0 + 1:
+                                    k32.CancelIoEx(pipe, ctypes.byref(ov))
+                                    connected = False
+                                    break
+                            else:
+                                k32.CancelIoEx(pipe, ctypes.byref(ov))
+                                connected = False
+                    if not connected or self._stop_flag.is_set():
+                        continue
+
+                    # 读取请求 JSON（超时 500ms，防异常对端阻塞）
+                    buf = ctypes.create_string_buffer(4096)
+                    read_n = wintypes.DWORD(0)
+                    k32.ResetEvent(io_ev)
+                    ov_r = _OVERLAPPED()
+                    ov_r.hEvent = io_ev
+                    ok_r = bool(k32.ReadFile(pipe, buf, 4096, ctypes.byref(read_n), ctypes.byref(ov_r)))
+                    if not ok_r:
+                        err = ctypes.get_last_error()
+                        if err == ERROR_IO_PENDING:
+                            wait_r = k32.WaitForSingleObject(io_ev, 500)
+                            if wait_r == WAIT_OBJECT_0:
+                                ok_r = bool(k32.GetOverlappedResult(pipe, ctypes.byref(ov_r), ctypes.byref(read_n), False))
+                            else:
+                                k32.CancelIoEx(pipe, ctypes.byref(ov_r))
+                    if not ok_r or read_n.value <= 0:
+                        continue
+                    try:
+                        req = json.loads(buf.raw[: read_n.value].decode("utf-8", errors="ignore"))
+                    except Exception:
+                        req = {}
+                    resp, post_action = self.handle_request_payload(req if isinstance(req, dict) else {})
+                    out_bytes = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+                    written = wintypes.DWORD(0)
+                    k32.ResetEvent(io_ev)
+                    ov_w = _OVERLAPPED()
+                    ov_w.hEvent = io_ev
+                    ok_w = bool(k32.WriteFile(pipe, out_bytes, len(out_bytes), ctypes.byref(written), ctypes.byref(ov_w)))
+                    if not ok_w and ctypes.get_last_error() == ERROR_IO_PENDING:
+                        if k32.WaitForSingleObject(io_ev, 500) == WAIT_OBJECT_0:
+                            k32.GetOverlappedResult(pipe, ctypes.byref(ov_w), ctypes.byref(written), False)
+                        else:
+                            k32.CancelIoEx(pipe, ctypes.byref(ov_w))
+                    k32.FlushFileBuffers(pipe)
+                except Exception:
+                    try:
+                        k32.CloseHandle(pipe)
+                    except Exception:
+                        pass
+                    pipe = None
+                finally:
+                    if pipe:
+                        try:
+                            k32.DisconnectNamedPipe(pipe)
+                        except Exception:
+                            pass
+                if post_action is not None:
+                    cb_to_run = post_action
+
+                    def _run_cb(fn: Callable[[], Any] = cb_to_run) -> None:
+                        try:
+                            fn()
+                        except Exception:
+                            pass
+
+                    threading.Thread(target=_run_cb, name="BattDock-IPCAction", daemon=True).start()
+        finally:
+            if pipe:
+                try:
+                    k32.DisconnectNamedPipe(pipe)
+                except Exception:
+                    pass
+                try:
+                    k32.CloseHandle(pipe)
+                except Exception:
+                    pass
+            try:
+                k32.CloseHandle(io_ev)
+            except Exception:
+                pass
+
+
+def _send_ipc_command(
+    cmd: str,
+    *,
+    timeout_ms: int = 500,
+    pipe_name: str = IPC_PIPE_NAME,
+) -> tuple[Optional[dict[str, Any]], str]:
+    """通过 Win32 CallNamedPipeW 向运行中实例发送单实例 IPC 指令并返回 (响应字典, 状态码)。"""
+    if sys.platform != "win32":
+        return (None, "unsupported_os")
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CallNamedPipeW.argtypes = [
+        wintypes.LPCWSTR, wintypes.LPCVOID, wintypes.DWORD,
+        wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.DWORD,
+    ]
+    k32.CallNamedPipeW.restype = wintypes.BOOL
+    k32.WaitNamedPipeW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD]
+    k32.WaitNamedPipeW.restype = wintypes.BOOL
+    in_bytes = json.dumps({"cmd": str(cmd).upper()}, ensure_ascii=False).encode("utf-8")
+    out_buf = ctypes.create_string_buffer(4096)
+    bytes_read = wintypes.DWORD(0)
+    wait_ms = int(max(100, timeout_ms))
+    ok = False
+    err = 0
+    for attempt in range(2):
+        ok = bool(
+            k32.CallNamedPipeW(
+                pipe_name,
+                in_bytes,
+                len(in_bytes),
+                out_buf,
+                4096,
+                ctypes.byref(bytes_read),
+                wait_ms,
+            )
+        )
+        if ok:
+            break
+        err = ctypes.get_last_error()
+        if err == 231 and attempt == 0:  # ERROR_PIPE_BUSY: 等待服务端完成上一请求并重试一次
+            k32.WaitNamedPipeW(pipe_name, wait_ms)
+            continue
+        break
+    if not ok:
+        if err == 2:  # ERROR_FILE_NOT_FOUND: 旧版无 IPC 管道
+            return (None, "not_supported")
+        return (None, f"error_{err}")
+    try:
+        data = json.loads(out_buf.raw[: bytes_read.value].decode("utf-8", errors="ignore"))
+        if isinstance(data, dict) and data.get("ack"):
+            return (data, "ok")
+        return (None, "invalid_payload")
+    except Exception:
+        return (None, "invalid_json")
+
+
+def _wait_for_pid_exit(pid: int, timeout_ms: int = 3000) -> bool:
+    """使用 Win32 OpenProcess + WaitForSingleObject 等待指定旧进程彻底退出并释放句柄。"""
+    target_pid = int(pid or 0)
+    if target_pid <= 0 or target_pid == os.getpid():
+        return True
+    if sys.platform != "win32":
+        return True
+    SYNCHRONIZE = 0x00100000
+    WAIT_OBJECT_0 = 0x00000000
+    ERROR_INVALID_PARAMETER = 87
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+    h = k32.OpenProcess(SYNCHRONIZE, False, target_pid)
+    if not h:
+        return ctypes.get_last_error() == ERROR_INVALID_PARAMETER
+    try:
+        res = k32.WaitForSingleObject(h, int(max(100, timeout_ms)))
+        return res == WAIT_OBJECT_0
+    finally:
+        k32.CloseHandle(h)
+
+
+def _find_other_battdock_pids(current_pid: Optional[int] = None) -> list[int]:
+    """严格校验进程名为 BattDock.exe 且 PID != 当前进程的其他 BattDock 进程列表。"""
+    if sys.platform != "win32":
+        return []
+    self_pid = os.getpid() if current_pid is None else int(current_pid)
+    TH32CS_SNAPPROCESS = 0x00000002
+    INVALID_HANDLE = ctypes.c_void_p(-1).value
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    k32.Process32FirstW.restype = wintypes.BOOL
+    k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    k32.Process32NextW.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+
+    snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if not snap or int(snap) == INVALID_HANDLE:
+        return []
+    pids: list[int] = []
+    target_exe = APP_EXE_NAME.lower()
+    try:
+        entry = _PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
+        if k32.Process32FirstW(snap, ctypes.byref(entry)):
+            while True:
+                pid = int(entry.th32ProcessID)
+                exe_name = str(entry.szExeFile or "").strip().lower()
+                if pid > 0 and pid != self_pid and exe_name == target_exe:
+                    pids.append(pid)
+                if not k32.Process32NextW(snap, ctypes.byref(entry)):
+                    break
+    finally:
+        k32.CloseHandle(snap)
+    return pids
+
+
+def _terminate_legacy_battdock_processes(
+    timeout_ms: int = 3000,
+    *,
+    current_pid: Optional[int] = None,
+) -> bool:
+    """老版本过渡兜底（兼容无 IPC 的 v3.2.0）：仅对确认为其他 BattDock.exe 的进程执行一次安全结束并等待退出。"""
+    if sys.platform != "win32":
+        return False
+    pids = _find_other_battdock_pids(current_pid=current_pid)
+    if not pids:
+        return False
+    PROCESS_TERMINATE = 0x0001
+    SYNCHRONIZE = 0x00100000
+    WAIT_OBJECT_0 = 0x00000000
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k32.TerminateProcess.restype = wintypes.BOOL
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+
+    all_exited = True
+    for pid in pids:
+        h = k32.OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, False, int(pid))
+        if not h:
+            continue
+        try:
+            k32.TerminateProcess(h, 0)
+            res = k32.WaitForSingleObject(h, int(max(100, timeout_ms)))
+            if res != WAIT_OBJECT_0:
+                all_exited = False
+        finally:
+            k32.CloseHandle(h)
+    return all_exited
+
+
+def _reacquire_mutex_with_retry(
+    acquire_fn: Callable[[], Optional[list[int]]],
+    *,
+    max_wait_sec: float = 0.8,
+    interval_sec: float = 0.05,
+) -> Optional[list[int]]:
+    deadline = time.monotonic() + max(0.05, float(max_wait_sec))
+    while True:
+        mutexes = acquire_fn()
+        if mutexes is not None:
+            return mutexes
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(max(0.01, float(interval_sec)))
+
+
+def _handle_existing_instance_on_startup(
+    *,
+    start_hidden: bool,
+    force_replace: bool = False,
+    current_version: Optional[str] = None,
+    current_exe_path: Optional[str] = None,
+    current_pid: Optional[int] = None,
+    send_ipc_fn: Optional[Callable[[str], tuple[Optional[dict[str, Any]], str]]] = None,
+    wait_pid_fn: Optional[Callable[[int, int], bool]] = None,
+    terminate_legacy_fn: Optional[Callable[[int], bool]] = None,
+    activate_fn: Optional[Callable[[], None]] = None,
+    acquire_mutex_fn: Optional[Callable[[], Optional[list[int]]]] = None,
+) -> Optional[list[int]]:
+    """检测到已有运行中实例时执行 IPC 握手、条件判定、等待旧 PID 退出与老版本兜底接管。
+
+    返回值：
+    - None：同版本同路径（已唤醒现有实例）或接管失败，当前进程应立即退出；
+    - list[int]：接管成功并重新持有单实例互斥量句柄，当前进程继续启动。
+    """
+    cur_ver = APP_VERSION if current_version is None else str(current_version)
+    cur_exe = _current_instance_exe_path() if current_exe_path is None else normalize_instance_path(current_exe_path)
+    cur_pid = os.getpid() if current_pid is None else int(current_pid)
+    cur_is_test = is_prerelease_version(cur_ver)
+
+    ipc_call = send_ipc_fn or (lambda cmd: _send_ipc_command(cmd, timeout_ms=500))
+    wait_pid = wait_pid_fn or _wait_for_pid_exit
+    term_legacy = terminate_legacy_fn or (lambda timeout_ms=3000: _terminate_legacy_battdock_processes(timeout_ms=timeout_ms, current_pid=cur_pid))
+    activate = activate_fn or _activate_existing_window
+    acquire = acquire_mutex_fn or _acquire_single_instance
+
+    peer_info, ipc_status = ipc_call("INFO")
+    if peer_info is None and ipc_status == "not_supported" and send_ipc_fn is None:
+        # 避免并发冷启动瞬时管道尚未就绪，短暂重试一次
+        time.sleep(0.08)
+        peer_info, ipc_status = ipc_call("INFO")
+
+    need_takeover, _reason = should_takeover_running_instance(
+        current_version=cur_ver,
+        current_exe_path=cur_exe,
+        current_is_test=cur_is_test,
+        peer_info=peer_info,
+        force_replace=force_replace,
+        ipc_status=ipc_status,
+    )
+
+    if not need_takeover:
+        if not start_hidden:
+            if isinstance(peer_info, dict) and peer_info.get("ack"):
+                resp, st = ipc_call("SHOW")
+                if st != "ok" or not resp:
+                    activate()
+            else:
+                activate()
+        return None
+
+    # 1) 新协议优雅接管：发 QUIT 并通过 OpenProcess + WaitForSingleObject 等待旧 PID 彻底退出
+    if isinstance(peer_info, dict) and peer_info.get("pid"):
+        old_pid = int(peer_info.get("pid") or 0)
+        if old_pid > 0 and old_pid != cur_pid:
+            ipc_call("QUIT")
+            exited = bool(wait_pid(old_pid, 3000))
+            if exited:
+                return _reacquire_mutex_with_retry(acquire)
+        return None
+
+    # 2) 老版本过渡兜底（如无 IPC 的 v3.2.0）：仅安全结束确认为其他 BattDock.exe 的进程并等待退出
+    if ipc_status == "not_supported" or force_replace:
+        if term_legacy(3000):
+            return _reacquire_mutex_with_retry(acquire)
+    return None
+
+
 def _activate_existing_window() -> None:
     if sys.platform != "win32":
         return
@@ -4993,26 +5681,44 @@ def _schedule_legacy_cleanup() -> None:
             except OSError:
                 time.sleep(0.5)
 
-    threading.Timer(2.0, _clean).start()
+    clean_tmr = threading.Timer(2.0, _clean)
+    clean_tmr.daemon = True
+    clean_tmr.start()
 
 
 def main() -> None:
     if PICK_ICON_DIALOG_FLAG in sys.argv[1:]:
         sys.exit(_run_pick_icon_dialog_cli(sys.argv[1:]))
     start_hidden = "--background" in sys.argv
+    force_replace = "--replace" in sys.argv
     mutexes = _acquire_single_instance()
     if mutexes is None:
-        if not start_hidden:
-            _activate_existing_window()
-        return
+        mutexes = _handle_existing_instance_on_startup(
+            start_hidden=start_hidden,
+            force_replace=force_replace,
+        )
+        if mutexes is None:
+            return
+    ipc_server = _SingleInstanceIpcServer()
+    ipc_server.start()
     try:
         if IS_FROZEN:
-            migrate_legacy_autostart()
+            if not is_prerelease_version(APP_VERSION):
+                migrate_legacy_autostart()
             if "--cleanup-legacy-exe" in sys.argv:
                 _schedule_legacy_cleanup()
         app = MouseBatteryApp(start_hidden=start_hidden)
+        app._ipc_server = ipc_server
+        ipc_server.bind_handlers(
+            on_show=app.show_main_window,
+            on_quit=lambda: app.quit_app(fast_shutdown=False),
+        )
         app.run()
     finally:
+        try:
+            ipc_server.stop()
+        except Exception:
+            pass
         if sys.platform == "win32":
             for h in mutexes:
                 ctypes.windll.kernel32.CloseHandle(h)

@@ -41,9 +41,11 @@ from .floating_widget import (
     SW_SHOWNOACTIVATE,
     _apply_layered_bitmap_ui,
     apply_non_activating_tool_style,
+    attach_winforms_shutdown_guard,
     is_exclusive_fullscreen_active,
     is_windows_11,
     query_user_notification_state,
+    remove_shutdown_wndproc_hook,
     resolve_winforms_font_family,
     set_window_topmost_noactivate,
 )
@@ -1712,6 +1714,7 @@ class TaskbarBatteryStrip:
         query_geometry: Optional[Callable[[], Optional[TaskbarGeometry]]] = None,
         detect_light_taskbar: Optional[Callable[[], bool]] = None,
         check_fullscreen: Optional[Callable[[], bool]] = None,
+        on_session_ending: Optional[Callable[[], Any]] = None,
     ) -> None:
         self._get_native_host = get_native_host
         self._get_items_snapshot = get_items_snapshot
@@ -1722,6 +1725,7 @@ class TaskbarBatteryStrip:
         self._on_hover_move = on_hover_move
         self._on_interaction_start = on_interaction_start
         self._on_visibility_changed = on_visibility_changed
+        self._on_session_ending = on_session_ending
         self._query_geometry = query_geometry or (lambda: query_primary_taskbar_geometry(exclude_hwnd=self._hwnd))
         self._detect_light_taskbar = detect_light_taskbar or detect_windows_light_taskbar
         self._check_fullscreen = check_fullscreen or (lambda: is_primary_taskbar_occluded(self._hwnd))
@@ -2458,6 +2462,7 @@ class TaskbarBatteryStrip:
 
         self._form = form
         self._hwnd = int(form.Handle.ToInt64())
+        attach_winforms_shutdown_guard(form, on_end_session=self._on_session_ending)
         self._layered_initialized = False
         self._hook_system_events_ui()
         return form
@@ -2773,6 +2778,7 @@ class TaskbarBatteryStrip:
                 try:
                     if not getattr(self._form, "IsDisposed", True):
                         if self._hwnd:
+                            remove_shutdown_wndproc_hook(self._hwnd)
                             set_window_topmost_noactivate(self._hwnd, False, show=False)
                         self._form.Close()
                         self._form.Dispose()

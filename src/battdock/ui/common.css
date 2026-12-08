@@ -396,11 +396,26 @@ input, select, textarea {
   color: #FFFFFF;
 }
 
+#appShell:focus,
+#appShell:focus-visible,
+.win-btn:focus,
 .win-btn:focus-visible,
+.btn:focus,
 .btn:focus-visible,
+.toggle:focus,
 .toggle:focus-visible,
+.nav-item:focus,
 .nav-item:focus-visible,
+.cselect-btn:focus,
 .cselect-btn:focus-visible {
+  outline: none;
+}
+
+:root.ui-kbd-nav .win-btn:focus-visible,
+:root.ui-kbd-nav .btn:focus-visible,
+:root.ui-kbd-nav .toggle:focus-visible,
+:root.ui-kbd-nav .nav-item:focus-visible,
+:root.ui-kbd-nav .cselect-btn:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 1px;
 }

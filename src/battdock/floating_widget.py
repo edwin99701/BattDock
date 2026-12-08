@@ -93,6 +93,210 @@ SWP_NOACTIVATE = 0x0010
 SWP_SHOWWINDOW = 0x0040
 SWP_NOOWNERZORDER = 0x0200
 
+WM_QUERYENDSESSION = 0x0011
+WM_ENDSESSION = 0x0016
+WM_NCDESTROY = 0x0082
+_SHUTDOWN_SUBCLASS_ID = 0x42445348
+
+_OS_SHUTTING_DOWN = threading.Event()
+_SHUTDOWN_CB_LOCK = threading.Lock()
+_SHUTDOWN_CALLBACK: Optional[Callable[[], object]] = None
+_SHUTDOWN_SUBCLASS_REFS: dict[int, object] = {}
+
+
+def mark_os_shutting_down(active: bool = True) -> None:
+    """标记或重置全局 Windows 关机/重启/注销会话结束状态。"""
+    if active:
+        _OS_SHUTTING_DOWN.set()
+    else:
+        _OS_SHUTTING_DOWN.clear()
+
+
+def is_os_shutting_down() -> bool:
+    """返回当前是否已收到 Windows 关机/重启/注销通知。"""
+    return _OS_SHUTTING_DOWN.is_set()
+
+
+def register_shutdown_callback(cb: Optional[Callable[[], object]]) -> None:
+    """注册系统会话结束（WM_ENDSESSION / SessionEnding）时的全局快速退出回调。"""
+    global _SHUTDOWN_CALLBACK
+    with _SHUTDOWN_CB_LOCK:
+        _SHUTDOWN_CALLBACK = cb
+
+
+def trigger_os_shutdown_exit(on_end_session: Optional[Callable[[], object]] = None) -> None:
+    """标记全局关机状态并异步触发快速退出回调（绝不阻塞 Win32 WndProc 消息循环）。"""
+    _OS_SHUTTING_DOWN.set()
+    cb = on_end_session
+    if cb is None:
+        with _SHUTDOWN_CB_LOCK:
+            cb = _SHUTDOWN_CALLBACK
+    if cb is None:
+        return
+
+    def _run() -> None:
+        try:
+            cb()
+        except Exception:
+            pass
+
+    threading.Thread(target=_run, name="BattDock-ShutdownExit", daemon=True).start()
+
+
+def is_windows_shutdown_close_reason(close_reason: object) -> bool:
+    """判断 WinForms FormClosingEventArgs.CloseReason 是否为系统关机/注销。"""
+    if close_reason is None:
+        return False
+    try:
+        if str(close_reason).strip().lower() == "windowsshutdown":
+            return True
+    except Exception:
+        pass
+    try:
+        return int(close_reason) == 1
+    except Exception:
+        return False
+
+
+def handle_shutdown_win32_message(
+    msg: int,
+    wparam: int,
+    on_end_session: Optional[Callable[[], object]] = None,
+) -> Optional[int]:
+    """原生 Win32 关机消息统一处理器。
+
+    - WM_QUERYENDSESSION (0x0011): 立即返回 1 允许 Windows 关机/重启/注销，绝不触发「仍要关机」。
+    - WM_ENDSESSION (0x0016): wParam != 0 时标记全局关机并立即触发快速退出，返回 0。
+    """
+    m = int(msg)
+    if m == WM_QUERYENDSESSION:
+        return 1
+    if m == WM_ENDSESSION:
+        if int(wparam) != 0:
+            trigger_os_shutdown_exit(on_end_session=on_end_session)
+        return 0
+    return None
+
+
+def remove_shutdown_wndproc_hook(hwnd: int) -> bool:
+    """安全卸载附加在 Win32 HWND 上的关机消息子类化钩子。"""
+    h = int(hwnd or 0)
+    if not h:
+        return False
+    with _SHUTDOWN_CB_LOCK:
+        cb = _SHUTDOWN_SUBCLASS_REFS.pop(h, None)
+    if cb is None or sys.platform != "win32":
+        return cb is not None
+    try:
+        comctl32 = ctypes.WinDLL("comctl32", use_last_error=True)
+        SUBCLASSPROC = ctypes.WINFUNCTYPE(
+            ctypes.c_ssize_t,
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+            ctypes.c_size_t,
+            ctypes.c_size_t,
+        )
+        comctl32.RemoveWindowSubclass.argtypes = [wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t]
+        comctl32.RemoveWindowSubclass.restype = wintypes.BOOL
+        return bool(comctl32.RemoveWindowSubclass(wintypes.HWND(h), cb, ctypes.c_size_t(_SHUTDOWN_SUBCLASS_ID)))
+    except Exception:
+        return False
+
+
+def install_shutdown_wndproc_hook(
+    hwnd: int,
+    on_end_session: Optional[Callable[[], object]] = None,
+) -> bool:
+    """使用 comctl32.SetWindowSubclass 监听 HWND 的 WM_QUERYENDSESSION / WM_ENDSESSION。"""
+    h = int(hwnd or 0)
+    if sys.platform != "win32" or not h:
+        return False
+    try:
+        comctl32 = ctypes.WinDLL("comctl32", use_last_error=True)
+        SUBCLASSPROC = ctypes.WINFUNCTYPE(
+            ctypes.c_ssize_t,
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+            ctypes.c_size_t,
+            ctypes.c_size_t,
+        )
+        comctl32.SetWindowSubclass.argtypes = [wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t, ctypes.c_size_t]
+        comctl32.SetWindowSubclass.restype = wintypes.BOOL
+        comctl32.DefSubclassProc.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        comctl32.DefSubclassProc.restype = ctypes.c_ssize_t
+        comctl32.RemoveWindowSubclass.argtypes = [wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t]
+        comctl32.RemoveWindowSubclass.restype = wintypes.BOOL
+
+        remove_shutdown_wndproc_hook(h)
+
+        def _proc(hw, msg, wp, lp, uid, _ref):
+            try:
+                res = handle_shutdown_win32_message(int(msg), int(wp), on_end_session=on_end_session)
+                if res is not None:
+                    return res
+                if int(msg) == WM_NCDESTROY:
+                    with _SHUTDOWN_CB_LOCK:
+                        ref_cb = _SHUTDOWN_SUBCLASS_REFS.pop(int(hw or 0), None)
+                    if ref_cb is not None:
+                        try:
+                            comctl32.RemoveWindowSubclass(wintypes.HWND(int(hw)), ref_cb, ctypes.c_size_t(int(uid)))
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+            return comctl32.DefSubclassProc(hw, msg, wp, lp)
+
+        cb = SUBCLASSPROC(_proc)
+        ok = bool(
+            comctl32.SetWindowSubclass(
+                wintypes.HWND(h),
+                cb,
+                ctypes.c_size_t(_SHUTDOWN_SUBCLASS_ID),
+                ctypes.c_size_t(0),
+            )
+        )
+        if ok:
+            with _SHUTDOWN_CB_LOCK:
+                _SHUTDOWN_SUBCLASS_REFS[h] = cb
+        return ok
+    except Exception:
+        return False
+
+
+def attach_winforms_shutdown_guard(
+    form: object,
+    on_end_session: Optional[Callable[[], object]] = None,
+) -> bool:
+    """为 WinForms Form 同时挂接原生 WndProc 关机消息钩子与 FormClosing 无条件放行保护。"""
+    if form is None:
+        return False
+    attached = False
+    try:
+        def _on_form_closing(_sender, args) -> None:
+            reason = getattr(args, "CloseReason", None)
+            if is_windows_shutdown_close_reason(reason) or is_os_shutting_down():
+                try:
+                    args.Cancel = False
+                except Exception:
+                    pass
+                trigger_os_shutdown_exit(on_end_session=on_end_session)
+
+        form.FormClosing += _on_form_closing
+        attached = True
+    except Exception:
+        pass
+    try:
+        hwnd = int(form.Handle.ToInt64())
+        if hwnd and install_shutdown_wndproc_hook(hwnd, on_end_session=on_end_session):
+            attached = True
+    except Exception:
+        pass
+    return attached
+
 
 def query_user_notification_state() -> int:
     """查询 Windows 当前前台通知/全屏状态（SHQueryUserNotificationState），零权限、微秒级。"""
@@ -1603,6 +1807,7 @@ class DesktopFloatingWidget:
         ] = None,
         on_dock_edge_changed: Optional[Callable[[str], None]] = None,
         get_language: Optional[Callable[[], str]] = None,
+        on_session_ending: Optional[Callable[[], object]] = None,
     ) -> None:
         self._get_host = get_native_host
         self._get_work_area = get_work_area
@@ -1612,6 +1817,7 @@ class DesktopFloatingWidget:
         self._get_work_area_for_rect = get_work_area_for_rect
         self._on_dock_edge_changed = on_dock_edge_changed
         self._get_language = get_language or (lambda: "zh-CN")
+        self._on_session_ending = on_session_ending
         self._lock = threading.Lock()
         self._form = None
         self._tooltip = None
@@ -2338,6 +2544,7 @@ class DesktopFloatingWidget:
                         try:
                             hwnd = int(f.Handle.ToInt64())
                             if hwnd:
+                                remove_shutdown_wndproc_hook(hwnd)
                                 set_window_topmost_noactivate(hwnd, False, show=False)
                         except Exception:
                             pass
@@ -2893,6 +3100,7 @@ class DesktopFloatingWidget:
 
                     self._form = form
                     self._tooltip = tt
+                    attach_winforms_shutdown_guard(form, on_end_session=self._on_session_ending)
                     self._last_layout_sig = None
                     self._last_style_sig = None
                     self._last_content_sig = None

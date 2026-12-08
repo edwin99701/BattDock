@@ -36,10 +36,12 @@ from .floating_widget import (
     SW_SHOWNOACTIVATE,
     apply_non_activating_tool_style,
     apply_window_rounded_corners,
+    attach_winforms_shutdown_guard,
     is_exclusive_fullscreen_active,
     is_own_process_window,
     is_windows_11,
     paint_winforms_rounded_border,
+    remove_shutdown_wndproc_hook,
     resolve_winforms_font_family,
     set_layered_window_alpha,
     set_window_topmost_noactivate,
@@ -691,6 +693,7 @@ class TrayHoverPopup:
         is_enabled: Callable[[], bool],
         is_menu_open: Optional[Callable[[], bool]] = None,
         get_language: Optional[Callable[[], str]] = None,
+        on_session_ending: Optional[Callable[[], Any]] = None,
     ) -> None:
         self._get_native_host = get_native_host
         self._get_rows_snapshot = get_rows_snapshot
@@ -699,6 +702,7 @@ class TrayHoverPopup:
         self._is_enabled = is_enabled
         self._is_menu_open = is_menu_open or (lambda: False)
         self._get_language = get_language or (lambda: "zh-CN")
+        self._on_session_ending = on_session_ending
 
         self._lock = threading.RLock()
         self._sm = TrayHoverStateMachine(SHOW_DELAY_SEC, HIDE_DELAY_SEC)
@@ -846,6 +850,7 @@ class TrayHoverPopup:
                 try:
                     if not self._form.IsDisposed:
                         if self._hwnd:
+                            remove_shutdown_wndproc_hook(self._hwnd)
                             set_window_topmost_noactivate(self._hwnd, False, show=False)
                         self._form.Close()
                         self._form.Dispose()
@@ -1043,6 +1048,7 @@ class TrayHoverPopup:
                     form.Paint += _on_paint
                     self._form = form
                     self._hwnd = int(form.Handle.ToInt64())
+                    attach_winforms_shutdown_guard(form, on_end_session=self._on_session_ending)
 
                 form = self._form
                 hwnd = int(form.Handle.ToInt64())

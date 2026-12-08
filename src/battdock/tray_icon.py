@@ -49,6 +49,8 @@ class TrayMenuEntry:
 # Win32 常量
 WM_DESTROY = 0x0002
 WM_CLOSE = 0x0010
+WM_QUERYENDSESSION = 0x0011
+WM_ENDSESSION = 0x0016
 WM_SETTINGCHANGE = 0x001A
 WM_DISPLAYCHANGE = 0x007E
 WM_MOUSEMOVE = 0x0200
@@ -455,6 +457,7 @@ class TrayIconController:
         on_interaction_start: Optional[Callable[[], Any]] = None,
         on_environment_change: Optional[Callable[[], Any]] = None,
         on_system_message: Optional[Callable[[int, int, int], Any]] = None,
+        on_session_ending: Optional[Callable[[], Any]] = None,
         suppressed: bool = False,
         _notify_api: Optional[Callable[[int, Any], bool]] = None,
         _icon_factory: Optional[Callable[[Image.Image], int]] = None,
@@ -470,6 +473,7 @@ class TrayIconController:
         self._on_interaction_start = on_interaction_start
         self._on_environment_change = on_environment_change
         self._on_system_message = on_system_message
+        self._on_session_ending = on_session_ending
 
         # 可注入底层 Win32 API 钩子，便于全自动生命周期单元测试
         self._notify_api = _notify_api or self._win32_shell_notify
@@ -857,13 +861,35 @@ class TrayIconController:
                 _user32.PostMessageW(wintypes.HWND(hwnd), WM_TRAY_STOP, 0, 0)
             except Exception:
                 pass
-        if thread is not None and thread.is_alive() and thread.ident != threading.current_thread().ident:
+        if join_timeout > 0 and thread is not None and thread.is_alive() and thread.ident != threading.current_thread().ident:
             thread.join(timeout=max(0.05, float(join_timeout)))
         with self._lock:
             if self._hicon:
                 self._icon_destroyer(self._hicon)
                 self._hicon = 0
             self._running = False
+
+    def _handle_session_message(self, msg: int, wp: int) -> Optional[int]:
+        """显式处理 Windows 关机/重启/注销消息，防止触发「仍要关机」弹窗。"""
+        m = int(msg)
+        if m == WM_QUERYENDSESSION:
+            return 1
+        if m == WM_ENDSESSION:
+            if int(wp) != 0:
+                if self._on_session_ending is not None:
+                    threading.Thread(
+                        target=self._run_action_safe,
+                        args=(self._on_session_ending,),
+                        name="BattDock-TrayShutdown",
+                        daemon=True,
+                    ).start()
+                if sys.platform == "win32":
+                    try:
+                        _user32.PostQuitMessage(0)
+                    except Exception:
+                        pass
+            return 0
+        return None
 
     def _show_context_menu(self, hwnd: int) -> None:
         """在托盘消息线程内实时构建并展示右键菜单，选定后立即销毁 HMENU 并异步执行回调。"""
@@ -972,6 +998,9 @@ class TrayIconController:
 
         def _wnd_proc(h, msg, wp, lp):
             try:
+                session_res = self._handle_session_message(int(msg), int(wp))
+                if session_res is not None:
+                    return session_res
                 if msg == WM_TRAY_STOP:
                     _user32.PostQuitMessage(0)
                     return 0

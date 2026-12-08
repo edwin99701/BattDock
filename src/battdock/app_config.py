@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
+from . import brand as _brand
 from .brand import (
     APP_NAME,
     APP_VERSION,
@@ -577,9 +578,14 @@ def _get_autostart_command(minimized: bool = True) -> str:
     return f'"{launcher}" "{APP_SCRIPT}"{flag}'
 
 
+def _is_prerelease_runtime() -> bool:
+    """动态判断当前进程是否运行在 -test / 预发布构建中（保护正式版开机自启注册表项）。"""
+    return _brand.is_prerelease_version(_brand.APP_VERSION) or _brand.is_prerelease_version(APP_VERSION)
+
+
 def migrate_legacy_autostart(start_minimized: bool = True) -> bool:
     """将旧版 VGNMouseBattery 开机自启项自动迁移至 BattDock 并删除旧键，避免重复自启。"""
-    if sys.platform != "win32":
+    if sys.platform != "win32" or _is_prerelease_runtime():
         return False
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_PATH, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
@@ -621,6 +627,8 @@ def is_autostart_enabled() -> bool:
 
 def set_autostart(enabled: bool, start_minimized: bool = True) -> bool:
     """配置 Windows 开机自启（统一写入 BattDock 键并清理旧版 VGNMouseBattery 键，默认 --background 静默启动）。"""
+    if _is_prerelease_runtime():
+        return False
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_PATH, 0, winreg.KEY_SET_VALUE) as key:
             if enabled:

@@ -46,6 +46,7 @@ MUTEX_NAME = "Local\\BattDock_SingleInstance"
 LEGACY_MUTEX_NAME = "Local\\VGNMouseBatteryMonitor_SingleInstance"
 SHOW_EVENT_NAME = "Local\\BattDock_ShowEvent"
 LEGACY_SHOW_EVENT_NAME = "Local\\VGNMouseBatteryMonitor_ShowEvent"
+IPC_PIPE_NAME = r"\\.\pipe\BattDock_SingleInstance_IPC"
 
 # GitHub 公开仓库与 Releases 更新源（已由原仓库 wireless-peripheral-battery-monitor 正式更名为 BattDock；
 # GitHub 自动保留旧地址 301 重定向，且经实测 v2.2.0–v2.7.3 直连与 4 个国内加速节点均兼容；切勿重建同名旧仓库）

@@ -953,7 +953,20 @@ class DeviceManager:
                 "last_tray_sync": dict(self._last_tray_sync),
             }
 
-    def stop(self) -> None:
+    def stop(self, *, non_blocking: bool = False) -> None:
+        if non_blocking:
+            acquired = self._poll_lock.acquire(blocking=False)
+            if not acquired:
+                return
+            try:
+                for provider in self.providers:
+                    try:
+                        provider.stop()
+                    except Exception:
+                        pass
+            finally:
+                self._poll_lock.release()
+            return
         with self._poll_lock:
             for provider in self.providers:
                 try:

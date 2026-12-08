@@ -1966,7 +1966,7 @@
     </div>
   </div>
 
-  <div id="appShell" class="app-shell density-standard">
+  <div id="appShell" class="app-shell density-standard" tabindex="-1">
     <!-- 顶部标准 Windows 标题栏（控制按钮紧贴顶边与右边，46×32px 零圆角热区） -->
     <div id="titlebar" class="titlebar">
       <div id="titlebarMainLeft" class="titlebar-left titlebar-main-left">
@@ -4697,7 +4697,56 @@
     _lastPtrX = e.clientX;
     _lastPtrY = e.clientY;
     document.documentElement.classList.remove("ui-await-pointer");
+    document.documentElement.classList.remove("ui-kbd-nav");
   }, { passive: true });
+
+  window.addEventListener("mousedown", () => {
+    document.documentElement.classList.remove("ui-kbd-nav");
+  }, { passive: true });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      document.documentElement.classList.add("ui-kbd-nav");
+    }
+  }, true);
+
+  function clearInitialTopbarFocus() {
+    if (document.documentElement.classList.contains("ui-kbd-nav")) return;
+    const active = document.activeElement;
+    if (active && active.closest && active.closest(".titlebar .win-btn")) {
+      if (typeof active.blur === "function") active.blur();
+      const shell = document.getElementById("appShell");
+      if (shell && typeof shell.focus === "function") {
+        try {
+          shell.focus({ preventScroll: true });
+        } catch (_) {
+          shell.focus();
+        }
+      }
+    }
+  }
+  window.clearInitialTopbarFocus = clearInitialTopbarFocus;
+
+  document.addEventListener("focusin", (e) => {
+    if (document.documentElement.classList.contains("ui-kbd-nav")) return;
+    if (e.target && e.target.closest && e.target.closest(".titlebar .win-btn")) {
+      clearInitialTopbarFocus();
+    }
+  }, true);
+
+  document.getElementById("titlebar")?.addEventListener("click", (e) => {
+    const btn = e.target?.closest ? e.target.closest(".win-btn") : null;
+    if (btn && !document.documentElement.classList.contains("ui-kbd-nav")) {
+      btn.blur();
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    if (!document.documentElement.classList.contains("ui-kbd-nav")) {
+      clearInitialTopbarFocus();
+      requestAnimationFrame(clearInitialTopbarFocus);
+    }
+  });
 
   // ================= 轻量原生感浅/深自适应 Tooltip =================
   let _tipTimer = null;
@@ -4744,6 +4793,7 @@
   function resetInteractionState(isHiding) {
     hideUiTooltip();
     if (_dragResetFn) _dragResetFn();
+    document.documentElement.classList.remove("ui-kbd-nav");
     const active = document.activeElement;
     if (active && active !== document.body && typeof active.blur === "function") {
       active.blur();
@@ -4764,12 +4814,15 @@
       if (typeof releaseSupportedCatalog === "function" && brandCatalog !== null) {
         releaseSupportedCatalog();
       }
+    } else {
+      requestAnimationFrame(clearInitialTopbarFocus);
     }
     _awaitSince = performance.now();
     document.documentElement.classList.add("ui-await-pointer");
     void document.documentElement.offsetHeight;
   }
   window.resetInteractionState = resetInteractionState;
+  clearInitialTopbarFocus();
 
   function syncStatusVisibility() {
     document.documentElement.toggleAttribute("data-window-hidden", _statusWindowHidden || document.hidden);
