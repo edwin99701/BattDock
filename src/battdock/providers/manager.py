@@ -125,8 +125,8 @@ def _merge_dual_mode_pair(wired: DeviceBattery, wireless: DeviceBattery) -> Devi
     if wired_live:
         telemetry = wired
         percent = wired.percent
-        charging = bool(wired.charging)
-        full = bool(wired.full)
+        charging = bool(wired.charging or (wireless_live and wireless.charging))
+        full = bool(wired.full or (wireless_live and wireless.full))
         online = True
         asleep = False
         stale = False

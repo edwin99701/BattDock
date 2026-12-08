@@ -3021,7 +3021,15 @@
       dev.connected && dev.asleep && (dev.retained_sleep || (dev.live_percent !== null && dev.live_percent !== undefined))
     );
     const retainedBattery = Boolean(
-      dev.connected && (dev.retained_battery || retainedSleep || (dev.live_percent !== null && dev.live_percent !== undefined))
+      dev.connected
+      && (
+        dev.retained_battery
+        || retainedSleep
+        || (
+          (dev.asleep || dev.from_cache || dev.stale || !dev.online)
+          && (dev.live_percent !== null && dev.live_percent !== undefined)
+        )
+      )
     );
     const isStale = Boolean((dev.stale || !dev.online) && !retainedBattery);
     const livePct = isStale ? null : (dev.live_percent !== undefined ? dev.live_percent : dev.percent);

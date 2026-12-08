@@ -497,13 +497,13 @@ def format_connection_mode_cn(connection_mode: str, *, lang: str = "zh-CN") -> s
     m = (connection_mode or "").strip().lower()
     if not m or m in ("unknown", "none", "n/a"):
         return ""
-    if m in ("wired", "usb", "usb wired", "usb-wired", "cable"):
+    if m in ("wired", "usb", "usb wired", "usb-wired", "cable", "有线", "usb 有线", "usb有线", "usb 有线连接", "有线连接"):
         return tr("conn.usb_wired", lang)
-    if m in ("bluetooth", "bt", "ble"):
+    if m in ("bluetooth", "bt", "ble", "蓝牙", "蓝牙连接"):
         return tr("conn.bluetooth", lang)
-    if m in ("2.4g", "2.4ghz", "2.4g无线", "dongle", "lightspeed", "hyperspeed", "slipstream", "omni", "speednova", "unifying", "bolt"):
+    if m in ("2.4g", "2.4ghz", "2.4g无线", "2.4ghz 无线", "2.4ghz 无线连接", "dongle", "lightspeed", "hyperspeed", "slipstream", "omni", "speednova", "unifying", "bolt"):
         return tr("conn.wireless_24g", lang)
-    if m in ("wireless", "rf"):
+    if m in ("wireless", "rf", "无线", "无线连接"):
         return tr("conn.wireless", lang)
     return ""
 

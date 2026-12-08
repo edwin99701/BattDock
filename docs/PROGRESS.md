@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-08
 >
-> 正式版本基线：**BattDock v3.2.1**
+> 正式版本基线：**BattDock v3.2.1**（当前修复测试分支：`fix/v322-charging-ui-regression` @ `v3.2.2-test.1`）
 
 ---
 
@@ -10,15 +10,20 @@
 
 | 项目 | 当前实况 |
 | :--- | :--- |
-| 本次正式版本 | **BattDock v3.2.1**（Tag `v3.2.1`） |
-| 开发测试分支 | `fix/v321-shutdown-and-polish` 已合并至 `master` 并完成正式构建与发布 |
-| 主分支状态 | `master` 已合入 `v3.2.1` 全部修复，工作区干净（保留根目录未跟踪参考图） |
+| 本次正式版本 | **BattDock v3.2.1**（Tag `v3.2.1`，`master` 保持稳定基线） |
+| 开发测试分支 | `fix/v322-charging-ui-regression`（已构建 `v3.2.2-test.1` 便携测试包，待插线实机验证） |
+| 主分支状态 | `master` 为 `v3.2.1` 正式版本，未合入本分支修复 |
 | 关键历史版本演进 | `v2.0.0` 多品牌底层 → `v2.3.0` BattDock 品牌升级 → `v2.4.0` 统一黑白图标与同盘回滚更新 → `v2.5.0` 设备拖拽与安装包 → `v2.5.1` Win10 圆角去白框 → `v2.5.2` 生命周期与 HID 缓存 → `v2.6.0` 无线键鼠耳机大扩展 → `v2.6.1` 国内更新加速 → `v2.7.0` 蓝牙 MAC 聚合与标准 HID → `v2.7.1` 全适配器精度加固与托盘悬浮窗开关 → `v2.7.2` 任务栏点击切换 → `v2.7.3` 原生 Win32 托盘控制器与核心回归门禁 → `v2.7.4` 游戏场景防白屏/防抢焦点加固与低电量提醒独立最高置顶 → `v2.7.5` 电量读取准确性专项修复、充电快速响应与全局字体优化 → `v2.7.6` 系统托盘极简动态电池图标重绘与悬停紧凑电量浮层 → `v2.7.7` 原生托盘电池重绘与多设备悬浮窗 → `v2.7.8` 鼠标准闲置保留 → `v2.7.9` 在线更新选路与防重复安装 → `v2.8.0` Win10 稳定性加固、悬浮窗左右贴边胶囊、在线更新提速与 28 款外设协议扩充 → `v3.0.0` 微软原生 Fluent 单窗口极简设计、后台常驻内存瘦身（~10 MB）、自定义外设图标、托盘三样式与 430+ 外设适配 → `v3.1.0` 可选任务栏常显电量条、双模自动合卡、休眠全端保电量、充电免动鼠标快速识别、单设备三级独立开关同步与在线更新零残留清理 → `v3.1.1` 478 项外设覆盖（789 VID:PID）、跨节点单流断点续传更新引擎（2.5s 竞速/高进度防误断/秒级取消）、三段式右键菜单与更新图标精修 → `v3.2.0` 中英双语、任务栏电量条挂件避让与 Z-Order 全屏互斥、7 天原生 SVG 趋势图、浅色层次与极简实心图标焕新 → `v3.2.1` 关机放行、跨版本无缝接管与顶栏焦点修复 |
 | 回滚基线分支 | `backup/v2.7.0-baseline`（`8ce3fdb`，`master` 的直接祖先） |
 
 ---
 
 ## 二、最近完成的工作与 Bug 修复
+
+- **BattDock v3.2.2-test.1 主窗口充电状态显示与有线连接标签回归修复（分支 `fix/v322-charging-ui-regression`，2026-12-08，待实测）**：
+  - **修复主窗口卡片 `retainedBattery` 误判导致丢失充电标识（`ui/index.html`）**：定位到历史提交 `c16e21c9` 在构建 `retainedBattery` 时误将 `(dev.live_percent !== null && dev.live_percent !== undefined)` 直接纳入条件且缺少 `(dev.asleep || dev.from_cache || dev.stale || !dev.online)` 守卫，导致所有在线设备 `retainedBattery` 恒为 `true`、进而抹除 `isCharging` 与 `fullyCharged`。现修正为仅当设备处于休眠、缓存、过期或离线保底态时才视为保留电量，完整恢复中英文主窗口卡片 `充电中 / Charging`、`已充满 / Full` 与闪电图标显示。
+  - **补齐中文「有线」连接标签与双模合卡充电保护（`providers/device_naming.py`、`providers/manager.py`）**：在 `format_connection_mode_cn()` 补充对 `有线` / `usb 有线` 等中文连接模式词的映射（修复 VGN 有线模式 `connection_mode="有线"` 在副标题缺失 `USB 有线连接` / `USB Wired` 标签的问题）；在 `_merge_dual_mode_pair()` 的 `wired_live` 分支保留 `wired.charging or (wireless_live and wireless.charging)` 防止双模实时合卡丢失充电标志。
+  - **锁定全链路自动化回归测试（`tests/test_v32x_charging_regression.py`）**：覆盖 VGN 2.4G 外接充电器/充电宝充电、VGN 有线+2.4G 双模合卡切换充电，以及基于真实提取 `patchCardElement` 的中英文主窗口渲染验收。
 
 - **BattDock v3.2.1 正式发布（2026-12-08）**：
   - 修复开启最小化到托盘时阻止 Windows 关机 / 重启的问题（覆盖 `WM_QUERYENDSESSION`/`WM_ENDSESSION`、`CloseReason.WindowsShutDown`、`SystemEvents.SessionEnding` 与 `<1s` 无阻塞快速退出）。
@@ -86,7 +91,7 @@
 | 验证级别 | 当前状态 | 详情 |
 | :--- | :--- | :--- |
 | **代码检查通过** | 通过 | 已完成 `floating_widget.py`、`tray_icon.py`、`tray_hover_popup.py`、`taskbar_strip.py`、`device_icons.py`、`mouse_battery_app.py`、`updater.py`、`i18n.py`、`battery_history.py`、`ui/index.html`、`ui/common.css`、`providers/*`、`brand.py`、`tools/build_release.ps1`、`tools/installer/BattDock.iss` 及项目文档核查 |
-| **自动化测试通过** | **309 / 309 全部通过** | 覆盖核心生命周期、Windows 关机无阻塞放行、单实例 IPC 跨版本安全接管与自启隔离、顶栏初始焦点守卫、中英双语 i18n、Z-Order 遮挡与互斥、第三方挂件避让与滑位、3 按钮与低电量排序、7 天电量历史记录与原生 SVG 图表合同、6 款新版实心图标及全部硬件协议模拟测试 |
+| **自动化测试通过** | **312 / 312 全部通过** | 覆盖核心生命周期、VGN 2.4G/有线双模合卡与中英文主窗口充电渲染、Windows 关机无阻塞放行、单实例 IPC 跨版本安全接管与自启隔离、顶栏初始焦点守卫、中英双语 i18n、Z-Order 遮挡与互斥、第三方挂件避让与滑位、3 按钮与低电量排序、7 天电量历史记录与原生 SVG 图表合同、6 款新版实心图标及全部硬件协议模拟测试 |
 | **本机实际运行通过** | 通过 | `v3.2.1` 正式版前经 `v3.2.1-test.1` 实机验证并由用户明确批准正式发布 |
 | **尚未验证** | 明确待测 | 见下方第四节（含 Windows 10 22H2 实体机、真实多 DPI/多显示器桌面、独占全屏游戏及非 VGN 物理外设实测） |
 
