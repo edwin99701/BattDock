@@ -458,6 +458,20 @@ class TestSingleWindowDualViewAndSquareChrome(unittest.TestCase):
         self.assertIn("完整保留个人配置", agents_md)
         self.assertIn("完整保留个人配置", checklist_md)
 
+    def test_settings_titlebar_back_button_and_tooltip_align_with_sidebar_left_edge(self):
+        """验证设置页顶栏返回按钮热区与左侧导航菜单项（8px）严格垂直对齐，且主窗口 Logo 左边距保持 14px 不变。"""
+        common_css = (ROOT / "src" / "battdock" / "ui" / "common.css").read_text(encoding="utf-8")
+        html = (ROOT / "src" / "battdock" / "ui" / "index.html").read_text(encoding="utf-8")
+
+        # 主窗口顶栏保持 14px 左内边距不变
+        self.assertIn("padding: 0 0 0 14px;", common_css)
+        # 设置页左侧导航栏 padding-left 为 8px，设置页顶栏同步设为 8px 使「←」按钮热区与导航项左缘严格对齐
+        self.assertIn("padding: 10px 8px;", html)
+        self.assertIn(".app-shell.in-settings .titlebar { padding-left: 8px; }", html)
+        self.assertIn(".titlebar-settings-left { display: none; align-items: center; gap: 6px; min-width: 0; }", html)
+        # 悬停提示「返回主窗口」水平安全边界同步为 8px，与返回按钮及导航项三线对齐
+        self.assertIn("Math.max(8, Math.min((rect.left + rect.right) / 2 - tw / 2, vw - tw - 8))", html)
+
 
 if __name__ == "__main__":
     unittest.main()

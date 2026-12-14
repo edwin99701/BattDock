@@ -207,3 +207,23 @@
 2. 主仓库和关联工作树共同使用 `release/test_builds/managed/`。解压、运行、临时配置和构建缓存写入本次 scratch，截图、日志和最小复现写入 evidence。详情见 [测试产物说明](docs/TEST_ARTIFACTS.md)。
 3. 仅授权清理器在该根目录内删除登记过、路径复核通过且未占用的 scratch 和达到配额的明确成功测试包。成功及时回收 scratch，保留最近两次成功打包。失败保留最近三次完整现场，较早失败仅回收 scratch。报告、校验记录、证据和失败包保留。
 4. `tools/cleanup_test_artifacts.ps1` 默认预览，`-Execute` 按相同规则执行。正式发布构建、旧目录、用户配置和 Git 分支、标签、工作树沿用原有保护规则。
+
+---
+
+## 十一、启动速度与系统关机生命周期红线（强制，绝对不可违反）
+
+后续任何功能迭代、UI 优化、架构调整或第三方库升级，**严禁违反以下任一条硬性红线**；所有变更必须通过对应自动化单测与实机验证门禁：
+
+### 1. 启动速度与冷启动阻塞路径红线
+1. **冷启动单实例轻量判定**：单实例检测必须优先使用轻量 Win32 Mutex（`CreateMutexW`）；仅在互斥量明确已存在（确有旧实例运行）时才进入 Named Pipe IPC 接管流程。冷启动（无旧实例）到托盘 / 任务栏可见的阻塞主路径，**严禁调用** `powershell` / `wmic` / `tasklist` 子进程、进程快照枚举或任何无条件 `time.sleep()` 等待。
+2. **静默开机自启零 WebView2 预加载**：带 `--background` 开机静默自启时，**严禁在模块加载期顶层 `import webview`**，**严禁在开机阶段提前创建主窗口或拉起 Edge WebView2（`msedgewebview2.exe`）**；主窗口与 WebView2 必须延迟到用户首次主动打开主窗口（点击托盘、任务栏电量条、双击悬浮窗或重复启动唤出）时再按需初始化。
+3. **托盘 / 任务栏优先可见，首次设备扫描异步化**：托盘图标（原生 Win32，零 CLR/WebView2 依赖）与已启用的任务栏常显电量条（由轻量无 WebView2 的 `_WinFormsUiHost` 托管）必须先立刻显示；首次 HID / 蓝牙 / XInput 设备扫描必须放在后台守护线程异步执行，扫到真实数据后再刷新 UI，**绝不可在启动主路径同步阻塞设备扫描**。
+4. **全链路毫秒级阶段打点可观测**：保留 `startup_profiler.py`（`StartupProfiler`）全链路毫秒级打点（进程入口 → 模块导入 → 单实例检测/接管 → 配置与历史读取 → 托盘/任务栏可见 → 首次设备扫描 → WebView2 初始化），日常零磁盘 IO，开启 `BATTDOCK_STARTUP_PROFILE=1` 时可随时复测定位回归。
+
+### 2. 系统关机 / 重启 / 注销生命周期红线（彻底杜绝「Microsoft .NET Framework 阻止关机」）
+1. **全量 WinForms 窗口 `FormClosing` 无条件放行**：所有 WinForms 顶层与隐藏窗口（主窗口 `BrowserForm`、轻量隐藏宿主 `HiddenHostForm`、任务栏电量条、桌面悬浮窗、托盘悬停浮层、低电量迷你提醒弹窗及未来任何新增 `Form`），凡存在 `e.Cancel = True`（隐藏代替关闭）逻辑者，对 `CloseReason.WindowsShutDown`、`CloseReason.TaskManagerClosing` 与全局 `is_os_shutting_down()` 标志**必须无条件设置 `e.Cancel = False` 放行**。
+2. **全量窗口 `WM_QUERYENDSESSION` 零阻塞秒回**：所有 WinForms 窗口（必须通过 `attach_winforms_shutdown_guard` 同时绑定 `FormClosing`、`HandleCreated` 句柄重建重挂与 `SetWindowSubclass`）及纯 Win32 窗口，收到 `WM_QUERYENDSESSION (0x0011)` **必须立刻返回 `1`**，严禁在消息处理器中执行任何锁、磁盘 IO、网络、日志或 UI 操作。
+3. **`SystemEvents.SessionEnding` 与 `WM_ENDSESSION (wParam != 0)` `<100ms` 秒退**：
+   - 任何监听 `Microsoft.Win32.SystemEvents` 的模块必须服从统一关机秒退机制；`SessionEnding` 回调必须立刻设置 `args.Cancel = False`、置位全局 `shutting_down = True` 并异步触发秒退后立即返回，绝不阻塞 `.NET-BroadcastEventWindow` 消息循环。
+   - 关机秒退链路**严禁等待任何后台线程 `join`**、**严禁同步 `Dispose` / `Close` / `Invoke` WebView2 或 WinForms 窗体**；仅在无阻塞获取锁的前提下执行极速落盘（配置脏写 + `BatteryHistoryStore.flush_nonblocking()`），配合 `<100ms` 硬退出看门狗直接调用 `terminate_process_fast(0)`（优先 `TerminateProcess(GetCurrentProcess(), 0)` 绕开 `ExitProcess` 中 CLR/WebView2Loader DLL 析构 2s+ 挂起，兜底 `os._exit(0)` / `Environment.Exit(0)`），确保全进程在 `<100ms` 内彻底退出。
+4. **后台线程一律守护态**：全仓所有后台 `threading.Thread` 与 `threading.Timer` **必须显式设置 `daemon=True`**，所有自建 .NET STA 辅助线程必须设置 `IsBackground = True`，并由自动化 AST 单元测试强制门禁。

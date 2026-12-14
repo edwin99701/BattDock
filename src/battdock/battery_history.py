@@ -215,6 +215,22 @@ class BatteryHistoryStore:
             if self._dirty:
                 self._save_locked()
 
+    def flush_nonblocking(self) -> bool:
+        """关机秒退专用极速落盘：无阻塞尝试获取锁，仅在存在未落盘脏数据时快速写盘，绝不卡顿等待。"""
+        if not self._dirty:
+            return False
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            if self._dirty:
+                self._save_locked()
+                return True
+            return False
+        except Exception:
+            return False
+        finally:
+            self._lock.release()
+
     def _merge_buckets_locked(self, target_id: str, source_id: str) -> None:
         src = self._devices.pop(source_id, None)
         if not src:

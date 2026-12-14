@@ -99,9 +99,11 @@ WM_NCDESTROY = 0x0082
 _SHUTDOWN_SUBCLASS_ID = 0x42445348
 
 _OS_SHUTTING_DOWN = threading.Event()
+_SHUTDOWN_TRIGGERED = threading.Event()
 _SHUTDOWN_CB_LOCK = threading.Lock()
 _SHUTDOWN_CALLBACK: Optional[Callable[[], object]] = None
 _SHUTDOWN_SUBCLASS_REFS: dict[int, object] = {}
+_HARD_EXIT_HOOK: Optional[Callable[[int], None]] = None
 
 
 def mark_os_shutting_down(active: bool = True) -> None:
@@ -110,6 +112,7 @@ def mark_os_shutting_down(active: bool = True) -> None:
         _OS_SHUTTING_DOWN.set()
     else:
         _OS_SHUTTING_DOWN.clear()
+        _SHUTDOWN_TRIGGERED.clear()
 
 
 def is_os_shutting_down() -> bool:
@@ -124,8 +127,45 @@ def register_shutdown_callback(cb: Optional[Callable[[], object]]) -> None:
         _SHUTDOWN_CALLBACK = cb
 
 
+def set_hard_exit_hook(hook: Optional[Callable[[int], None]]) -> None:
+    """仅供自动化测试注入，拦截关机秒退的 os._exit(0) 调用而不终止测试进程。"""
+    global _HARD_EXIT_HOOK
+    with _SHUTDOWN_CB_LOCK:
+        _HARD_EXIT_HOOK = hook
+
+
+def terminate_process_fast(exit_code: int = 0) -> None:
+    """关机/重启终极秒退：已极速落盘后直接终止当前进程，彻底绕开 ExitProcess 中 CLR/WebView2 DLL 析构 2s+ 挂起。"""
+    code = int(exit_code)
+    with _SHUTDOWN_CB_LOCK:
+        hook = _HARD_EXIT_HOOK
+    if hook is not None:
+        hook(code)
+        return
+    if sys.platform == "win32":
+        try:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GetCurrentProcess.argtypes = []
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+            k32.TerminateProcess.restype = wintypes.BOOL
+            k32.TerminateProcess(k32.GetCurrentProcess(), wintypes.UINT(code))
+        except Exception:
+            pass
+    try:
+        os._exit(code)
+    except Exception:
+        pass
+    try:
+        from System import Environment
+
+        Environment.Exit(code)
+    except Exception:
+        pass
+
+
 def trigger_os_shutdown_exit(on_end_session: Optional[Callable[[], object]] = None) -> None:
-    """标记全局关机状态并异步触发快速退出回调（绝不阻塞 Win32 WndProc 消息循环）。"""
+    """标记全局关机状态并异步触发快速退出回调（幂等防重入，绝不阻塞 Win32 WndProc 消息循环）。"""
     _OS_SHUTTING_DOWN.set()
     cb = on_end_session
     if cb is None:
@@ -133,6 +173,9 @@ def trigger_os_shutdown_exit(on_end_session: Optional[Callable[[], object]] = No
             cb = _SHUTDOWN_CALLBACK
     if cb is None:
         return
+    if _SHUTDOWN_TRIGGERED.is_set():
+        return
+    _SHUTDOWN_TRIGGERED.set()
 
     def _run() -> None:
         try:
@@ -143,19 +186,40 @@ def trigger_os_shutdown_exit(on_end_session: Optional[Callable[[], object]] = No
     threading.Thread(target=_run, name="BattDock-ShutdownExit", daemon=True).start()
 
 
-def is_windows_shutdown_close_reason(close_reason: object) -> bool:
-    """判断 WinForms FormClosingEventArgs.CloseReason 是否为系统关机/注销。"""
+def is_task_manager_close_reason(close_reason: object) -> bool:
+    """判断 WinForms FormClosingEventArgs.CloseReason 是否为任务管理器关闭（TaskManagerClosing = 4）。"""
     if close_reason is None:
         return False
     try:
-        if str(close_reason).strip().lower() == "windowsshutdown":
+        if str(close_reason).strip().lower() == "taskmanagerclosing":
             return True
     except Exception:
         pass
     try:
-        return int(close_reason) == 1
+        return int(close_reason) == 4
     except Exception:
         return False
+
+
+def is_windows_shutdown_close_reason(close_reason: object) -> bool:
+    """判断 WinForms FormClosingEventArgs.CloseReason 是否为系统关机/注销或任务管理器强制关闭。"""
+    if close_reason is None:
+        return False
+    try:
+        low = str(close_reason).strip().lower()
+        if low in ("windowsshutdown", "taskmanagerclosing"):
+            return True
+    except Exception:
+        pass
+    try:
+        return int(close_reason) in (1, 4)
+    except Exception:
+        return False
+
+
+def should_allow_form_closing(close_reason: object = None) -> bool:
+    """所有 WinForms FormClosing 拦截逻辑的统一放行判定：关机/注销/任务管理器/全局 shutting_down 无条件放行。"""
+    return is_os_shutting_down() or is_windows_shutdown_close_reason(close_reason)
 
 
 def handle_shutdown_win32_message(
@@ -165,8 +229,8 @@ def handle_shutdown_win32_message(
 ) -> Optional[int]:
     """原生 Win32 关机消息统一处理器。
 
-    - WM_QUERYENDSESSION (0x0011): 立即返回 1 允许 Windows 关机/重启/注销，绝不触发「仍要关机」。
-    - WM_ENDSESSION (0x0016): wParam != 0 时标记全局关机并立即触发快速退出，返回 0。
+    - WM_QUERYENDSESSION (0x0011): 立即返回 1（零锁/零 IO/零 UI），允许 Windows 关机/重启/注销。
+    - WM_ENDSESSION (0x0016): wParam != 0 时立即置全局关机并触发 <100ms 秒退，返回 0。
     """
     m = int(msg)
     if m == WM_QUERYENDSESSION:
@@ -234,10 +298,14 @@ def install_shutdown_wndproc_hook(
         remove_shutdown_wndproc_hook(h)
 
         def _proc(hw, msg, wp, lp, uid, _ref):
+            # 最高优先级热路径：WM_QUERYENDSESSION 零锁/零 IO/零 UI 立刻返回 1
+            if msg == WM_QUERYENDSESSION:
+                return 1
             try:
-                res = handle_shutdown_win32_message(int(msg), int(wp), on_end_session=on_end_session)
-                if res is not None:
-                    return res
+                if msg == WM_ENDSESSION:
+                    if int(wp) != 0:
+                        trigger_os_shutdown_exit(on_end_session=on_end_session)
+                    return 0
                 if int(msg) == WM_NCDESTROY:
                     with _SHUTDOWN_CB_LOCK:
                         ref_cb = _SHUTDOWN_SUBCLASS_REFS.pop(int(hw or 0), None)
@@ -271,21 +339,36 @@ def attach_winforms_shutdown_guard(
     form: object,
     on_end_session: Optional[Callable[[], object]] = None,
 ) -> bool:
-    """为 WinForms Form 同时挂接原生 WndProc 关机消息钩子与 FormClosing 无条件放行保护。"""
+    """为 WinForms Form 同时挂接原生 WndProc 关机消息钩子（含 HandleCreated 重挂）与 FormClosing 无条件放行保护。"""
     if form is None:
         return False
     attached = False
     try:
         def _on_form_closing(_sender, args) -> None:
             reason = getattr(args, "CloseReason", None)
-            if is_windows_shutdown_close_reason(reason) or is_os_shutting_down():
+            if should_allow_form_closing(reason):
                 try:
                     args.Cancel = False
                 except Exception:
                     pass
-                trigger_os_shutdown_exit(on_end_session=on_end_session)
+                # 系统关机/注销或全局关机态下立刻触发 <100ms 秒退；任务管理器关闭直接无条件放行
+                if is_os_shutting_down() or not is_task_manager_close_reason(reason):
+                    trigger_os_shutdown_exit(on_end_session=on_end_session)
 
         form.FormClosing += _on_form_closing
+        attached = True
+    except Exception:
+        pass
+    try:
+        def _on_handle_created(_sender, _args) -> None:
+            try:
+                h_new = int(form.Handle.ToInt64())
+                if h_new:
+                    install_shutdown_wndproc_hook(h_new, on_end_session=on_end_session)
+            except Exception:
+                pass
+
+        form.HandleCreated += _on_handle_created
         attached = True
     except Exception:
         pass
@@ -1867,6 +1950,8 @@ class DesktopFloatingWidget:
         self._current_size: tuple[int, int] = (232, 64)
 
     def _run_on_ui(self, fn: Callable[[], None]) -> None:
+        if is_os_shutting_down():
+            return
         host = self._get_host() or self._form
         if host is None:
             return
@@ -2505,6 +2590,14 @@ class DesktopFloatingWidget:
                     pass
 
     def close(self) -> None:
+        # Windows 关机态严禁跨线程 Invoke/Dispose WinForms 窗体（防 .NET-BroadcastEventWindow 死锁）
+        if is_os_shutting_down():
+            with self._lock:
+                self._form = None
+                self._tooltip = None
+                self._pending_sync_args = None
+            return
+
         def _do():
             f = self._form
             if f is not None and not f.IsDisposed:

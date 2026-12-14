@@ -842,8 +842,31 @@ class TrayIconController:
         self._registered = False
         self._visible = False
 
-    def stop(self, join_timeout: float = 0.8) -> None:
-        """优雅且同步地注销托盘图标并退出消息线程（避免更新 os._exit(0) 前残留僵尸图标）。"""
+    def stop(self, join_timeout: float = 0.8, *, non_blocking: bool = False) -> None:
+        """优雅且同步地注销托盘图标并退出消息线程（关机秒退态下零锁等待、零 join）。"""
+        fast_mode = bool(non_blocking or join_timeout <= 0)
+        if fast_mode:
+            self._stop_event.set()
+            if not self._lock.acquire(blocking=False):
+                return
+            try:
+                if self._retry_timer is not None:
+                    try:
+                        self._retry_timer.cancel()
+                    except Exception:
+                        pass
+                    self._retry_timer = None
+                hwnd = self._hwnd
+                self._running = False
+            finally:
+                self._lock.release()
+            if sys.platform == "win32" and hwnd:
+                try:
+                    _user32.PostMessageW(wintypes.HWND(hwnd), WM_TRAY_STOP, 0, 0)
+                except Exception:
+                    pass
+            return
+
         with self._lock:
             self._stop_event.set()
             if self._retry_timer is not None:

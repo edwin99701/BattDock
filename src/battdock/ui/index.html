@@ -533,6 +533,7 @@
 
   .titlebar-settings-left { display: none; align-items: center; gap: 6px; min-width: 0; }
   .titlebar-main-actions { display: inline-flex; align-items: center; height: 32px; gap: 2px; margin-right: 4px; }
+  .app-shell.in-settings .titlebar { padding-left: 8px; }
   .app-shell.in-settings .titlebar-main-left { display: none; }
   .app-shell.in-settings .titlebar-settings-left { display: flex; }
   .app-shell.in-settings .titlebar-main-actions { display: none; }
@@ -4803,7 +4804,7 @@
     const zoomVal = Math.max(0.5, parseFloat(document.documentElement.style.getPropertyValue("--ui-zoom")) || 1);
     const vw = window.innerWidth / zoomVal;
     const tw = tip.offsetWidth || 68;
-    const left = Math.max(6, Math.min((rect.left + rect.right) / 2 - tw / 2, vw - tw - 6));
+    const left = Math.max(8, Math.min((rect.left + rect.right) / 2 - tw / 2, vw - tw - 8));
     const top = Math.min(window.innerHeight / zoomVal - 28, rect.bottom + 6);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;

@@ -38,6 +38,7 @@ from .floating_widget import (
     apply_window_rounded_corners,
     attach_winforms_shutdown_guard,
     is_exclusive_fullscreen_active,
+    is_os_shutting_down,
     is_own_process_window,
     is_windows_11,
     paint_winforms_rounded_border,
@@ -725,6 +726,8 @@ class TrayHoverPopup:
         self._watch_thread_timer: Optional[threading.Timer] = None
 
     def _run_on_ui(self, fn: Callable[[], None]) -> bool:
+        if is_os_shutting_down():
+            return False
         host = self._get_native_host()
         if host is None or getattr(host, "IsDisposed", True):
             return False
@@ -843,6 +846,14 @@ class TrayHoverPopup:
                 except Exception:
                     pass
             self._sm.force_hide()
+
+        # Windows 关机态仅清理内存定时器，严禁 Invoke/Dispose WinForms 窗体阻塞关机
+        if is_os_shutting_down():
+            self._form = None
+            self._hwnd = 0
+            self._visible_logical = False
+            self._popup_rect = None
+            return
 
         def _dispose_on_ui() -> None:
             self._stop_fade_timer_ui()

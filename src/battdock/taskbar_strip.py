@@ -43,6 +43,7 @@ from .floating_widget import (
     apply_non_activating_tool_style,
     attach_winforms_shutdown_guard,
     is_exclusive_fullscreen_active,
+    is_os_shutting_down,
     is_windows_11,
     query_user_notification_state,
     remove_shutdown_wndproc_hook,
@@ -1797,6 +1798,8 @@ class TaskbarBatteryStrip:
             self.schedule_fast_reanchor()
 
     def _run_on_ui(self, fn: Callable[[], None]) -> bool:
+        if is_os_shutting_down():
+            return False
         host = self._get_native_host()
         if host is None or getattr(host, "IsDisposed", True):
             return False
@@ -2263,9 +2266,13 @@ class TaskbarBatteryStrip:
             from Microsoft.Win32 import SystemEvents
 
             def _on_disp(_s, _e) -> None:
+                if self._closed or is_os_shutting_down():
+                    return
                 self.on_environment_change(reason="display_change", schedule_retries=False)
 
             def _on_pref(_s, _e) -> None:
+                if self._closed or is_os_shutting_down():
+                    return
                 self.on_environment_change(reason="setting_change", schedule_retries=False)
 
             SystemEvents.DisplaySettingsChanged += _on_disp
@@ -2770,6 +2777,13 @@ class TaskbarBatteryStrip:
             self._strip_rect = None
 
         self._notify_visibility(False)
+
+        # Windows 关机态仅清理 Python 定时器并立即返回，严禁跨线程 Dispose WinForms 或操作 SystemEvents
+        if is_os_shutting_down():
+            self._form = None
+            self._hwnd = 0
+            self._layered_initialized = False
+            return
 
         def _dispose_on_ui() -> None:
             self._stop_slide_animation_ui()

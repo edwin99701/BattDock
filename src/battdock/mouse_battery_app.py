@@ -198,9 +198,42 @@ def _run_pick_icon_dialog_cli(argv: Optional[list[str]] = None) -> int:
 if __name__ == "__main__" and PICK_ICON_DIALOG_FLAG in sys.argv[1:]:
     sys.exit(_run_pick_icon_dialog_cli(sys.argv[1:]))
 
-import webview
 
-from .tray_icon import TrayIconController, TrayMenuEntry, get_tray_icon_pixel_size
+class _LazyWebviewProxy:
+    """延迟加载 pywebview/WebView2：静默开机自启期绝不导入 clr/edgechromium，首次打开主窗口时再按需加载。"""
+
+    def __init__(self) -> None:
+        self._mod: Any = None
+        self._lock = threading.Lock()
+
+    def is_loaded(self) -> bool:
+        return self._mod is not None
+
+    def _load(self) -> Any:
+        mod = self._mod
+        if mod is not None:
+            return mod
+        with self._lock:
+            if self._mod is None:
+                import webview as _real_webview
+
+                self._mod = _real_webview
+            return self._mod
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._load(), name)
+
+
+webview: Any = _LazyWebviewProxy()
+
+
+def is_webview_loaded() -> bool:
+    """返回当前进程是否已加载 pywebview / WebView2（用于验证静默自启零 WebView2 预加载）。"""
+    return bool(getattr(webview, "is_loaded", lambda: "webview" in sys.modules)())
+
+
+from .startup_profiler import GLOBAL_STARTUP_PROFILER, StartupProfiler  # noqa: E402
+from .tray_icon import TrayIconController, TrayMenuEntry, get_tray_icon_pixel_size  # noqa: E402
 from .tray_hover_popup import (
     TrayHoverPopup,
     TrayHoverRow,
@@ -312,6 +345,7 @@ from .floating_widget import (
     is_exclusive_fullscreen_active,
     is_os_shutting_down,
     is_own_process_window,
+    is_task_manager_close_reason,
     is_windows_11,
     is_windows_shutdown_close_reason,
     mark_os_shutting_down,
@@ -322,6 +356,8 @@ from .floating_widget import (
     resolve_winforms_font_family,
     set_layered_window_alpha,
     set_window_topmost_noactivate,
+    should_allow_form_closing,
+    terminate_process_fast,
     trigger_os_shutdown_exit,
 )
 from .providers import (
@@ -800,6 +836,195 @@ def _attach_rounded_resize_hook(win: Optional[webview.Window], radius_dip: int =
 
 
 _FLICKER_PATCH_INSTALLED = False
+_WINFORMS_VISUAL_STYLES_INIT = False
+_WINFORMS_INIT_LOCK = threading.Lock()
+
+
+def _ensure_winforms_visual_styles_once() -> None:
+    """在创建任意 WinForms 窗体前安全初始化 VisualStyles，并记录全局标记供 pywebview 复用。"""
+    global _WINFORMS_VISUAL_STYLES_INIT
+    with _WINFORMS_INIT_LOCK:
+        if _WINFORMS_VISUAL_STYLES_INIT:
+            return
+        try:
+            import clr
+
+            clr.AddReference("System.Windows.Forms")
+            import System.Windows.Forms as WinForms
+
+            WinForms.Application.EnableVisualStyles()
+            WinForms.Application.SetCompatibleTextRenderingDefault(False)
+        except Exception:
+            pass
+        _WINFORMS_VISUAL_STYLES_INIT = True
+
+
+class _WinFormsUiHost:
+    """轻量原生 WinForms 隐藏消息宿主（零 WebView2 依赖）。
+
+    用于静默开机自启期托管任务栏电量条、桌面悬浮窗、托盘悬停浮层与低电量弹窗，
+    同时挂载 Hidden Owner 窗关机守卫与 SystemEvents.SessionEnding 秒退监听。
+    """
+
+    def __init__(self, *, on_session_ending: Optional[Callable[[], Any]] = None) -> None:
+        self._on_session_ending = on_session_ending
+        self._lock = threading.Lock()
+        self._ready = threading.Event()
+        self._started = False
+        self._stopped = False
+        self._form: Any = None
+        self._hwnd: int = 0
+        self._ctx: Any = None
+        self._thread: Any = None
+        self._session_handler: Any = None
+
+    def get_form(self) -> Any:
+        form = self._form
+        if form is None:
+            return None
+        try:
+            if getattr(form, "IsDisposed", True) or not getattr(form, "IsHandleCreated", False):
+                return None
+            return form
+        except Exception:
+            return None
+
+    def is_running(self) -> bool:
+        return self.get_form() is not None and not self._stopped
+
+    def start(self, wait_timeout: float = 3.0) -> bool:
+        if sys.platform != "win32" or is_os_shutting_down():
+            return False
+        with self._lock:
+            if self._stopped:
+                return False
+            if self._started:
+                need_wait = not self._ready.is_set()
+            else:
+                self._started = True
+                self._ready.clear()
+                need_wait = True
+                try:
+                    import clr
+
+                    clr.AddReference("System.Windows.Forms")
+                    clr.AddReference("System.Drawing")
+                    clr.AddReference("System.Threading")
+                    from System.Threading import ApartmentState, Thread, ThreadStart
+
+                    def _sta_entry() -> None:
+                        try:
+                            import System.Windows.Forms as WinForms
+                            from Microsoft.Win32 import SystemEvents
+                            from System.Drawing import Point, Size
+
+                            _ensure_winforms_visual_styles_once()
+                            form = WinForms.Form()
+                            form.Text = f"{APP_NAME} Hidden Host"
+                            form.FormBorderStyle = getattr(WinForms.FormBorderStyle, "None")
+                            form.ShowInTaskbar = False
+                            form.StartPosition = WinForms.FormStartPosition.Manual
+                            form.Size = Size(0, 0)
+                            form.Location = Point(-32000, -32000)
+                            form.Opacity = 0.0
+                            form.Enabled = False
+                            # 仅强制创建隐藏句柄而不 Show()，绝不出现在任务栏或 Alt+Tab
+                            form.CreateHandle()
+                            hwnd = int(form.Handle.ToInt64())
+                            attach_winforms_shutdown_guard(form, on_end_session=self._on_session_ending)
+
+                            def _on_sys_session_ending(_sender, args) -> None:
+                                try:
+                                    if args is not None:
+                                        args.Cancel = False
+                                except Exception:
+                                    pass
+                                mark_os_shutting_down(True)
+                                trigger_os_shutdown_exit(on_end_session=self._on_session_ending)
+
+                            try:
+                                SystemEvents.SessionEnding += _on_sys_session_ending
+                                self._session_handler = _on_sys_session_ending
+                            except Exception:
+                                pass
+
+                            ctx = WinForms.ApplicationContext()
+                            self._form = form
+                            self._hwnd = hwnd
+                            self._ctx = ctx
+                            self._ready.set()
+                            WinForms.Application.Run(ctx)
+                        except Exception:
+                            self._ready.set()
+                        finally:
+                            self._form = None
+                            self._hwnd = 0
+                            self._ctx = None
+
+                    t = Thread(ThreadStart(_sta_entry))
+                    t.SetApartmentState(ApartmentState.STA)
+                    t.IsBackground = True
+                    t.Name = "BattDock-WinFormsHost"
+                    self._thread = t
+                    t.Start()
+                except Exception:
+                    self._started = False
+                    self._ready.set()
+                    return False
+        if need_wait:
+            self._ready.wait(timeout=max(0.2, float(wait_timeout)))
+        return self.get_form() is not None
+
+    def stop(self, *, fast_shutdown: bool = False) -> None:
+        with self._lock:
+            self._stopped = True
+            form = self._form
+            hwnd = self._hwnd
+            ctx = self._ctx
+            sess_handler = self._session_handler
+            self._session_handler = None
+        if fast_shutdown or is_os_shutting_down():
+            self._form = None
+            self._hwnd = 0
+            self._ctx = None
+            return
+        if form is None:
+            return
+        try:
+            from System import Action
+
+            def _cleanup_ui() -> None:
+                try:
+                    if sess_handler is not None:
+                        from Microsoft.Win32 import SystemEvents
+
+                        SystemEvents.SessionEnding -= sess_handler
+                except Exception:
+                    pass
+                try:
+                    if hwnd:
+                        remove_shutdown_wndproc_hook(hwnd)
+                except Exception:
+                    pass
+                try:
+                    if not getattr(form, "IsDisposed", True):
+                        form.Close()
+                        form.Dispose()
+                except Exception:
+                    pass
+                try:
+                    if ctx is not None:
+                        ctx.ExitThread()
+                except Exception:
+                    pass
+
+            if getattr(form, "IsHandleCreated", False) and not getattr(form, "IsDisposed", True):
+                if getattr(form, "InvokeRequired", False):
+                    form.BeginInvoke(Action(_cleanup_ui))
+                else:
+                    _cleanup_ui()
+        except Exception:
+            pass
 
 
 def _install_flicker_free_patch() -> None:
@@ -809,6 +1034,7 @@ def _install_flicker_free_patch() -> None:
     1. WebView2 冷初始化期间先露出空白纯色框再刷出页面；
     2. WinForms 切换 frameless 时尺寸微缩后二次调整位置/大小造成的跳动，以及 hidden=True 时
        pywebview 内部 Show()/Hide() 引发的一瞬闪现。
+    同时为 BrowserForm 注入完整 Windows 关机/任务管理器关闭放行与防 WebView2 关机阻塞补丁。
     """
     global _FLICKER_PATCH_INSTALLED
     if _FLICKER_PATCH_INSTALLED or sys.platform != "win32":
@@ -816,8 +1042,12 @@ def _install_flicker_free_patch() -> None:
     try:
         from webview.platforms import winforms
 
+        if _WINFORMS_VISUAL_STYLES_INIT:
+            winforms._already_set_up_app = True
+
         orig_init = winforms.BrowserView.BrowserForm.__init__
         orig_on_closing = winforms.BrowserView.BrowserForm.on_closing
+        orig_on_close = winforms.BrowserView.BrowserForm.on_close
 
         def _patched_init(form_self, window, cache_dir):
             orig_init(form_self, window, cache_dir)
@@ -826,28 +1056,47 @@ def _install_flicker_free_patch() -> None:
             except Exception:
                 pass
             try:
+                attach_winforms_shutdown_guard(form_self)
                 hwnd = int(form_self.Handle.ToInt64())
-                if hwnd:
-                    install_shutdown_wndproc_hook(hwnd)
-                    if getattr(window, "frameless", False):
-                        _ensure_taskbar_toggle_style(hwnd)
+                if hwnd and getattr(window, "frameless", False):
+                    _ensure_taskbar_toggle_style(hwnd)
             except Exception:
                 pass
 
         def _patched_on_closing(form_self, sender, args):
-            # Windows 关机/重启/注销时无条件放行关闭，绝不进入 close_to_tray 拦截触发「仍要关机」弹窗
-            if is_windows_shutdown_close_reason(getattr(args, "CloseReason", None)) or is_os_shutting_down():
-                mark_os_shutting_down(True)
+            # Windows 关机/重启/注销或任务管理器关闭时无条件放行，绝不进入 close_to_tray 拦截
+            reason = getattr(args, "CloseReason", None)
+            if should_allow_form_closing(reason):
                 try:
                     args.Cancel = False
                 except Exception:
                     pass
-                trigger_os_shutdown_exit()
+                if is_os_shutting_down() or not is_task_manager_close_reason(reason):
+                    mark_os_shutting_down(True)
+                    trigger_os_shutdown_exit()
                 return
             orig_on_closing(form_self, sender, args)
 
+        def _patched_on_close(form_self, *args, **kwargs):
+            # 关机态跳过 WebView2 clear_user_data() 与同步 Invoke，防止关机挂起
+            if is_os_shutting_down():
+                return
+            try:
+                orig_on_close(form_self, *args, **kwargs)
+            except Exception:
+                # 兜底：若 WebView2 尚未完全就绪时关闭导致 pywebview clear_user_data 抛错，
+                # 仍确保退出 WinForms 消息循环而不挂起主线程
+                try:
+                    import System.Windows.Forms as WinForms
+
+                    if len(winforms.BrowserView.instances) == 0:
+                        WinForms.Application.Exit()
+                except Exception:
+                    pass
+
         winforms.BrowserView.BrowserForm.__init__ = _patched_init
         winforms.BrowserView.BrowserForm.on_closing = _patched_on_closing
+        winforms.BrowserView.BrowserForm.on_close = _patched_on_close
         _FLICKER_PATCH_INSTALLED = True
     except Exception:
         pass
@@ -1348,15 +1597,29 @@ def evaluate_tiered_alerts(
 # ================= 主应用控制器 =================
 
 class MouseBatteryApp:
-    def __init__(self, start_hidden: bool = False) -> None:
+    def __init__(self, start_hidden: bool = False, *, profiler: Optional[StartupProfiler] = None) -> None:
+        self._profiler: StartupProfiler = GLOBAL_STARTUP_PROFILER if profiler is None else profiler
+        self._profiler.set_log_path(DATA_DIR / "startup_timing.log")
+        self._profiler.set_meta("start_hidden", bool(start_hidden))
+        self._profiler.set_meta("app_version", APP_VERSION)
+
+        t_cfg0 = time.perf_counter()
         self.cfg: AppConfig = load_config()
+        cfg_ms = (time.perf_counter() - t_cfg0) * 1000.0
         self.cfg.manual_devices = normalize_manual_device_rules(getattr(self.cfg, "manual_devices", []))
         self.start_hidden = start_hidden
         self._allow_show = not start_hidden
         self.manager = DeviceManager(debug_log_path=DATA_DIR / "hid_diagnostics.log")
         self.manager.set_debug_logging(self.cfg.debug_logging, DATA_DIR / "hid_diagnostics.log")
         self.manager.set_manual_rules(self.cfg.manual_devices)
+        t_hist0 = time.perf_counter()
         self.history_store = BatteryHistoryStore()
+        hist_ms = (time.perf_counter() - t_hist0) * 1000.0
+        self._profiler.mark(
+            "config_and_history_load",
+            dur_ms=(time.perf_counter() - t_cfg0) * 1000.0,
+            extra={"config_ms": round(cfg_ms, 2), "history_ms": round(hist_ms, 2)},
+        )
         self.devices: list[DeviceBattery] = []
         self._manual_scan_lock = threading.Lock()
         self._icon_picker_lock = threading.Lock()
@@ -1389,7 +1652,15 @@ class MouseBatteryApp:
         self._recreating_main = False
         self._quitting = False
         self._os_shutting_down = False
+        self._shutdown_exit_started = False
+        self._shutdown_exit_completed = threading.Event()
         self._quit_lock = threading.Lock()
+        self._winforms_host_lock = threading.Lock()
+        self._winforms_host: Optional[_WinFormsUiHost] = None
+        self._webview_loop_started = False
+        self._deferred_ui_waiting = False
+        self._main_ui_request_event = threading.Event()
+        self._startup_scan_pending = False
 
         # 后台监控与防并发轮询控制
         self._bg_started = False
@@ -1501,10 +1772,39 @@ class MouseBatteryApp:
             on_session_ending=self.request_shutdown_exit,
         )
 
-    def _get_alive_native_host(self):
+    def _ensure_winforms_host(self) -> Any:
+        """按需启动轻量原生 WinForms 隐藏宿主（零 WebView2），供托盘悬停/任务栏条/悬浮窗/弹窗使用。"""
+        if self._quitting or self._os_shutting_down or is_os_shutting_down() or sys.platform != "win32":
+            return None
+        with self._winforms_host_lock:
+            host = self._winforms_host
+            if host is not None and host.is_running():
+                return host.get_form()
+            if host is None:
+                host = _WinFormsUiHost(on_session_ending=self.request_shutdown_exit)
+                self._winforms_host = host
+        if host.start(wait_timeout=3.0):
+            self._session_hooked = True
+            return host.get_form()
+        return None
+
+    def _get_alive_native_host(self, *, ensure: bool = False):
+        if self._quitting or self._os_shutting_down or is_os_shutting_down():
+            return None
+        host = self._winforms_host
+        if host is not None:
+            form = host.get_form()
+            if form is not None:
+                return form
         if _is_window_alive(self.window, self.hwnd):
             return getattr(self.window, "native", None)
+        if ensure:
+            return self._ensure_winforms_host()
         return None
+
+    def get_startup_timing_snapshot(self) -> dict[str, Any]:
+        """返回启动各阶段毫秒级打点快照（用于性能基准对比与脱敏诊断）。"""
+        return self._profiler.snapshot()
 
     def _effective_theme(self) -> str:
         return resolve_effective_theme(self.cfg.theme)
@@ -1871,7 +2171,11 @@ class MouseBatteryApp:
         return items
 
     def _sync_floating_widget(self) -> None:
+        if self._quitting or is_os_shutting_down():
+            return
         fcfg = get_floating_config(self.cfg)
+        if fcfg.enabled:
+            self._get_alive_native_host(ensure=True)
         dev, _full_name = self._pick_floating_device()
         pref = self._pref_for_device(dev) if dev is not None else None
         compact_label = resolve_compact_device_label(
@@ -2068,6 +2372,10 @@ class MouseBatteryApp:
     def on_ui_ready(self, target: str) -> None:
         """前端首帧渲染完毕（双 requestAnimationFrame）后的就绪通知，触发无闪烁显现。"""
         del target
+        t_wv_start = getattr(self, "_webview_init_start_perf", 0.0)
+        wv_dur = (time.perf_counter() - t_wv_start) * 1000.0 if t_wv_start > 0 else None
+        self._profiler.mark("webview2_ready", dur_ms=wv_dur)
+        self._profiler.flush_summary_if_enabled()
         self._reveal_main_if_needed()
 
     def _reset_window_interaction_state(
@@ -2084,14 +2392,23 @@ class MouseBatteryApp:
             script += f"window.setStatusWindowHidden && setStatusWindowHidden({status_hidden});"
         _safe_eval_js(win, script)
 
-    def _hook_os_session_ending(self) -> None:
+    def _hook_os_session_ending(self, *, force_clr: bool = False) -> None:
         register_shutdown_callback(self.request_shutdown_exit)
         if self._session_hooked or sys.platform != "win32":
+            return
+        # 若当前尚未加载 .NET CLR（例如静默纯托盘冷启动），不要为了挂载 SystemEvents 而提前拉起 300ms+ CLR；
+        # 此时纯 Win32 托盘与热插拔窗口已处理 WM_QUERYENDSESSION/WM_ENDSESSION，无 .NET-BroadcastEventWindow。
+        if not force_clr and "clr" not in sys.modules:
             return
         try:
             from Microsoft.Win32 import SystemEvents
 
-            def _on_session_ending(_sender, _args) -> None:
+            def _on_session_ending(_sender, args) -> None:
+                try:
+                    if args is not None:
+                        args.Cancel = False
+                except Exception:
+                    pass
                 self._os_shutting_down = True
                 mark_os_shutting_down(True)
                 self.request_shutdown_exit()
@@ -2311,12 +2628,18 @@ class MouseBatteryApp:
 
     def show_main_window(self, view: Optional[str] = "main", section: Optional[str] = None) -> None:
         """从系统托盘、悬浮窗双击或重复运行 EXE 唤出单一主窗口并切换至目标视图。"""
-        if self._quitting:
+        if self._quitting or is_os_shutting_down():
             return
         self._cancel_background_memory_trim()
         self._hide_tray_hover_popup(instant=True)
         if view in ("main", "settings"):
             self.set_active_view(view, section or ("general" if view == "settings" else self._active_settings_section))
+
+        # 静默开机自启期尚未初始化 WebView2：首次打开主窗口时唤醒主线程按需创建并启动 WebView2
+        if self._deferred_ui_waiting and not self._webview_loop_started:
+            self._allow_show = True
+            self._main_ui_request_event.set()
+            return
 
         if not _is_window_alive(self.window, self.hwnd):
             self._recreate_main_window()
@@ -3358,6 +3681,8 @@ class MouseBatteryApp:
                 self._alert_timer = None
             alert_form = self._alert_window
             self._alert_window = None
+        if is_os_shutting_down():
+            return
         if alert_form is not None:
             fade_ms = 0 if (instant or not self._effective_animations()) else 140
             try:
@@ -3484,7 +3809,7 @@ class MouseBatteryApp:
         disp_name = (device_label or full_name).strip() or fallback_name
         status_text = tr("alert.status_line", lang, title=tier_title, pct=pct)
 
-        native_main = self._get_alive_native_host()
+        native_main = self._get_alive_native_host(ensure=True)
         if native_main is None:
             return
 
@@ -3783,26 +4108,45 @@ class MouseBatteryApp:
         )
 
     def request_shutdown_exit(self) -> None:
-        """响应 Windows 关机/重启/注销通知：立即标记关机态并在后台触发快速无阻塞退出。"""
+        """响应 Windows 关机/重启/注销通知：立即置关机态、禁止等待后台线程与销毁 WebView2，极速落盘并在 <100ms 内退出。"""
         self._os_shutting_down = True
         mark_os_shutting_down(True)
-        if self._quitting:
-            return
+        self._stop_event.set()
+        self._main_ui_request_event.set()
+        with self._quit_lock:
+            if self._shutdown_exit_started:
+                return
+            self._shutdown_exit_started = True
+
+        # 80ms 硬退出兜底看门狗：即使磁盘 I/O 突发抖动也绝不拖延关机，彻底杜绝 .NET-BroadcastEventWindow 挂起
+        def _shutdown_watchdog() -> None:
+            if not self._shutdown_exit_completed.wait(timeout=0.08):
+                terminate_process_fast(0)
+
         threading.Thread(
-            target=lambda: self.quit_app(fast_shutdown=True),
+            target=_shutdown_watchdog,
+            name="BattDock-ShutdownWatchdog",
+            daemon=True,
+        ).start()
+        threading.Thread(
+            target=lambda: self.quit_app(fast_shutdown=True, force_exit=True),
             name="BattDock-FastShutdown",
             daemon=True,
         ).start()
 
-    def quit_app(self, *, fast_shutdown: bool = False) -> None:
+    def quit_app(self, *, fast_shutdown: bool = False, force_exit: bool = False) -> None:
         is_shutdown = bool(fast_shutdown or self._os_shutting_down or is_os_shutting_down())
         with self._quit_lock:
             if self._quitting:
+                if is_shutdown and force_exit:
+                    terminate_process_fast(0)
                 return
             self._quitting = True
             if is_shutdown:
                 self._os_shutting_down = True
+                mark_os_shutting_down(True)
             self._stop_event.set()
+            self._main_ui_request_event.set()
             self._cancel_background_memory_trim()
             if self._startup_cleanup_timer is not None:
                 try:
@@ -3828,15 +4172,17 @@ class MouseBatteryApp:
                 except Exception:
                     pass
                 self._device_settle_timer = None
-            if self._device_change_hwnd and sys.platform == "win32":
+            if not is_shutdown and self._device_change_hwnd and sys.platform == "win32":
                 try:
                     ctypes.windll.user32.PostMessageW(wintypes.HWND(self._device_change_hwnd), 0x0010, 0, 0)
                 except Exception:
                     pass
             ipc_srv = self._ipc_server
             self._ipc_server = None
+            wf_host = self._winforms_host
+            self._winforms_host = None
 
-        if ipc_srv is not None:
+        if ipc_srv is not None and not is_shutdown:
             try:
                 ipc_srv.stop()
             except Exception:
@@ -3845,9 +4191,20 @@ class MouseBatteryApp:
         with self._floating_save_lock:
             position_pending = self._floating_save_pending
             self._floating_save_pending = False
-        if position_pending and not is_shutdown:
-            save_config(self.cfg)
-        if not is_shutdown:
+        if position_pending:
+            try:
+                save_config(self.cfg)
+            except Exception:
+                pass
+        if is_shutdown:
+            # 关机路径仅执行无阻塞极速落盘（仅脏数据时写盘，拿不到锁立即跳过，绝不卡死）
+            try:
+                flush_nb = getattr(self.history_store, "flush_nonblocking", None)
+                if callable(flush_nb):
+                    flush_nb()
+            except Exception:
+                pass
+        else:
             try:
                 self.history_store.flush()
             except Exception:
@@ -3856,7 +4213,7 @@ class MouseBatteryApp:
         self.tray_hover_popup.close()
         self.taskbar_strip.close()
         self.floating_widget.close()
-        # 关机路径跳过可能阻塞在 HID/蓝牙 I/O 上的锁等待，确保进程 <1s 退出
+        # 关机路径跳过可能阻塞在 HID/蓝牙 I/O 上的锁等待与任何后台线程 join
         self.manager.stop(non_blocking=is_shutdown)
         with self._tray_lock:
             tray = self._tray
@@ -3866,6 +4223,17 @@ class MouseBatteryApp:
                 tray.stop(join_timeout=0.0 if is_shutdown else 0.8)
             except Exception:
                 pass
+        if wf_host is not None:
+            try:
+                wf_host.stop(fast_shutdown=is_shutdown)
+            except Exception:
+                pass
+        if is_shutdown:
+            # 关机路径严禁同步 Dispose/destroy WebView2 或等待 WinForms 窗体卸载，极速落盘后直接硬退出
+            if force_exit:
+                self._shutdown_exit_completed.set()
+                terminate_process_fast(0)
+            return
         if self.hwnd:
             remove_shutdown_wndproc_hook(self.hwnd)
         if _is_window_alive(self.window, self.hwnd):
@@ -3924,6 +4292,10 @@ class MouseBatteryApp:
 
         self._poll_running.set()
         pending_next: Optional[tuple[str, bool, bool]] = None
+        t_poll0 = time.perf_counter()
+        is_first_startup_scan = reason == "startup" and self._startup_scan_pending
+        if is_first_startup_scan:
+            self._profiler.mark("first_device_scan_start")
         try:
             if self._stop_event.is_set():
                 return False
@@ -3955,6 +4327,8 @@ class MouseBatteryApp:
             with self._tray_lock:
                 self._track_tray_mouse_misses(devices)
                 self.devices = devices
+                if self._startup_scan_pending:
+                    self._startup_scan_pending = False
             for d in devices:
                 self._known_devices[d.device_id] = d
             self._last_poll_ts = time.time()
@@ -3962,6 +4336,13 @@ class MouseBatteryApp:
                 self.history_store.record_poll(devices, now_ts=self._last_poll_ts)
             except Exception:
                 pass
+            if is_first_startup_scan:
+                self._profiler.mark(
+                    "first_device_scan_done",
+                    dur_ms=(time.perf_counter() - t_poll0) * 1000.0,
+                    extra={"device_count": len(devices)},
+                )
+                self._profiler.flush_summary_if_enabled()
             # 充电状态或电量更新后，立即同步托盘、悬浮窗与主窗口（托盘零额外延迟）
             self._update_tray_visual()
             self._sync_floating_widget()
@@ -4412,6 +4793,7 @@ class MouseBatteryApp:
         with self._tray_lock:
             devices = self.devices
             held_mouse_percents = self._tray_held_mouse_percents
+            scan_pending = self._startup_scan_pending
         ordered_devs = self._sort_device_objects(devices)
         hidden_ids: set[str] = set()
         custom_icons: dict[str, str] = {}
@@ -4421,13 +4803,33 @@ class MouseBatteryApp:
                 hidden_ids.add(d.device_id)
             if pref.custom_icon:
                 custom_icons[d.device_id] = pref.custom_icon
-        return build_taskbar_strip_items(
+        items = build_taskbar_strip_items(
             ordered_devs,
             hidden_ids=hidden_ids,
             tier_lookup=self._get_active_tier_thresholds,
             held_mouse_percents=held_mouse_percents,
             custom_icons=custom_icons,
         )
+        # 后台首轮异步扫描尚未完成时，立即展示轻量占位项（未知电量统一显示 "—"，绝不伪造 0%），
+        # 让任务栏电量条零等待先显示，扫到真实数据后立即刷新。
+        if not items and scan_pending and bool(getattr(self.cfg, "taskbar_strip_enabled", False)):
+            return [
+                TaskbarStripItem(
+                    device_id="__startup_pending__",
+                    kind=KIND_MOUSE,
+                    percent=None,
+                    charging=False,
+                    full=False,
+                    asleep=False,
+                    retained_sleep=False,
+                    value_text="—",
+                    show_bolt=False,
+                    low_tier="",
+                    custom_icon="",
+                    color_role="muted",
+                )
+            ]
+        return items
 
     def _on_taskbar_strip_visibility_changed(self, strip_visible: bool) -> None:
         """严格任务栏电量条/托盘图标互斥：开启任务栏电量条时托盘图标始终保持抑制，仅关闭开关时才恢复托盘。"""
@@ -4443,12 +4845,13 @@ class MouseBatteryApp:
 
     def _sync_taskbar_strip(self, force_reanchor: bool = False, fast_snap: bool = False) -> None:
         strip = getattr(self, "taskbar_strip", None)
-        if strip is None or self._quitting:
+        if strip is None or self._quitting or is_os_shutting_down():
             return
         enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
         if enabled:
             # 严格互斥：只要任务栏常显电量条处于开启状态（含全屏游戏临时避让期间），始终抑制系统托盘图标
             self._on_taskbar_strip_visibility_changed(True)
+            self._get_alive_native_host(ensure=True)
         try:
             pl = strip.sync(force_reanchor=force_reanchor)
             if not enabled:
@@ -4640,7 +5043,7 @@ class MouseBatteryApp:
                 title="" if self.cfg.tray_hover_popup_enabled else APP_NAME,
                 menu_entries=entries,
                 on_left_click=self.show_main_window,
-                on_hover_move=self.tray_hover_popup.on_tray_hover_move,
+                on_hover_move=self._on_tray_hover_move,
                 on_interaction_start=lambda: self._hide_tray_hover_popup(instant=True),
                 on_environment_change=self._on_tray_environment_change,
                 on_system_message=self._on_tray_system_message,
@@ -4649,6 +5052,16 @@ class MouseBatteryApp:
             )
             self._tray = tray
         tray.start(wait_timeout=1.5)
+
+    def _on_tray_hover_move(
+        self, cursor_pos: tuple[int, int], icon_rect: Optional[tuple[int, int, int, int]]
+    ) -> None:
+        """托盘悬停回调：静默纯托盘冷启动时按需初始化轻量 WinForms 宿主，不阻塞开机冷启动。"""
+        if self._quitting or is_os_shutting_down() or not self.cfg.tray_hover_popup_enabled:
+            return
+        if self._get_alive_native_host(ensure=False) is None:
+            self._get_alive_native_host(ensure=True)
+        self.tray_hover_popup.on_tray_hover_move(cursor_pos, icon_rect)
 
     def run_startup_update_cleanup(self, *, min_age_sec: float = 12.0) -> dict[str, Any]:
         """新版启动自愈扫尾：安全清理上次异常中断遗留的回滚目录、临时更新目录与旧版遗留项。"""
@@ -4686,19 +5099,49 @@ class MouseBatteryApp:
         tmr.start()
 
     def _start_background_services_once(self) -> None:
-        """保证托盘、轮询、唤醒监听、单实例唤出监听与热插拔监听仅启动一次，窗口重建时不重复创建后台任务。"""
+        """保证托盘、任务栏条、轮询、唤醒监听、单实例唤出监听与热插拔监听仅启动一次，且绝不等待 WebView2 或首次扫描。"""
         with self._bg_lock:
             if self._bg_started:
                 return
             self._bg_started = True
-        self._hook_os_session_ending()
+        self._hook_os_session_ending(force_clr=False)
+
+        # 1. 原生 Win32 托盘最先启动（零 CLR/WebView2 依赖，毫秒级可见）
+        t_tray0 = time.perf_counter()
         self._start_tray()
-        self._sync_floating_widget()
-        self._sync_taskbar_strip()
+        self._profiler.mark(
+            "tray_visible",
+            dur_ms=(time.perf_counter() - t_tray0) * 1000.0,
+            extra={"suppressed_by_strip": bool(getattr(self.cfg, "taskbar_strip_enabled", False))},
+        )
+
+        # 2. 立即拉起后台异步扫描与系统监听线程（首次 HID/蓝牙/XInput 扫描完全异步，绝不阻塞启动）
+        with self._tray_lock:
+            self._startup_scan_pending = True
         threading.Thread(target=self._poll_loop, name="BattDock-Poll", daemon=True).start()
         threading.Thread(target=self._wakeup_watch_loop, name="BattDock-Wakeup", daemon=True).start()
         threading.Thread(target=self._show_event_loop, name="BattDock-ShowEvent", daemon=True).start()
         threading.Thread(target=self._device_change_watch_loop, name="BattDock-DevChange", daemon=True).start()
+
+        # 3. 仅在启用任务栏电量条或桌面悬浮窗时，立即启动轻量 WinForms 隐藏宿主（零 WebView2）并显示
+        strip_enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
+        float_enabled = bool(get_floating_config(self.cfg).enabled)
+        if strip_enabled or float_enabled:
+            t_strip0 = time.perf_counter()
+            self._ensure_winforms_host()
+            if float_enabled:
+                self._sync_floating_widget()
+            if strip_enabled:
+                self._sync_taskbar_strip()
+                self._profiler.mark(
+                    "taskbar_strip_visible",
+                    dur_ms=(time.perf_counter() - t_strip0) * 1000.0,
+                )
+            else:
+                self._profiler.mark("taskbar_strip_visible", dur_ms=0.0, note="disabled")
+        else:
+            self._profiler.mark("taskbar_strip_visible", dur_ms=0.0, note="disabled")
+
         self._schedule_startup_update_cleanup(10.0)
         if self.cfg.auto_check_updates:
             upd_tmr = threading.Timer(12.0, lambda: self.check_updates(silent=True))
@@ -4707,6 +5150,10 @@ class MouseBatteryApp:
             upd_tmr.start()
 
     def _on_window_loaded(self) -> None:
+        t_wv_start = getattr(self, "_webview_init_start_perf", 0.0)
+        wv_dur = (time.perf_counter() - t_wv_start) * 1000.0 if t_wv_start > 0 else None
+        self._profiler.mark("webview2_window_created", dur_ms=wv_dur)
+        self._hook_os_session_ending(force_clr=True)
         if self.window is not None:
             self._setup_main_window_visuals(self.window)
         self._start_background_services_once()
@@ -4735,10 +5182,15 @@ class MouseBatteryApp:
                 k32.CloseHandle(wintypes.HANDLE(h))
             self._active_bg_threads.discard("show_event")
 
-    def run(self) -> None:
+    def _launch_webview_main_loop(self, *, start_hidden: bool = False) -> None:
+        """按需加载 pywebview/WebView2 并运行主窗口事件循环。"""
+        self._webview_init_start_perf = time.perf_counter()
+        self._profiler.mark("webview2_init_start")
         _install_flicker_free_patch()
+        self._hook_os_session_ending(force_clr=True)
         ico_path = ensure_app_ico()
         log_x, log_y, log_w, log_h = self._compute_main_initial_logical_bounds()
+        self._webview_loop_started = True
         self.window = webview.create_window(
             title=WINDOW_TITLE,
             url=UI_MAIN_HTML.as_uri(),
@@ -4752,16 +5204,43 @@ class MouseBatteryApp:
             shadow=is_windows_11(),
             transparent=False,
             background_color=self._theme_bg_hex(),
-            hidden=self.start_hidden,
+            hidden=start_hidden,
             on_top=self.cfg.topmost,
             resizable=True,
             js_api=_JsApi(self, "main"),
         )
         self._attach_main_window_events(self.window, is_recreate=False)
+        webview.start(func=self._on_window_loaded, gui="edgechromium", icon=ico_path, debug=False)
+
+    def run(self) -> None:
         try:
-            webview.start(func=self._on_window_loaded, gui="edgechromium", icon=ico_path, debug=False)
+            # 无论静默自启还是前台启动，先立刻显示托盘/任务栏条并启动后台异步设备扫描，绝不等待 WebView2
+            self._start_background_services_once()
+            if self.start_hidden:
+                self._profiler.mark(
+                    "webview2_init",
+                    dur_ms=0.0,
+                    note="deferred_until_first_open",
+                    extra={"deferred": True},
+                )
+                self._profiler.flush_summary_if_enabled()
+                self._deferred_ui_waiting = True
+                try:
+                    while not self._stop_event.is_set() and not self._quitting and not is_os_shutting_down():
+                        if self._main_ui_request_event.wait(timeout=0.25):
+                            break
+                finally:
+                    self._deferred_ui_waiting = False
+                if self._stop_event.is_set() or self._quitting or is_os_shutting_down():
+                    return
+                # 用户首次打开主窗口：此时才真正加载并初始化 WebView2
+                self._allow_show = True
+                self._launch_webview_main_loop(start_hidden=False)
+            else:
+                self._launch_webview_main_loop(start_hidden=False)
         finally:
-            self.quit_app()
+            if not is_os_shutting_down():
+                self.quit_app()
 
 
 class _JsApi:
@@ -5689,25 +6168,40 @@ def _schedule_legacy_cleanup() -> None:
 def main() -> None:
     if PICK_ICON_DIALOG_FLAG in sys.argv[1:]:
         sys.exit(_run_pick_icon_dialog_cli(sys.argv[1:]))
+    GLOBAL_STARTUP_PROFILER.set_log_path(DATA_DIR / "startup_timing.log")
+    GLOBAL_STARTUP_PROFILER.mark("module_import")
     start_hidden = "--background" in sys.argv
     force_replace = "--replace" in sys.argv
+    t_si0 = time.perf_counter()
     mutexes = _acquire_single_instance()
+    takeover_triggered = False
     if mutexes is None:
+        takeover_triggered = True
         mutexes = _handle_existing_instance_on_startup(
             start_hidden=start_hidden,
             force_replace=force_replace,
         )
         if mutexes is None:
+            GLOBAL_STARTUP_PROFILER.mark(
+                "single_instance_check",
+                dur_ms=(time.perf_counter() - t_si0) * 1000.0,
+                note="existing_instance_handled",
+            )
             return
     ipc_server = _SingleInstanceIpcServer()
     ipc_server.start()
+    GLOBAL_STARTUP_PROFILER.mark(
+        "single_instance_check",
+        dur_ms=(time.perf_counter() - t_si0) * 1000.0,
+        note="takeover" if takeover_triggered else "cold_mutex_only",
+    )
     try:
         if IS_FROZEN:
             if not is_prerelease_version(APP_VERSION):
                 migrate_legacy_autostart()
             if "--cleanup-legacy-exe" in sys.argv:
                 _schedule_legacy_cleanup()
-        app = MouseBatteryApp(start_hidden=start_hidden)
+        app = MouseBatteryApp(start_hidden=start_hidden, profiler=GLOBAL_STARTUP_PROFILER)
         app._ipc_server = ipc_server
         ipc_server.bind_handlers(
             on_show=app.show_main_window,
