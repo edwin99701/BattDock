@@ -290,7 +290,7 @@ class PassiveHidReader:
                 reading = self._read(path, model)
                 previous = self._cache.get(path)
                 if reading is None and previous is not None and previous.percent is not None:
-                    cached = make_cached_device(previous, preserve_charging=False, status_detail="尚未收到新电量报告")
+                    cached = make_cached_device(previous, preserve_charging=bool(model.wired), status_detail="尚未收到新电量报告")
                     if cached.sub_batteries:
                         cached.sub_batteries = replace(cached.sub_batteries, left_charging=False, right_charging=False)
                     results.append(cached)

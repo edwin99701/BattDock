@@ -741,7 +741,7 @@ class BatteryQueryReader:
             if model is RK_R98_MODEL and not confirmed and previous is None:
                 continue
             if sample is None and previous is not None:
-                item = make_cached_device(previous, preserve_charging=False, status_detail="未收到有效电量回复")
+                item = make_cached_device(previous, preserve_charging=bool(model.wired), status_detail="未收到有效电量回复")
                 item.hid_path = path
                 cache[device_id] = previous
             else:

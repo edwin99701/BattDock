@@ -148,7 +148,7 @@
 3. **用户未明确表示同意正式发布之前，严禁进入第三阶段正式发布流程。**
 
 ### 3. 第三阶段：经用户明确批准后的正式发布流程与标准命令规范
-**仅在用户明确同意正式发布，且全部发布前置条件满足（自动化测试通过、构建成功、程序可正常启动、核心功能回归通过、配置与旧版升级兼容、资产完整无阻断问题）时**，才可执行：
+**仅在用户明确同意正式发布，且全部发布前置条件满足（自动化测试通过、构建成功、程序可正常启动、核心功能回归通过、配置与旧版升级兼容、资产完整无阻断问题，且逐项通过第十二节「正式版发布前历史 Bug 防回退必检清单」全部 8 项核验）时**，才可执行：
 - **版本号判定与同步**：核实当前分支为 `master`、工作区状态及线上最新正式 Release Tag，按语义化版本更新 `brand.py`、`version_info.txt`、`installer/BattDock.iss`、`CHANGELOG.md`、`docs/PROGRESS.md`、`docs/PROJECT_CONTEXT.md`、`README.md`、`README_EN.md`。
 - **正式测试与构建**：运行 `powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/build_release.ps1`（自动跑通全量单元测试、PyInstaller 打包、Inno Setup 编译、ZIP 打包与 `SHA256SUMS.txt` 生成），生成 `release/assets_vX.Y.Z/update-summary.json` 与纯文本 `RELEASE_NOTES_vX.Y.Z.md`，完成编译版启动与 ZIP/SHA-256 验收。
 - **受控提交与打标（严禁多行拼接、`Write-Host` 包装、`$(...)` 替换、`git -c` 及 `git add -A`/`.`，严禁纳入未跟踪参考 PNG）**：
@@ -227,3 +227,18 @@
    - 任何监听 `Microsoft.Win32.SystemEvents` 的模块必须服从统一关机秒退机制；`SessionEnding` 回调必须立刻设置 `args.Cancel = False`、置位全局 `shutting_down = True` 并异步触发秒退后立即返回，绝不阻塞 `.NET-BroadcastEventWindow` 消息循环。
    - 关机秒退链路**严禁等待任何后台线程 `join`**、**严禁同步 `Dispose` / `Close` / `Invoke` WebView2 或 WinForms 窗体**；仅在无阻塞获取锁的前提下执行极速落盘（配置脏写 + `BatteryHistoryStore.flush_nonblocking()`），配合 `<100ms` 硬退出看门狗直接调用 `terminate_process_fast(0)`（优先 `TerminateProcess(GetCurrentProcess(), 0)` 绕开 `ExitProcess` 中 CLR/WebView2Loader DLL 析构 2s+ 挂起，兜底 `os._exit(0)` / `Environment.Exit(0)`），确保全进程在 `<100ms` 内彻底退出。
 4. **后台线程一律守护态**：全仓所有后台 `threading.Thread` 与 `threading.Timer` **必须显式设置 `daemon=True`**，所有自建 .NET STA 辅助线程必须设置 `IsBackground = True`，并由自动化 AST 单元测试强制门禁。
+
+---
+
+## 十二、正式版发布前历史 Bug 防回退必检清单（永久强制）
+
+今后每次构建与发布正式版（创建正式 `git tag` / 发布正式 GitHub Release）之前，**必须结合全量单元测试、定向代码审计与必要的本机实测探针**，逐项核验以下 **8 项历史高发问题** 无一回退，并在正式发布前向用户汇报中给出逐项 `✅` / `❌` 核验表（任一项为 `❌` 时立即触发发布熔断，修复并复检通过前严禁推进正式发布）：
+
+1. **关机/重启零阻止**：全窗口（主窗口、任务栏条、悬浮窗、悬停窗、托盘消息窗、热插拔窗）`WM_QUERYENDSESSION` 零阻塞秒回 `1`、`WM_ENDSESSION` 触发 `<100ms` 快退、后台线程全 `daemon=True`，绝不触发「Microsoft .NET Framework 阻止关机」。
+2. **静默自启极速与零 WebView2 预加载**：`--background` 下 `msedgewebview2.exe` 子进程为 `0`，冷启动主路径零 `tasklist` / `PowerShell` / `WMI` 调用，托盘/任务栏条优先显示且首次设备扫描后台异步执行。
+3. **首次打开主窗口立即可点**：严禁托盘/热插拔隐藏消息窗被误抓成主窗口，`WindowFromPoint` 直达 WebView2 渲染层，无沙漏光标、无暗色白闪、前台启动单 WinForms STA 线程。
+4. **充电状态全设备稳定**：插线静置多轮超时保活 `charging=True`、拔线立退、双模旧快照不覆盖，主窗口 / 任务栏条 / 悬停提示 / 悬浮窗四端一致。
+5. **电量趋势图与性能**：正常放电段为蓝色实线（不误画灰色虚线休眠断开），多断连真实数据下 SVG 路径合并、首次展开零卡顿。
+6. **任务栏融合与遮挡避让**：任务栏常显电量条与系统托盘图标严格互斥，全屏游戏/视频遮挡与按 `Win` 键呼出正常，第三方任务栏停靠组件避让正常。
+7. **渠道隔离与安全**：测试版与正式版共享配置/历史但隔离 WebView2 缓存目录（`webview2_data` vs `webview2_data_test`），测试便携版严禁写开机自启注册表，正式版隐藏所有调试测试按钮，保护根目录两张未跟踪参考图（`极简白色电脑图标组.png`、`黑底白色外设图标目录.png`）。
+8. **UI 细节**：顶部刷新按钮无初始蓝色聚焦框，设置页左上角返回按钮与左侧导航栏 `8px` 对齐。

@@ -131,7 +131,7 @@ class RapooInputReader:
             for path, (pid, length) in candidates.items():
                 sample = self._read(path, pid, length)
                 if sample is None and path in self._vt3s_cache:
-                    results.append(make_cached_device(self._vt3s_cache[path], preserve_charging=False,
+                    results.append(make_cached_device(self._vt3s_cache[path], preserve_charging=True,
                                                       status_detail="尚未收到新电量报告"))
                     continue
                 percent, charging = sample if sample is not None else (None, False)

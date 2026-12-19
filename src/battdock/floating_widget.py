@@ -22,7 +22,7 @@ from .app_config import FloatingWidgetConfig, normalize_tray_icon_style
 from .brand import APP_FLOATING_TITLE
 from .device_icons import canonical_device_icon_kind, render_custom_or_device_icon_pil
 from .providers import DeviceBattery, KIND_EARBUDS, KIND_HEADSET, KIND_KEYBOARD, KIND_MOUSE, KIND_OTHER
-from .providers.base import has_retained_battery
+from .providers.base import has_effective_charging, has_effective_full, has_retained_battery, is_charging_held
 from .providers.device_naming import format_device_subtitle
 
 EDGE_MARGIN = 16
@@ -1237,6 +1237,7 @@ class FloatingDeviceItem:
     hover_detail: str = ""
     custom_icon: str = ""
     lang: str = "zh-CN"
+    charging_held: bool = False
 
     @property
     def is_retained_sleep(self) -> bool:
@@ -1258,7 +1259,12 @@ class FloatingDeviceItem:
 
     @property
     def show_bolt(self) -> bool:
-        return (not self.is_inactive) and (not self.is_retained_battery) and self.charging and (not self.full)
+        return (
+            (not self.is_inactive)
+            and ((not self.is_retained_battery) or self.charging_held)
+            and self.charging
+            and (not self.full)
+        )
 
     @property
     def value_text(self) -> str:
@@ -3034,8 +3040,9 @@ class DesktopFloatingWidget:
             retained = has_retained_battery(device) if device is not None else False
             is_stale = bool(device and (getattr(device, "stale", False) or not device.online))
             pct = None if (device is None or (is_stale and not retained)) else device.percent
-            chg = bool(device.charging) if (device is not None and not is_stale) else False
-            full = bool(device.full) if (device is not None and not is_stale) else False
+            chg = has_effective_charging(device) if device is not None else False
+            full = has_effective_full(device) if device is not None else False
+            chg_held = is_charging_held(device) if device is not None else False
             title = (display_name or (device.name if device else tr("flt.no_devices", lang))).strip()
             render_items = [
                 FloatingDeviceItem(
@@ -3054,6 +3061,7 @@ class DesktopFloatingWidget:
                     low_t3=low_t3,
                     hover_detail=hover_detail,
                     lang=lang,
+                    charging_held=chg_held,
                 )
             ]
 

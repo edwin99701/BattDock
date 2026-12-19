@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
+from collections import deque
 import json
 import threading
 import time
@@ -79,13 +81,21 @@ class BatteryHistoryStore:
         self._path = Path(path) if path is not None else get_history_path()
         self._lock = threading.RLock()
         self._dirty = False
+        self._revision: int = 0
         self._devices: dict[str, dict[str, Any]] = {}
         self._aliases: dict[str, str] = {}
+        self._normalized_ids: set[str] = set()
+        # 内存级精简 24h / 7d 曲线增量缓存：canon -> {24|168: entry}
+        self._series_cache: dict[str, dict[int, dict[str, Any]]] = {}
         self._load()
 
     @property
     def path(self) -> Path:
         return self._path
+
+    @property
+    def revision(self) -> int:
+        return self._revision
 
     def _empty_bucket(self) -> dict[str, Any]:
         return {
@@ -108,12 +118,48 @@ class BatteryHistoryStore:
             "saw_gap": False,
         }
 
-    def _prune_bucket_locked(self, bucket: dict[str, Any], now_ts: float) -> bool:
+    def _invalidate_series_cache_locked(self, canon: Optional[str] = None) -> None:
+        if canon is None:
+            self._series_cache.clear()
+        else:
+            self._series_cache.pop(canon, None)
+
+    def _prune_bucket_locked(self, bucket: dict[str, Any], now_ts: float, *, canon: Optional[str] = None) -> bool:
         cutoff = float(now_ts) - float(RETENTION_SECONDS)
         pts = bucket.get("points")
         if not isinstance(pts, list):
             bucket["points"] = []
+            if canon:
+                self._normalized_ids.add(canon)
+                self._invalidate_series_cache_locked(canon)
             return True
+        if not pts:
+            if canon:
+                self._normalized_ids.add(canon)
+            return False
+
+        # O(1) 快速路径：已规范化且首尾时间戳与点数均在有效范围内，无需分配新列表
+        if canon and canon in self._normalized_ids:
+            first_ts = float(pts[0].get("ts", 0))
+            last_ts = float(pts[-1].get("ts", 0))
+            if first_ts >= cutoff and last_ts <= now_ts + 300.0 and len(pts) <= MAX_POINTS_PER_DEVICE:
+                return False
+            if last_ts <= now_ts + 300.0:
+                drop_idx = 0
+                n_pts = len(pts)
+                if first_ts < cutoff:
+                    ts_list = [float(p.get("ts", 0)) for p in pts]
+                    drop_idx = bisect_left(ts_list, cutoff)
+                if n_pts - drop_idx > MAX_POINTS_PER_DEVICE:
+                    drop_idx = n_pts - MAX_POINTS_PER_DEVICE
+                while drop_idx < n_pts and pts[drop_idx].get("gap"):
+                    drop_idx += 1
+                if drop_idx > 0:
+                    del pts[:drop_idx]
+                    self._invalidate_series_cache_locked(canon)
+                    return True
+                return False
+
         orig_len = len(pts)
         cleaned: list[dict[str, Any]] = []
         for p in pts:
@@ -149,6 +195,10 @@ class BatteryHistoryStore:
             while cleaned and cleaned[0].get("gap"):
                 cleaned.pop(0)
         bucket["points"] = cleaned
+        if canon:
+            self._normalized_ids.add(canon)
+            if len(cleaned) != orig_len:
+                self._invalidate_series_cache_locked(canon)
         return len(cleaned) != orig_len
 
     def _load(self) -> None:
@@ -188,11 +238,15 @@ class BatteryHistoryStore:
                             "last_live_ts": v.get("last_live_ts"),
                             "saw_gap": bool(v.get("saw_gap", False)),
                         })
-                        self._prune_bucket_locked(bucket, now_ts)
-                        self._devices[str(k)] = bucket
+                        canon_k = str(k)
+                        self._prune_bucket_locked(bucket, now_ts, canon=canon_k)
+                        self._devices[canon_k] = bucket
+                self._revision += 1
             except Exception:
                 self._devices = {}
                 self._aliases = {}
+                self._normalized_ids.clear()
+                self._series_cache.clear()
 
     def _save_locked(self) -> None:
         try:
@@ -259,6 +313,10 @@ class BatteryHistoryStore:
             dst["was_charging"] = src.get("was_charging")
             dst["charge_peak_pct"] = src.get("charge_peak_pct")
             dst["saw_gap"] = src.get("saw_gap")
+        self._normalized_ids.discard(source_id)
+        self._normalized_ids.discard(target_id)
+        self._invalidate_series_cache_locked(source_id)
+        self._invalidate_series_cache_locked(target_id)
         self._dirty = True
 
     def resolve_canonical_id(self, device_id: str, alt_ids: Iterable[str] = ()) -> str:
@@ -302,7 +360,7 @@ class BatteryHistoryStore:
                     continue
                 seen_canons.add(canon)
                 bucket = self._devices.setdefault(canon, self._empty_bucket())
-                if self._prune_bucket_locked(bucket, now):
+                if self._prune_bucket_locked(bucket, now, canon=canon):
                     changed = True
 
                 retained = has_retained_battery(dev)
@@ -489,13 +547,15 @@ class BatteryHistoryStore:
                         or (now - float(last_pt.get("ts", 0))) >= float(HEARTBEAT_INTERVAL_SEC)
                     )
                     if need_point:
-                        pts.append({
+                        new_pt = {
                             "ts": ts_val,
                             "pct": pct,
                             "chg": is_chg,
                             "state": "charging" if is_chg else "discharging",
-                        })
-                        self._prune_bucket_locked(bucket, now)
+                        }
+                        pts.append(new_pt)
+                        self._append_point_to_series_cache_locked(canon, new_pt, now)
+                        self._prune_bucket_locked(bucket, now, canon=canon)
                         changed = True
                 else:
                     # 仅在设备真正进入休眠或断开连接时写入断线标记；短暂在线读失败绝不误记为休眠/断连
@@ -514,26 +574,31 @@ class BatteryHistoryStore:
                                 and float(last_live_ts) < now
                             ):
                                 prev_was_chg = bool(bucket.get("was_charging", False))
-                                pts.append({
+                                close_pt = {
                                     "ts": _clean_ts(float(last_live_ts)),
                                     "pct": max(0, min(100, int(prev_live_pct))),
                                     "chg": prev_was_chg,
                                     "state": "charging" if prev_was_chg else "discharging",
-                                })
-                            pts.append({
+                                }
+                                pts.append(close_pt)
+                                self._append_point_to_series_cache_locked(canon, close_pt, now)
+                            gap_pt = {
                                 "ts": ts_val,
                                 "gap": True,
                                 "state": "sleep" if bool(dev.asleep) else "disconnected",
-                            })
+                            }
+                            pts.append(gap_pt)
+                            self._append_point_to_series_cache_locked(canon, gap_pt, now)
                             changed = True
 
             # 对当前未出现在快照中的历史设备同样推进 7 天过期清理
             for canon, bucket in list(self._devices.items()):
                 if canon not in seen_canons:
-                    if self._prune_bucket_locked(bucket, now):
+                    if self._prune_bucket_locked(bucket, now, canon=canon):
                         changed = True
 
             if changed:
+                self._revision += 1
                 self._dirty = True
             if persist and self._dirty:
                 self._save_locked()
@@ -572,6 +637,178 @@ class BatteryHistoryStore:
         canon = canonical_device_history_id(did, alt_ids, self._devices.keys())
         return canon if canon in self._devices else ""
 
+    def _append_point_to_series_cache_locked(
+        self,
+        canon: str,
+        point: dict[str, Any],
+        now_ts: float,
+    ) -> None:
+        """仅在写入新采样点/断连点时 O(1) 均摊增量维护已构建的 24h / 7d 曲线缓存。"""
+        by_range = self._series_cache.get(canon)
+        if not by_range:
+            return
+        pts_ts = float(point.get("ts", 0))
+        is_gap = bool(point.get("gap"))
+        for hours, entry in list(by_range.items()):
+            cutoff = float(now_ts) - float(hours * 3600)
+            if pts_ts < entry["cutoff_ts"]:
+                by_range.pop(hours, None)
+                continue
+            raw_win: deque[dict[str, Any]] = entry["raw_window"]
+            if is_gap:
+                if raw_win and not raw_win[-1].get("gap"):
+                    raw_win.append(dict(point))
+            else:
+                raw_win.append(dict(point))
+                entry["valid_count_raw"] = int(entry["valid_count_raw"]) + 1
+            self._advance_cache_entry_locked(entry, cutoff)
+            entry["response"] = None
+            entry["response_key"] = None
+
+    @staticmethod
+    def _advance_cache_entry_locked(entry: dict[str, Any], cutoff: float) -> None:
+        """推进窗口左边界，均摊 O(1) 淘汰过期前缀并维护平滑锚点。"""
+        raw_win: deque[dict[str, Any]] = entry["raw_window"]
+        anchor: Optional[dict[str, Any]] = entry["anchor_before"]
+        moved = False
+        while raw_win and float(raw_win[0].get("ts", 0)) < cutoff:
+            dropped = raw_win.popleft()
+            moved = True
+            if dropped.get("gap"):
+                anchor = None
+            else:
+                anchor = dropped
+                entry["valid_count_raw"] = max(0, int(entry["valid_count_raw"]) - 1)
+        entry["anchor_before"] = anchor
+        entry["cutoff_ts"] = float(cutoff)
+        if moved:
+            entry["response"] = None
+            entry["response_key"] = None
+
+    def _build_series_cache_entry_locked(
+        self,
+        canon: str,
+        bucket: dict[str, Any],
+        hours: int,
+        now: float,
+    ) -> dict[str, Any]:
+        """首次读取或缓存失效时使用二分定位构造指定窗口的内存缓存条目。"""
+        cutoff = now - float(hours * 3600)
+        all_pts: list[dict[str, Any]] = bucket.get("points") or []
+        anchor_before: Optional[dict[str, Any]] = None
+        raw_win: deque[dict[str, Any]] = deque()
+        valid_count_raw = 0
+        if all_pts:
+            ts_list = [float(p.get("ts", 0)) for p in all_pts]
+            start_idx = bisect_left(ts_list, cutoff)
+            if start_idx > 0:
+                prev_p = all_pts[start_idx - 1]
+                if not prev_p.get("gap"):
+                    anchor_before = dict(prev_p)
+            for p in all_pts[start_idx:]:
+                cp = dict(p)
+                raw_win.append(cp)
+                if not cp.get("gap"):
+                    valid_count_raw += 1
+        entry: dict[str, Any] = {
+            "raw_window": raw_win,
+            "anchor_before": anchor_before,
+            "valid_count_raw": valid_count_raw,
+            "cutoff_ts": float(cutoff),
+            "built_at_ts": float(now),
+            "response": None,
+            "response_key": None,
+        }
+        self._series_cache.setdefault(canon, {})[hours] = entry
+        return entry
+
+    def _get_history_series_locked(
+        self,
+        device_id: str,
+        alt_ids: Iterable[str],
+        hours: int,
+        now: float,
+        *,
+        exact_now: bool,
+    ) -> dict[str, Any]:
+        cutoff = now - float(hours * 3600)
+        canon = self._resolve_existing_key_locked(device_id, alt_ids)
+        bucket = self._devices.get(canon) if canon else None
+        if not bucket:
+            return {
+                "canonical_id": canon or str(device_id or ""),
+                "range_hours": hours,
+                "now_ts": _clean_ts(now),
+                "cutoff_ts": _clean_ts(cutoff),
+                "points": [],
+                "valid_count": 0,
+                "last_charged_pct": None,
+                "last_charged_at": None,
+                "revision": self._revision,
+            }
+
+        if canon not in self._normalized_ids:
+            self._prune_bucket_locked(bucket, now, canon=canon)
+
+        entry = self._series_cache.get(canon, {}).get(hours)
+        if entry is None or cutoff < float(entry["cutoff_ts"]):
+            entry = self._build_series_cache_entry_locked(canon, bucket, hours, now)
+        elif cutoff > float(entry["cutoff_ts"]):
+            self._advance_cache_entry_locked(entry, cutoff)
+
+        pct = bucket.get("last_charged_pct")
+        at = bucket.get("last_charged_at")
+        clean_now = _clean_ts(now)
+        clean_cutoff = _clean_ts(cutoff)
+        cached_resp = entry.get("response")
+        cached_key = entry.get("response_key")
+        if cached_resp is not None and cached_key is not None:
+            if exact_now:
+                if cached_key == (self._revision, clean_cutoff, clean_now, pct, at):
+                    return dict(cached_resp)
+            else:
+                if cached_key[0] == self._revision and cached_key[3] == pct and cached_key[4] == at:
+                    if abs(now - float(entry.get("built_at_ts", 0.0))) <= 15.0:
+                        return dict(cached_resp)
+
+        raw_win: deque[dict[str, Any]] = entry["raw_window"]
+        anchor_before: Optional[dict[str, Any]] = entry["anchor_before"]
+        window_pts: list[dict[str, Any]] = []
+        valid_count = int(entry["valid_count_raw"])
+        for p in raw_win:
+            if not window_pts:
+                if p.get("gap"):
+                    continue
+                if anchor_before is not None and (float(p.get("ts", 0)) - float(anchor_before.get("ts", 0))) <= 4500.0:
+                    a_chg = bool(anchor_before.get("chg"))
+                    window_pts.append({
+                        "ts": clean_cutoff,
+                        "pct": int(anchor_before["pct"]),
+                        "chg": a_chg,
+                        "state": "charging" if a_chg else "discharging",
+                    })
+                    valid_count += 1
+            window_pts.append(p)
+
+        while window_pts and window_pts[-1].get("gap"):
+            window_pts.pop()
+
+        resp = {
+            "canonical_id": canon,
+            "range_hours": hours,
+            "now_ts": clean_now,
+            "cutoff_ts": clean_cutoff,
+            "points": window_pts,
+            "valid_count": valid_count,
+            "last_charged_pct": int(pct) if pct is not None else None,
+            "last_charged_at": float(at) if at is not None else None,
+            "revision": self._revision,
+        }
+        entry["built_at_ts"] = float(now)
+        entry["response"] = resp
+        entry["response_key"] = (self._revision, clean_cutoff, clean_now, pct, at)
+        return dict(resp)
+
     def get_history_series(
         self,
         device_id: str,
@@ -580,67 +817,39 @@ class BatteryHistoryStore:
         range_hours: int = 24,
         now_ts: Optional[float] = None,
     ) -> dict[str, Any]:
-        """提取指定时间窗口（24 小时 / 7 天）内的折线点位、有效点数及上次充电摘要。"""
+        """提取指定时间窗口（24 小时 / 7 天）内的折线点位、有效点数及上次充电摘要（零读盘、命中增量缓存）。"""
         now = float(time.time() if now_ts is None else now_ts)
         hours = 168 if int(range_hours or 24) > 24 else 24
-        cutoff = now - float(hours * 3600)
-
         with self._lock:
-            canon = self._resolve_existing_key_locked(device_id, alt_ids)
-            bucket = self._devices.get(canon) if canon else None
-            if not bucket:
-                return {
-                    "canonical_id": canon or str(device_id or ""),
-                    "range_hours": hours,
-                    "now_ts": _clean_ts(now),
-                    "cutoff_ts": _clean_ts(cutoff),
-                    "points": [],
-                    "valid_count": 0,
-                    "last_charged_pct": None,
-                    "last_charged_at": None,
-                }
+            return self._get_history_series_locked(
+                device_id,
+                alt_ids,
+                hours,
+                now,
+                exact_now=(now_ts is not None),
+            )
 
-            self._prune_bucket_locked(bucket, now)
-            all_pts: list[dict[str, Any]] = bucket.get("points") or []
-
-            # 若窗口起点落在一个活跃段中间，向左借用紧邻窗口前最后一个有效点作为平滑起点
-            anchor_before: Optional[dict[str, Any]] = None
-            window_pts: list[dict[str, Any]] = []
-            for p in all_pts:
-                pts_ts = float(p.get("ts", 0))
-                if pts_ts < cutoff:
-                    if not p.get("gap"):
-                        anchor_before = p
-                    else:
-                        anchor_before = None
-                else:
-                    if not window_pts and anchor_before is not None and not p.get("gap"):
-                        if (pts_ts - float(anchor_before.get("ts", 0))) <= 4500.0:
-                            a_chg = bool(anchor_before.get("chg"))
-                            window_pts.append({
-                                "ts": _clean_ts(cutoff),
-                                "pct": int(anchor_before["pct"]),
-                                "chg": a_chg,
-                                "state": "charging" if a_chg else "discharging",
-                            })
-                    elif not window_pts and p.get("gap"):
-                        continue
-                    window_pts.append(dict(p))
-
-            # 清理尾部悬空 gap
-            while window_pts and window_pts[-1].get("gap"):
-                window_pts.pop()
-
-            valid_count = sum(1 for p in window_pts if not p.get("gap"))
-            pct = bucket.get("last_charged_pct")
-            at = bucket.get("last_charged_at")
-            return {
-                "canonical_id": canon,
-                "range_hours": hours,
-                "now_ts": _clean_ts(now),
-                "cutoff_ts": _clean_ts(cutoff),
-                "points": window_pts,
-                "valid_count": valid_count,
-                "last_charged_pct": int(pct) if pct is not None else None,
-                "last_charged_at": float(at) if at is not None else None,
-            }
+    def get_history_series_batch(
+        self,
+        device_specs: Iterable[tuple[str, Iterable[str]]],
+        *,
+        ranges: tuple[int, ...] = (24, 168),
+        now_ts: Optional[float] = None,
+    ) -> dict[str, dict[str, dict[str, Any]]]:
+        """单次加锁批量读取多台设备的 24h / 7d 曲线缓存，供主窗口就绪后异步预取。"""
+        now = float(time.time() if now_ts is None else now_ts)
+        exact = now_ts is not None
+        out: dict[str, dict[str, dict[str, Any]]] = {}
+        with self._lock:
+            for did, alt_ids in device_specs:
+                key = str(did or "").strip()
+                if not key:
+                    continue
+                per_dev: dict[str, dict[str, Any]] = {}
+                for rh in ranges:
+                    hours = 168 if int(rh or 24) > 24 else 24
+                    per_dev[str(hours)] = self._get_history_series_locked(
+                        key, alt_ids, hours, now, exact_now=exact
+                    )
+                out[key] = per_dev
+        return out

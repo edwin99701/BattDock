@@ -250,6 +250,8 @@ if sys.platform == "win32":
         wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
     ]
     _user32.CreateWindowExW.restype = wintypes.HWND
+    _user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+    _user32.LoadCursorW.restype = wintypes.HANDLE
     _user32.DestroyWindow.argtypes = [wintypes.HWND]
     _user32.DestroyWindow.restype = wintypes.BOOL
     _user32.IsWindow.argtypes = [wintypes.HWND]
@@ -1135,6 +1137,7 @@ class TrayIconController:
             wc.cbSize = ctypes.sizeof(_WNDCLASSEXW)
             wc.lpfnWndProc = cb
             wc.hInstance = hinst
+            wc.hCursor = _user32.LoadCursorW(None, ctypes.c_void_p(32512))  # IDC_ARROW
             wc.lpszClassName = cls_name
             atom = _user32.RegisterClassExW(ctypes.byref(wc))
             if not atom:
@@ -1145,11 +1148,13 @@ class TrayIconController:
             registered_cls = True
             self._cls_name = cls_name
 
+            # 使用独立内部窗口名，严禁与主窗口标题（BattDock）重名，避免任意窗口查找误命中隐藏托盘消息窗
+            msg_win_title = f"{self._name} TrayMessageWindow"
             hwnd = int(
                 _user32.CreateWindowExW(
                     WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                     cls_name,
-                    self._name,
+                    msg_win_title,
                     WS_POPUP,
                     0,
                     0,

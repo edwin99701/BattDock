@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from inspect import signature
 import json
 import logging
@@ -27,6 +27,9 @@ from .base import (
     STATUS_UNSUPPORTED,
     STATUS_VERIFIED,
     clear_hid_caps_cache,
+    is_authoritative_battery_sample,
+    is_wired_connection_mode,
+    is_wired_interface_mounted,
     make_cached_device,
     redact_diagnostics_data,
 )
@@ -78,12 +81,24 @@ _DUAL_MODE_STRIP_RE = re.compile(
 
 def _transport_bucket(dev: DeviceBattery) -> str:
     """区分有线/无线连接通道，用于双模合卡与休眠保留判定。"""
-    mode = (dev.connection_mode or "").strip().lower()
-    if any(tok in mode for tok in _WIRED_MODE_TOKENS):
+    if is_wired_connection_mode(dev.connection_mode):
         return "wired"
+    mode = (dev.connection_mode or "").strip().lower()
     if any(tok in mode for tok in _WIRELESS_MODE_TOKENS):
         return "wireless"
     return "other"
+
+
+@dataclass
+class _ChargingAuthorityState:
+    """单设备权威充电状态机记录（严格区分明确报文与静置超时/空包）。"""
+
+    charging: bool = False
+    full: bool = False
+    wired_mounted: bool = False
+    wired_connection_mode: str = ""
+    last_explicit_ts: float = 0.0
+    non_charging_confirm_count: int = 0
 
 
 def _dual_mode_identity_key(dev: DeviceBattery) -> Optional[tuple[str, str, str]]:
@@ -183,10 +198,32 @@ def _merge_dual_mode_pair(wired: DeviceBattery, wireless: DeviceBattery) -> Devi
     else:
         support_status = STATUS_UNSUPPORTED
 
+    wired_explicit = is_authoritative_battery_sample(wired)
+    wireless_explicit = is_authoritative_battery_sample(wireless)
+    wired_mounted = bool(wired.connected)
+    if wired_explicit and (wired.charging or wired.full):
+        explicit_charging_signal: Optional[bool] = True
+    elif wireless_explicit and (wireless.charging or wireless.full):
+        explicit_charging_signal = True
+    elif wired_explicit and not (wired.charging or wired.full):
+        explicit_charging_signal = False
+    elif wired_mounted and not wired_explicit:
+        # 有线接口仍在线挂载但静置读包超时/空包：严禁让低优先级的无线非充电快照充当明确非充电信号
+        explicit_charging_signal = None
+    elif wireless_explicit and not (wireless.charging or wireless.full):
+        explicit_charging_signal = False
+    else:
+        explicit_charging_signal = None
+
     diag = dict(telemetry.diagnostic) if isinstance(telemetry.diagnostic, dict) else {}
     diag["dual_mode_merged"] = True
     diag["merged_device_ids"] = [primary_id, *alt_ids]
     diag["merged_transports"] = [wired.connection_mode, wireless.connection_mode]
+    diag["wired_mounted"] = wired_mounted
+    diag["wired_connection_mode"] = wired.connection_mode or "USB"
+    diag["wired_explicit"] = wired_explicit
+    diag["wireless_explicit"] = wireless_explicit
+    diag["explicit_charging_signal"] = explicit_charging_signal
 
     return DeviceBattery(
         device_id=primary_id,
@@ -295,6 +332,7 @@ class DeviceManager:
         self._total_retries: int = 0
         self._device_hid_groups: dict[str, tuple[int, int, str]] = {}
         self._last_valid_readings: dict[str, DeviceBattery] = {}
+        self._charging_state: dict[str, _ChargingAuthorityState] = {}
         self._dual_mode_peers: dict[str, set[str]] = {}
         self._manual_rules: list[dict[str, Any]] = []
         self._debug_logging: bool = os.environ.get("BATTDOCK_DEBUG_LOG", "").strip().lower() in ("1", "true", "yes")
@@ -591,7 +629,7 @@ class DeviceManager:
                             status_detail="休眠中" if is_sleep_keep else "读取失败",
                             stale=True,
                             failure_reason="device_asleep" if is_sleep_keep else "read_failed",
-                            preserve_charging=False,
+                            preserve_charging=True,
                         ))
                     else:
                         raw_devices.append(replace(
@@ -645,6 +683,10 @@ class DeviceManager:
             # 休眠前最后有效电量持久保留：接收器仍在且仅外设进入硬件休眠时继续保留上次有效电量；真拔出立即清理
             self._apply_sleep_battery_retention(merged_list)
 
+            # 单一权威充电状态机：统一仲裁明确报文与静置超时/空包，防止充电态被低优先级旧快照或超时默认值覆盖
+            poll_now_ts = time.time()
+            self._apply_charging_state_machine(merged_list, now_ts=poll_now_ts)
+
             # 排序：已真机验证优先 -> 在线优先 -> 名称稳定排序
             ordered = sorted(
                 merged_list,
@@ -656,7 +698,6 @@ class DeviceManager:
                 ),
             )
             self._poll_seq += 1
-            poll_now_ts = time.time()
             self._enrich_device_diagnostics(ordered, poll_now_ts=poll_now_ts, reason=reason)
             previous_ids = {d.device_id for d in self._last_devices}
             current_ids = {d.device_id for d in ordered}
@@ -794,14 +835,148 @@ class DeviceManager:
                         timestamp=last_ok,
                         from_cache=True,
                         stale=True,
-                        charging=False,
-                        full=False,
+                        charging=bool(dev.charging or cached.charging),
+                        full=bool(dev.full or cached.full),
                     )
 
         # 物理拔出或彻底断连的设备立即清理保留缓存，绝不残留幽灵电量
         for stale_id in list(self._last_valid_readings.keys()):
             if stale_id not in connected_ids:
                 del self._last_valid_readings[stale_id]
+
+    def _apply_charging_state_machine(
+        self,
+        devices: list[DeviceBattery],
+        *,
+        now_ts: float,
+    ) -> None:
+        """全设备单一权威充电状态机（在去重、双模合卡与电量保留后统一裁决）。
+
+        规则：
+        1. 明确收到设备有效报文 charging=True / full=True -> 立即进入充电/已充满态。
+        2. 静置超时 / 空包 / 休眠退避 / 有线挂载但无应答（explicit_signal is None）：
+           - 若此前有线挂载且此刻已拔线（wired_mounted 由 True -> False），立即退出充电态；
+           - 否则若此前处于充电/充满态（无论有线仍挂载还是无线外接充电），保持原充电态并置位 charging_held=True。
+        3. 明确收到非充电报文（explicit_signal is False）：
+           - 若未挂载有线接口（已拔线或纯无线外设），立即退出充电态；
+           - 若有线接口仍挂载，需连续 2 轮明确非充电报文才退出充电态，防止单帧瞬时抖动误翻转。
+        """
+        connected_ids: set[str] = set()
+        for idx, dev in enumerate(devices):
+            if not dev.connected:
+                continue
+            all_ids = (dev.device_id, *tuple(dev.alt_device_ids or ()))
+            connected_ids.update(all_ids)
+
+            prev: Optional[_ChargingAuthorityState] = None
+            for cid in all_ids:
+                prev = self._charging_state.get(cid)
+                if prev is not None:
+                    break
+
+            diag = dict(dev.diagnostic) if isinstance(dev.diagnostic, dict) else {}
+            wired_mounted = is_wired_interface_mounted(dev)
+            if "explicit_charging_signal" in diag:
+                explicit_signal: Optional[bool] = diag["explicit_charging_signal"]
+            elif is_authoritative_battery_sample(dev):
+                explicit_signal = bool(dev.charging or dev.full)
+            else:
+                explicit_signal = None
+
+            was_charging_or_full = bool(prev is not None and (prev.charging or prev.full))
+            wired_mode = str(
+                diag.get("wired_connection_mode")
+                or (dev.connection_mode if is_wired_connection_mode(dev.connection_mode) else "")
+                or (prev.wired_connection_mode if prev is not None else "")
+            )
+
+            held = False
+            hold_reason = ""
+            non_chg_count = 0
+            last_explicit_ts = prev.last_explicit_ts if prev is not None else 0.0
+
+            if explicit_signal is True:
+                new_full = bool(dev.full or (dev.charging and dev.percent is not None and int(dev.percent) >= 100))
+                new_chg = bool(dev.charging)
+                last_explicit_ts = float(now_ts)
+            elif explicit_signal is False:
+                last_explicit_ts = float(now_ts)
+                if was_charging_or_full and wired_mounted and prev is not None:
+                    next_cnt = prev.non_charging_confirm_count + 1
+                    if next_cnt >= 2:
+                        new_chg = False
+                        new_full = False
+                        non_chg_count = 0
+                    else:
+                        new_chg = bool(prev.charging)
+                        new_full = bool(prev.full)
+                        held = True
+                        hold_reason = "awaiting_non_charging_confirm"
+                        non_chg_count = next_cnt
+                else:
+                    new_chg = False
+                    new_full = False
+            else:
+                if was_charging_or_full and prev is not None:
+                    if prev.wired_mounted and not wired_mounted:
+                        # 明确拔线（有线接口离线）：立即退出充电态
+                        new_chg = False
+                        new_full = False
+                    else:
+                        new_chg = bool(prev.charging)
+                        new_full = bool(prev.full)
+                        held = True
+                        hold_reason = "wired_idle_timeout" if wired_mounted else "wireless_idle_timeout"
+                        non_chg_count = prev.non_charging_confirm_count
+                elif prev is None and (dev.charging or dev.full) and wired_mounted:
+                    # 首次观测即有线挂载且适配器报告来自缓存的充电态
+                    new_full = bool(dev.full or (dev.charging and dev.percent is not None and int(dev.percent) >= 100))
+                    new_chg = bool(dev.charging)
+                    held = True
+                    hold_reason = "wired_idle_timeout"
+                else:
+                    new_chg = False
+                    new_full = False
+
+            diag["wired_mounted"] = wired_mounted
+            diag["charging_held"] = held
+            diag["charging_hold_reason"] = hold_reason
+            diag["charging_authority_state"] = "full" if new_full else ("charging" if new_chg else "discharging")
+
+            next_asleep = False if held else bool(dev.asleep)
+            next_mode = dev.connection_mode
+            next_detail = dev.status_detail
+            if held:
+                if wired_mounted and not is_wired_connection_mode(next_mode):
+                    next_mode = wired_mode or "有线"
+                if next_detail == "休眠中":
+                    next_detail = ""
+
+            updated = replace(
+                dev,
+                charging=new_chg,
+                full=new_full,
+                asleep=next_asleep,
+                connection_mode=next_mode,
+                status_detail=next_detail,
+                diagnostic=diag,
+            )
+            devices[idx] = updated
+
+            next_state = _ChargingAuthorityState(
+                charging=new_chg,
+                full=new_full,
+                wired_mounted=wired_mounted,
+                wired_connection_mode=wired_mode if wired_mounted else "",
+                last_explicit_ts=last_explicit_ts,
+                non_charging_confirm_count=non_chg_count,
+            )
+            for cid in all_ids:
+                self._charging_state[cid] = next_state
+
+        for stale_id in list(self._charging_state.keys()):
+            if stale_id not in connected_ids:
+                del self._charging_state[stale_id]
 
     def _enrich_device_diagnostics(
         self,
@@ -875,6 +1050,17 @@ class DeviceManager:
                 "raw_frame_hex",
                 "interface_switched",
                 "failure_reason",
+                "charging_held",
+                "charging_hold_reason",
+                "wired_mounted",
+                "charging_authority_state",
+                "dual_mode_merged",
+                "merged_device_ids",
+                "merged_transports",
+                "wired_connection_mode",
+                "wired_explicit",
+                "wireless_explicit",
+                "explicit_charging_signal",
             ):
                 if extra_key in existing:
                     diag[extra_key] = existing[extra_key]

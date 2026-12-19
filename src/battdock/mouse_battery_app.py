@@ -373,7 +373,13 @@ from .providers import (
     STATUS_UNSUPPORTED,
     STATUS_VERIFIED,
 )
-from .providers.base import has_retained_battery, has_retained_sleep_battery
+from .providers.base import (
+    has_effective_charging,
+    has_effective_full,
+    has_retained_battery,
+    has_retained_sleep_battery,
+    is_charging_held,
+)
 from .providers.device_naming import (
     format_alert_device_name,
     format_connection_mode_cn,
@@ -782,7 +788,7 @@ def _sync_native_form_backcolor(win: Optional[webview.Window], is_dark: bool) ->
         from System import Action
         from System.Drawing import Color
 
-        col = Color.FromArgb(32, 32, 32) if is_dark else Color.FromArgb(243, 243, 243)
+        col = Color.FromArgb(32, 32, 32) if is_dark else Color.FromArgb(240, 242, 245)
 
         def _apply():
             try:
@@ -1042,8 +1048,10 @@ def _install_flicker_free_patch() -> None:
     try:
         from webview.platforms import winforms
 
-        if _WINFORMS_VISUAL_STYLES_INIT:
-            winforms._already_set_up_app = True
+        # 始终经由同一把锁串行初始化 VisualStyles，并无条件置位 _already_set_up_app，
+        # 彻底杜绝 _WinFormsUiHost 与 pywebview 跨线程并发调用 SetCompatibleTextRenderingDefault 冲突。
+        _ensure_winforms_visual_styles_once()
+        winforms._already_set_up_app = True
 
         orig_init = winforms.BrowserView.BrowserForm.__init__
         orig_on_closing = winforms.BrowserView.BrowserForm.on_closing
@@ -1053,6 +1061,15 @@ def _install_flicker_free_patch() -> None:
             orig_init(form_self, window, cache_dir)
             try:
                 form_self.Opacity = 0.0
+                bg_hex = str(getattr(window, "background_color", "") or "").lstrip("#")
+                if len(bg_hex) == 6:
+                    from System.Drawing import Color
+
+                    form_self.BackColor = Color.FromArgb(
+                        int(bg_hex[0:2], 16),
+                        int(bg_hex[2:4], 16),
+                        int(bg_hex[4:6], 16),
+                    )
             except Exception:
                 pass
             try:
@@ -1060,6 +1077,8 @@ def _install_flicker_free_patch() -> None:
                 hwnd = int(form_self.Handle.ToInt64())
                 if hwnd and getattr(window, "frameless", False):
                     _ensure_taskbar_toggle_style(hwnd)
+                    is_dark = str(getattr(window, "background_color", "") or "").upper() == "#202020"
+                    _apply_window_chrome(hwnd, is_dark)
             except Exception:
                 pass
 
@@ -1299,33 +1318,61 @@ def _set_form_visibility(
     opacity: float = 1.0,
     activate: bool = False,
     fade_ms: int = 0,
+    on_complete: Optional[Callable[[], None]] = None,
 ) -> None:
     """在 WinForms UI 线程原子控制窗体显隐，并支持非阻塞淡入/淡出（随时可打断）。"""
     if win is None:
+        if on_complete:
+            on_complete()
         return
     native = getattr(win, "native", None)
     if native is None:
+        if on_complete:
+            on_complete()
         return
 
     def _do():
         try:
             if native.IsDisposed:
+                if on_complete:
+                    on_complete()
                 return
             _cancel_form_animation(native)
             if visible:
+                native.Enabled = True
+                native.UseWaitCursor = False
                 if fade_ms > 0 and opacity > 0.05:
                     native.Opacity = 0.0
                     if not native.Visible:
                         native.Show()
                     if activate:
                         native.Activate()
-                    _animate_form_transition(native, 0.0, opacity, fade_ms)
+                    _animate_form_transition(native, 0.0, opacity, fade_ms, on_complete=on_complete)
                 else:
                     if not native.Visible:
                         native.Show()
                     native.Opacity = max(0.0, min(1.0, float(opacity)))
                     if activate:
                         native.Activate()
+                        try:
+                            br = getattr(native, "browser", None)
+                            wv = getattr(br, "webview", None) if br is not None else None
+                            if wv is not None and not getattr(wv, "IsDisposed", True):
+                                wv.Enabled = True
+                                wv.UseWaitCursor = False
+                                try:
+                                    native.ActiveControl = wv
+                                except Exception:
+                                    pass
+                                try:
+                                    wv.Select()
+                                except Exception:
+                                    pass
+                                wv.Focus()
+                        except Exception:
+                            pass
+                    if on_complete:
+                        on_complete()
             else:
                 if fade_ms > 0 and native.Visible and float(native.Opacity) > 0.05:
                     def _hide_after():
@@ -1419,11 +1466,12 @@ def _clear_native_pointer_state(win: Optional[webview.Window]) -> None:
 
 
 def _bring_hwnd_to_foreground(hwnd: int, keep_topmost: bool = False) -> None:
-    """将主窗口可靠置于前台（兼容从系统托盘或重复运行 EXE 唤出，避免 Windows 前台锁阻拦）。"""
+    """将主窗口可靠置于前台（兼容从系统托盘、任务栏条或跨进程接管唤出，避免 Windows 前台锁阻拦）。"""
     if not is_own_process_window(hwnd):
         return
     try:
         user32 = ctypes.windll.user32
+        k32 = ctypes.windll.kernel32
         hw = wintypes.HWND(hwnd)
         if user32.IsIconic(hw):
             user32.ShowWindow(hw, 9)  # SW_RESTORE
@@ -1436,32 +1484,63 @@ def _bring_hwnd_to_foreground(hwnd: int, keep_topmost: bool = False) -> None:
             user32.SetWindowPos(hw, wintypes.HWND(-2), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
         else:
             user32.SetWindowPos(hw, wintypes.HWND(-1), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
-        user32.SetForegroundWindow(hw)
+
+        fg_hwnd = int(user32.GetForegroundWindow() or 0)
+        attached = False
+        cur_tid = int(k32.GetCurrentThreadId() or 0)
+        fg_tid = 0
+        if fg_hwnd and fg_hwnd != hwnd:
+            fg_tid = int(user32.GetWindowThreadProcessId(wintypes.HWND(fg_hwnd), None) or 0)
+            if fg_tid and cur_tid and fg_tid != cur_tid:
+                try:
+                    attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+                except Exception:
+                    attached = False
+        try:
+            try:
+                user32.BringWindowToTop(hw)
+            except Exception:
+                pass
+            user32.SetForegroundWindow(hw)
+        finally:
+            if attached and fg_tid and cur_tid:
+                try:
+                    user32.AttachThreadInput(fg_tid, cur_tid, False)
+                except Exception:
+                    pass
     except Exception:
         pass
 
 
+def _is_webview_dom_loaded(win: Optional[webview.Window]) -> bool:
+    """检查 pywebview 窗口是否已完成页面加载与桥接注入；未加载时绝不调用 evaluate_js 以防 20s 阻塞。"""
+    if win is None:
+        return False
+    events = getattr(win, "events", None)
+    loaded = getattr(events, "loaded", None) if events is not None else None
+    if loaded is not None and hasattr(loaded, "is_set"):
+        try:
+            return bool(loaded.is_set())
+        except Exception:
+            return False
+    return True
+
+
 def _safe_eval_js(win: Optional[webview.Window], script: str) -> None:
-    """线程安全地执行前端 JS：若当前已在 WinForms UI 线程则转后台线程调用，彻底避免 pywebview 信号量死锁。"""
+    """非阻塞、线程安全地执行前端 JS：未就绪直接跳过（严禁触发 pywebview 20s loaded.wait），并始终异步投递不阻塞调用方。"""
     if not _is_window_alive(win):
         return
-    native = getattr(win, "native", None)
+    if not _is_webview_dom_loaded(win):
+        return
 
     def _run() -> None:
         try:
-            if _is_window_alive(win):
+            if _is_window_alive(win) and _is_webview_dom_loaded(win):
                 win.evaluate_js(script)
         except Exception:
             pass
 
-    try:
-        # InvokeRequired 为 False 说明当前正处于 WinForms UI 线程，绝不可同步阻塞等待 WebView2 回调
-        if native is not None and not getattr(native, "InvokeRequired", True):
-            threading.Thread(target=_run, daemon=True).start()
-            return
-    except Exception:
-        pass
-    _run()
+    threading.Thread(target=_run, name="BattDock-EvalJS", daemon=True).start()
 
 
 def _run_on_form_ui(win: Optional[webview.Window], fn) -> None:
@@ -1661,6 +1740,7 @@ class MouseBatteryApp:
         self._deferred_ui_waiting = False
         self._main_ui_request_event = threading.Event()
         self._startup_scan_pending = False
+        self._first_open_request_perf: float = 0.0
 
         # 后台监控与防并发轮询控制
         self._bg_started = False
@@ -1799,6 +1879,10 @@ class MouseBatteryApp:
         if _is_window_alive(self.window, self.hwnd):
             return getattr(self.window, "native", None)
         if ensure:
+            # 前台直接启动模式在主 BrowserForm 尚未就绪前，不抢跑拉起第二个 _WinFormsUiHost STA 线程；
+            # 待 _on_window_loaded 完成即直接复用主窗口单一 WinForms STA 线程。
+            if not self.start_hidden and not self._main_revealed and not self._deferred_ui_waiting:
+                return None
             return self._ensure_winforms_host()
         return None
 
@@ -1839,7 +1923,7 @@ class MouseBatteryApp:
             is_stale = bool(getattr(dev, "stale", False) or not dev.online)
             live_pct = dev.percent if (dev.connected and (not is_stale or retained) and dev.percent is not None) else None
             if live_pct is not None:
-                is_chg = 1 if (dev.charging and not is_stale) else 0
+                is_chg = 1 if (has_effective_charging(dev) or has_effective_full(dev)) else 0
                 return (0, int(live_pct), is_chg, pref.order, idx, dev.device_id)
             return (1, 999, 1, pref.order, idx, dev.device_id)
 
@@ -1904,13 +1988,19 @@ class MouseBatteryApp:
             d["last_charged_pct"] = last_chg_pct
             d["last_charged_at"] = last_chg_at
             d["last_charged_time_text"] = format_relative_charge_time(last_chg_at, lang) if last_chg_at else ""
+            eff_chg = has_effective_charging(dev)
+            eff_full = has_effective_full(dev)
+            chg_held = is_charging_held(dev)
+            d["charging_held"] = chg_held
+            d["effective_charging"] = eff_chg
+            d["effective_full"] = eff_full
             d["subtitle"] = format_device_subtitle(
                 connection_mode=dev.connection_mode,
                 connected=dev.connected,
                 online=dev.online,
                 asleep=dev.asleep,
-                charging=dev.charging if not is_stale else False,
-                full=dev.full if not is_stale else False,
+                charging=eff_chg,
+                full=eff_full,
                 percent=live_pct,
                 battery_status=localized_bat_status,
                 lang=lang,
@@ -1936,7 +2026,7 @@ class MouseBatteryApp:
             return "offline"
         if dev.percent is None:
             return "unknown"
-        if dev.charging and not retained_battery:
+        if has_effective_charging(dev) or has_effective_full(dev):
             return "charging"
         pct = int(dev.percent)
         # 按 3 级规则阈值判断色阶
@@ -2032,11 +2122,14 @@ class MouseBatteryApp:
             "active_settings_section": self._active_settings_section,
             "github_repo_url": GITHUB_REPO_URL,
             "releases_page_url": RELEASES_PAGE_URL,
+            "history_revision": int(getattr(self.history_store, "revision", 0)),
             "update_state": upd_snapshot,
         }
 
     def _is_ui_window_visible(self, win: Optional[webview.Window], hwnd: int = 0) -> bool:
         if not _is_window_alive(win, hwnd):
+            return False
+        if win is self.window and not self._main_revealed:
             return False
         if sys.platform != "win32":
             return True
@@ -2056,6 +2149,8 @@ class MouseBatteryApp:
 
     def _push_state_to_ui(self, force: bool = False) -> None:
         if not _is_window_alive(self.window, self.hwnd):
+            return
+        if not _is_webview_dom_loaded(self.window):
             return
         if not force and not self._is_ui_window_visible(self.window, self.hwnd):
             return
@@ -2131,13 +2226,16 @@ class MouseBatteryApp:
             retained_battery = has_retained_battery(dev)
             is_stale = bool(getattr(dev, "stale", False) or not dev.online)
             display_pct = dev.percent if (not is_stale or retained_battery) else None
+            eff_chg = has_effective_charging(dev)
+            eff_full = has_effective_full(dev)
+            chg_held = is_charging_held(dev)
             sub = format_device_subtitle(
                 dev.connection_mode,
                 dev.connected,
                 dev.online,
                 dev.asleep,
-                False if is_stale else dev.charging,
-                False if is_stale else dev.full,
+                eff_chg,
+                eff_full,
                 display_pct,
                 lang=lang,
             )
@@ -2154,8 +2252,8 @@ class MouseBatteryApp:
                     kind=dev.kind,
                     label=lbl,
                     percent=display_pct,
-                    charging=(False if is_stale else bool(dev.charging)),
-                    full=(False if is_stale else bool(dev.full)),
+                    charging=eff_chg,
+                    full=eff_full,
                     connected=bool(dev.connected),
                     online=bool(dev.online),
                     asleep=bool(dev.asleep),
@@ -2166,6 +2264,7 @@ class MouseBatteryApp:
                     hover_detail=detail,
                     custom_icon=pref.custom_icon,
                     lang=lang,
+                    charging_held=chg_held,
                 )
             )
         return items
@@ -2276,7 +2375,7 @@ class MouseBatteryApp:
                 self._floating_save_active = False
 
     def _find_hwnd_for(self, win: Optional[webview.Window], title: str) -> int:
-        """优先读取自身 WinForms/pywebview 句柄；仅在必要时用进程隔离的 EnumWindows 兜底。"""
+        """优先读取自身 WinForms/pywebview 句柄；仅在必要时用排除内部隐藏消息窗的 EnumWindows 兜底。"""
         if win is not None:
             native = getattr(win, "native", None)
             if native is not None and not getattr(native, "IsDisposed", False):
@@ -2289,7 +2388,9 @@ class MouseBatteryApp:
                     except Exception:
                         hwnd = 0
                 if hwnd and is_own_process_window(hwnd):
-                    return hwnd
+                    cls_name = get_window_class_name(hwnd)
+                    if not _is_internal_message_window_class(cls_name):
+                        return hwnd
         return _find_own_window_hwnd_by_title(title)
 
     # ================= 窗口控制（主窗口 & 独立设置窗口） =================
@@ -2352,29 +2453,81 @@ class MouseBatteryApp:
         return px, py, pw, ph, scale
 
     def _theme_bg_hex(self) -> str:
-        return "#202020" if self._effective_theme() == "dark" else "#F3F3F3"
+        return "#202020" if self._effective_theme() == "dark" else "#F0F2F5"
+
+    def _present_main_window(
+        self,
+        *,
+        view: Optional[str] = None,
+        section: Optional[str] = None,
+        push_state: bool = False,
+        sync_view: bool = False,
+        suppress_anim: bool = True,
+        force_center: bool = False,
+        fade_ms: int = 0,
+    ) -> None:
+        """统一权威的主窗口显现、激活与置前入口（首次冷启动显现与任务栏/托盘点击共用同一路径）。"""
+        win = self.window
+        if not _is_window_alive(win, self.hwnd):
+            return
+
+        # 始终优先从真实 BrowserForm 校准 HWND，绝不沿用历史或误判句柄
+        hwnd = self._find_hwnd_for(win, WINDOW_TITLE)
+        if hwnd:
+            self.hwnd = hwnd
+        else:
+            hwnd = int(self.hwnd or 0)
+
+        user32 = ctypes.windll.user32
+        was_visible = bool(hwnd and user32.IsWindowVisible(wintypes.HWND(hwnd)))
+        was_minimized = bool(hwnd and user32.IsIconic(wintypes.HWND(hwnd)))
+
+        # 显现前清理残留交互状态，避免激活后投递 WM_CANCELMODE 打断 WebView2 焦点
+        self._reset_window_interaction_state(win, hiding=False)
+
+        if was_minimized and hwnd:
+            user32.ShowWindow(wintypes.HWND(hwnd), 9)  # SW_RESTORE
+            if force_center or not was_visible:
+                self._center_main_hwnd()
+            self._main_maximized = bool(user32.IsZoomed(wintypes.HWND(hwnd)))
+        elif force_center or not was_visible:
+            if hwnd:
+                self._center_main_hwnd()
+
+        if hwnd:
+            _apply_window_chrome(hwnd, self._effective_theme() == "dark")
+
+        if push_state:
+            self._push_state_to_ui(force=True)
+        if sync_view:
+            self._sync_single_window_view_js(view, section, suppress_anim=suppress_anim)
+
+        # 原子显现、激活 WinForms 窗体与 WebView2 焦点，并可靠置前
+        _set_form_visibility(win, visible=True, opacity=1.0, activate=True, fade_ms=fade_ms)
+        if hwnd:
+            _bring_hwnd_to_foreground(hwnd, keep_topmost=self.cfg.topmost)
 
     def _reveal_main_if_needed(self) -> None:
-        """在主窗口完成精确居中与首帧渲染后，播放 180ms 轻量淡入（关闭动画时瞬显）。"""
+        """在主窗口完成精确居中与首帧渲染后，走统一激活路径原子显现可交互主窗口。"""
         with self._reveal_lock:
             if self._main_revealed or not self._allow_show or not _is_window_alive(self.window, self.hwnd):
                 return
             self._main_revealed = True
-        if self.hwnd:
-            self._center_main_hwnd()
-            _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
-        self._reset_window_interaction_state(self.window, hiding=False)
-        fade = 180 if self._effective_animations() else 0
-        _set_form_visibility(self.window, visible=True, opacity=1.0, activate=True, fade_ms=fade)
-        if self.hwnd:
-            _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
+        # 首帧双 rAF 就绪后原子显现（fade_ms=0），消除 Opacity 0→1 反复切换 WS_EX_LAYERED 与点击吞没竞态
+        self._present_main_window(force_center=True, fade_ms=0)
 
     def on_ui_ready(self, target: str) -> None:
         """前端首帧渲染完毕（双 requestAnimationFrame）后的就绪通知，触发无闪烁显现。"""
         del target
+        now_p = time.perf_counter()
         t_wv_start = getattr(self, "_webview_init_start_perf", 0.0)
-        wv_dur = (time.perf_counter() - t_wv_start) * 1000.0 if t_wv_start > 0 else None
+        wv_dur = (now_p - t_wv_start) * 1000.0 if t_wv_start > 0 else None
         self._profiler.mark("webview2_ready", dur_ms=wv_dur)
+        if self._first_open_request_perf > 0.0:
+            self._profiler.mark(
+                "main_window_first_frame",
+                dur_ms=(now_p - self._first_open_request_perf) * 1000.0,
+            )
         self._profiler.flush_summary_if_enabled()
         self._reveal_main_if_needed()
 
@@ -2521,12 +2674,10 @@ class MouseBatteryApp:
                 self._reset_window_interaction_state(win, hiding=True)
                 _set_form_visibility(win, visible=False, opacity=0.0)
 
-        self._push_state_to_ui(force=True)
-        if self._active_view == "settings":
-            self._sync_single_window_view_js("settings", self._active_settings_section, suppress_anim=True)
         if self._allow_show:
-            # 兜底定时器：确保最迟 0.8s 显现，正常情况下由前端 ui_ready() 在首帧就绪时立刻显现
-            reveal_tmr = threading.Timer(0.8, self._reveal_main_if_needed)
+            # 兜底定时器（绝不先阻塞于 evaluate_js）：确保最迟 0.6s 显现真实可交互主窗口，
+            # 正常情况下由前端 get_initial_state -> ui_ready() 在首帧就绪时立刻显现
+            reveal_tmr = threading.Timer(0.6, self._reveal_main_if_needed)
             reveal_tmr.daemon = True
             reveal_tmr.start()
 
@@ -2635,10 +2786,19 @@ class MouseBatteryApp:
         if view in ("main", "settings"):
             self.set_active_view(view, section or ("general" if view == "settings" else self._active_settings_section))
 
-        # 静默开机自启期尚未初始化 WebView2：首次打开主窗口时唤醒主线程按需创建并启动 WebView2
+        # 静默开机自启期尚未初始化 WebView2：唤醒主线程按需创建并启动 WebView2（零额外遮挡壳）
         if self._deferred_ui_waiting and not self._webview_loop_started:
+            self._first_open_request_perf = time.perf_counter()
+            self._profiler.mark("main_window_open_requested")
             self._allow_show = True
             self._main_ui_request_event.set()
+            return
+
+        # WebView2 正在首次初始化中（尚未完成首帧显现）：绝不提前置位 _main_revealed 或阻塞调用 evaluate_js
+        if self._webview_loop_started and not self._main_revealed and self.window is not None:
+            self._allow_show = True
+            if self.hwnd and is_own_process_window(self.hwnd):
+                self._reveal_main_if_needed()
             return
 
         if not _is_window_alive(self.window, self.hwnd):
@@ -2658,40 +2818,17 @@ class MouseBatteryApp:
         with self._reveal_lock:
             self._main_revealed = True
 
-        # 唤出前清除可能残留的关闭按钮焦点/悬停/文本选中状态（Opacity=0 时完成，零闪烁）
-        self._reset_window_interaction_state(win, hiding=False)
-
-        if was_minimized and self.hwnd:
-            user32.ShowWindow(wintypes.HWND(self.hwnd), 9)  # SW_RESTORE
-            if not was_visible:
-                self._center_main_hwnd()
-            _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
-            self._main_maximized = bool(user32.IsZoomed(wintypes.HWND(self.hwnd)))
-            self._push_state_to_ui(force=True)
-            self._sync_single_window_view_js(view, section, suppress_anim=not was_visible)
-            fade = (180 if self._effective_animations() else 0) if not was_visible else 0
-            _set_form_visibility(win, visible=True, opacity=1.0, activate=True, fade_ms=fade)
-            _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
-            return
-
-        if not was_visible:
-            if self.hwnd:
-                self._center_main_hwnd()
-                _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
-            self._push_state_to_ui(force=True)
-            self._sync_single_window_view_js(view, section, suppress_anim=True)
-            fade = 180 if self._effective_animations() else 0
-            _set_form_visibility(win, visible=True, opacity=1.0, activate=True, fade_ms=fade)
-            if self.hwnd:
-                _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
-            return
-
-        # 窗口已处于可见态：前置并切换到目标视图
-        if self.hwnd:
-            _apply_window_chrome(self.hwnd, self._effective_theme() == "dark")
-            _bring_hwnd_to_foreground(self.hwnd, keep_topmost=self.cfg.topmost)
-        self._push_state_to_ui(force=True)
-        self._sync_single_window_view_js(view, section, suppress_anim=False)
+        # 与首次冷启动显现完全收敛为同一套 _present_main_window 激活/聚焦/置前路径
+        need_fade = (not was_visible) and self._effective_animations()
+        self._present_main_window(
+            view=view,
+            section=section,
+            push_state=True,
+            sync_view=True,
+            suppress_anim=(not was_visible),
+            force_center=(not was_visible),
+            fade_ms=(150 if need_fade else 0),
+        )
 
     def open_settings_window(self, section: str = "general") -> None:
         """单窗口双视图架构：复用唯一主窗口并切入设置视图（绝不创建第二个 WebView2 窗口）。"""
@@ -3119,6 +3256,24 @@ class MouseBatteryApp:
         at = data.get("last_charged_at")
         data["last_charged_time_text"] = format_relative_charge_time(at, lang) if at else ""
         return data
+
+    def get_devices_battery_history_batch(self, device_ids: list[str]) -> dict[str, dict[str, dict[str, Any]]]:
+        """单次批量返回多台设备的 24h / 7d 内存级曲线缓存，供主窗口就绪后异步预取零等待展开。"""
+        specs = []
+        seen: set[str] = set()
+        for raw_id in (device_ids or ()):
+            did = str(raw_id or "").strip()
+            if not did or did in seen:
+                continue
+            seen.add(did)
+            specs.append((did, self._alt_ids_for(did)))
+        batch = self.history_store.get_history_series_batch(specs, ranges=(24, 168))
+        lang = self._effective_language()
+        for per_dev in batch.values():
+            for series in per_dev.values():
+                at = series.get("last_charged_at")
+                series["last_charged_time_text"] = format_relative_charge_time(at, lang) if at else ""
+        return batch
 
     def scan_manual_candidates(self) -> dict[str, Any]:
         """在后台线程执行绕过缓存的深度只读枚举，返回未入主列表的真实物理外设候选，不阻塞 UI。"""
@@ -4238,6 +4393,11 @@ class MouseBatteryApp:
             remove_shutdown_wndproc_hook(self.hwnd)
         if _is_window_alive(self.window, self.hwnd):
             try:
+                # 退出前先隐藏主窗口以干净释放前台焦点，再销毁 WebView2 释放用户数据目录锁
+                _set_form_visibility(self.window, visible=False, opacity=0.0, activate=False, fade_ms=0)
+            except Exception:
+                pass
+            try:
                 self.window.destroy()
             except Exception:
                 pass
@@ -4261,10 +4421,7 @@ class MouseBatteryApp:
     def _compute_next_poll_interval(self) -> int:
         """根据充电状态与最近变化动态决定下一轮轮询间隔（绝不将全部设备无脑压到 1 秒）。"""
         base = max(10, int(self.cfg.poll_interval_sec))
-        has_active_charging = any(
-            d.connected and d.online and not getattr(d, "stale", False) and d.charging and not d.full
-            for d in self.devices
-        )
+        has_active_charging = any(has_effective_charging(d) for d in self.devices)
         if has_active_charging or time.monotonic() < self._charging_boost_until_mono:
             return min(base, 10)
         return base
@@ -4904,8 +5061,8 @@ class MouseBatteryApp:
                     td_stale = bool(getattr(td, "stale", False) or not td.online)
                     live_pct = get_tray_live_percent(td)
                     display_pct = get_tray_display_percent(td, held_mouse_percents)
-                    live_chg = live_pct is not None and bool(td.charging)
-                    live_full = live_pct is not None and bool(td.full)
+                    live_chg = has_effective_charging(td)
+                    live_full = has_effective_full(td)
                     icon_key = (display_pct, live_chg, display_pct is not None, live_full,
                                 t1, t2, t3, light_taskbar, icon_px, tray_style)
                 else:
@@ -4956,8 +5113,8 @@ class MouseBatteryApp:
                             d.connected,
                             d.online,
                             d.asleep,
-                            d_live_pct is not None and d.charging,
-                            d_live_pct is not None and d.full,
+                            has_effective_charging(d),
+                            has_effective_full(d),
                             d_disp_pct,
                             lang=lang,
                         )
@@ -5123,22 +5280,14 @@ class MouseBatteryApp:
         threading.Thread(target=self._show_event_loop, name="BattDock-ShowEvent", daemon=True).start()
         threading.Thread(target=self._device_change_watch_loop, name="BattDock-DevChange", daemon=True).start()
 
-        # 3. 仅在启用任务栏电量条或桌面悬浮窗时，立即启动轻量 WinForms 隐藏宿主（零 WebView2）并显示
+        # 3. 静默自启期同步启动零 WebView2 的轻量 WinForms 隐藏宿主并秒显任务栏电量条/悬浮窗；
+        #    前台直接启动模式则推迟至 _on_window_loaded 复用主 BrowserForm 单一 WinForms STA 线程，
+        #    彻底消除双 WinForms STA 线程并发初始化竞争。
         strip_enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
         float_enabled = bool(get_floating_config(self.cfg).enabled)
         if strip_enabled or float_enabled:
-            t_strip0 = time.perf_counter()
-            self._ensure_winforms_host()
-            if float_enabled:
-                self._sync_floating_widget()
-            if strip_enabled:
-                self._sync_taskbar_strip()
-                self._profiler.mark(
-                    "taskbar_strip_visible",
-                    dur_ms=(time.perf_counter() - t_strip0) * 1000.0,
-                )
-            else:
-                self._profiler.mark("taskbar_strip_visible", dur_ms=0.0, note="disabled")
+            if self.start_hidden:
+                self._init_native_overlays_once(use_hidden_host=True)
         else:
             self._profiler.mark("taskbar_strip_visible", dur_ms=0.0, note="disabled")
 
@@ -5149,6 +5298,26 @@ class MouseBatteryApp:
             self._auto_update_timer = upd_tmr
             upd_tmr.start()
 
+    def _init_native_overlays_once(self, *, use_hidden_host: bool) -> None:
+        """按需初始化任务栏电量条与桌面悬浮窗（静默自启用轻量隐藏宿主；前台启动复用主窗口单 STA 线程）。"""
+        strip_enabled = bool(getattr(self.cfg, "taskbar_strip_enabled", False))
+        float_enabled = bool(get_floating_config(self.cfg).enabled)
+        if not (strip_enabled or float_enabled):
+            return
+        t_strip0 = time.perf_counter()
+        if use_hidden_host:
+            self._ensure_winforms_host()
+        if float_enabled:
+            self._sync_floating_widget()
+        if strip_enabled:
+            self._sync_taskbar_strip()
+            self._profiler.mark(
+                "taskbar_strip_visible",
+                dur_ms=(time.perf_counter() - t_strip0) * 1000.0,
+            )
+        else:
+            self._profiler.mark("taskbar_strip_visible", dur_ms=0.0, note="disabled")
+
     def _on_window_loaded(self) -> None:
         t_wv_start = getattr(self, "_webview_init_start_perf", 0.0)
         wv_dur = (time.perf_counter() - t_wv_start) * 1000.0 if t_wv_start > 0 else None
@@ -5157,6 +5326,9 @@ class MouseBatteryApp:
         if self.window is not None:
             self._setup_main_window_visuals(self.window)
         self._start_background_services_once()
+        # 前台直接启动模式：此时主 BrowserForm 的 WinForms STA 线程已就绪，直接复用单 STA 线程拉起任务栏条与悬浮窗
+        if not self.start_hidden:
+            self._init_native_overlays_once(use_hidden_host=False)
         if self.start_hidden and not self._allow_show:
             self._schedule_background_memory_trim(BACKGROUND_TRIM_DELAY_SEC)
 
@@ -5210,7 +5382,24 @@ class MouseBatteryApp:
             js_api=_JsApi(self, "main"),
         )
         self._attach_main_window_events(self.window, is_recreate=False)
-        webview.start(func=self._on_window_loaded, gui="edgechromium", icon=ico_path, debug=False)
+        # 正式版与测试版隔离 WebView2 用户数据目录（webview2_data vs webview2_data_test），
+        # 共享 config.json 与 battery_history.json 的同时彻底杜绝跨渠道无感替换时的缓存目录锁冲突。
+        wv_storage_path = resolve_webview2_storage_dir()
+        wv_storage: Optional[str] = str(wv_storage_path)
+        try:
+            wv_storage_path.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            wv_storage = None
+        start_kwargs: dict[str, Any] = {
+            "func": self._on_window_loaded,
+            "gui": "edgechromium",
+            "icon": ico_path,
+            "debug": False,
+        }
+        if wv_storage:
+            start_kwargs["private_mode"] = False
+            start_kwargs["storage_path"] = wv_storage
+        webview.start(**start_kwargs)
 
     def run(self) -> None:
         try:
@@ -5237,6 +5426,8 @@ class MouseBatteryApp:
                 self._allow_show = True
                 self._launch_webview_main_loop(start_hidden=False)
             else:
+                self._first_open_request_perf = time.perf_counter()
+                self._profiler.mark("main_window_open_requested")
                 self._launch_webview_main_loop(start_hidden=False)
         finally:
             if not is_os_shutting_down():
@@ -5303,6 +5494,9 @@ class _JsApi:
 
     def get_device_battery_history(self, device_id: str, range_hours: int = 24) -> dict[str, Any]:
         return self._app.get_device_battery_history(device_id, range_hours)
+
+    def get_devices_battery_history_batch(self, device_ids: list[str]) -> dict[str, dict[str, dict[str, Any]]]:
+        return self._app.get_devices_battery_history_batch(device_ids)
 
     def scan_manual_candidates(self) -> dict[str, Any]:
         return self._app.scan_manual_candidates()
@@ -5417,8 +5611,33 @@ def _get_process_image_basename(pid: int) -> str:
     return ""
 
 
+_INTERNAL_MESSAGE_WINDOW_CLASS_PREFIXES = (
+    "BattDockTray_",
+    "BattDockDevChange_",
+)
+
+
+def _is_internal_message_window_class(cls_name: str) -> bool:
+    """判定窗口类名是否为 BattDock 内部隐藏消息窗口（托盘/热插拔监听），绝不可误认作主窗口。"""
+    text = str(cls_name or "")
+    if not text:
+        return False
+    return any(text.startswith(prefix) for prefix in _INTERNAL_MESSAGE_WINDOW_CLASS_PREFIXES)
+
+
+def resolve_webview2_storage_dir(
+    data_dir: Optional[Path] = None,
+    version: Optional[str] = None,
+) -> Path:
+    """按正式版/测试版隔离 WebView2 用户数据目录，避免无感替换交接时争抢同一缓存锁。"""
+    base = Path(DATA_DIR) if data_dir is None else Path(data_dir)
+    ver = APP_VERSION if version is None else str(version)
+    folder = "webview2_data_test" if is_prerelease_version(ver) else "webview2_data"
+    return base / folder
+
+
 def _find_own_window_hwnd_by_title(title: str) -> int:
-    """仅枚举当前进程顶层窗口查找指定标题句柄，严格排除资源管理器等外部同名窗口。"""
+    """仅枚举当前进程顶层 WinForms 窗口查找指定标题句柄，严格排除外部同名窗口及内部隐藏消息窗。"""
     if sys.platform != "win32" or not title:
         return 0
     try:
@@ -5439,6 +5658,11 @@ def _find_own_window_hwnd_by_title(title: str) -> int:
                 return True
             if not is_own_process_window(hw, expected_pid=cur_pid):
                 return True
+            cls_name = get_window_class_name(hw)
+            if _is_internal_message_window_class(cls_name):
+                return True
+            if cls_name and not cls_name.startswith("WindowsForms10."):
+                return True
             if _get_window_text(hw) == title:
                 found = hw
                 return False
@@ -5452,7 +5676,7 @@ def _find_own_window_hwnd_by_title(title: str) -> int:
 
 
 def _find_existing_app_window_for_activation(titles: tuple[str, ...] = (WINDOW_TITLE, "外设电量")) -> int:
-    """在单实例事件不可用时通过 EnumWindows 精准查找已运行的 BattDock 窗口，绝不误激活外部同名窗口。"""
+    """在单实例事件不可用时通过 EnumWindows 精准查找已运行的 BattDock 主窗口，绝不误激活外部同名窗或托盘消息窗。"""
     if sys.platform != "win32" or not titles:
         return 0
     try:
@@ -5476,7 +5700,7 @@ def _find_existing_app_window_for_activation(titles: tuple[str, ...] = (WINDOW_T
             if not hw or not user32.IsWindow(wintypes.HWND(hw)):
                 return True
             cls_name = get_window_class_name(hw)
-            if cls_name in EXCLUDED_EXTERNAL_WINDOW_CLASSES:
+            if cls_name in EXCLUDED_EXTERNAL_WINDOW_CLASSES or _is_internal_message_window_class(cls_name):
                 return True
             pid = get_window_process_id(hw)
             if not pid or pid == cur_pid:
@@ -5486,6 +5710,8 @@ def _find_existing_app_window_for_activation(titles: tuple[str, ...] = (WINDOW_T
             exe_name = _get_process_image_basename(pid)
             if exe_name:
                 if exe_name in allowed_exes:
+                    if cls_name and not cls_name.startswith("WindowsForms10."):
+                        return True
                     found = hw
                     return False
                 if exe_name in python_exes and cls_name.startswith("WindowsForms10."):
@@ -6096,6 +6322,10 @@ def _handle_existing_instance_on_startup(
             ipc_call("QUIT")
             exited = bool(wait_pid(old_pid, 3000))
             if exited:
+                # 仅在同渠道接管（同用正式目录或同用测试目录）且真实运行环境时，给予旧 WebView2 子进程极短锁释放缓冲
+                peer_is_test = bool(peer_info.get("is_test")) or is_prerelease_version(str(peer_info.get("version") or ""))
+                if send_ipc_fn is None and peer_is_test == cur_is_test:
+                    time.sleep(0.12)
                 return _reacquire_mutex_with_retry(acquire)
         return None
 

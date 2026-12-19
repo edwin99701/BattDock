@@ -6,6 +6,11 @@
 <title>BattDock</title>
 <link rel="stylesheet" href="./common.css" />
 <style>
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]), :root:not([data-theme]) body {
+      background: #202020;
+    }
+  }
   .main-body {
     flex: 1;
     min-height: 0;
@@ -263,6 +268,7 @@
   }
   .main-history-inner {
     overflow: hidden;
+    contain: layout style;
   }
   .main-history-panel {
     margin-top: 10px;
@@ -312,6 +318,8 @@
     position: relative;
     width: 100%;
     height: 122px;
+    contain: strict;
+    transform: translateZ(0);
   }
   .history-svg {
     width: 100%;
@@ -2630,8 +2638,12 @@
   // ================= 主视图卡片与原生 SVG 电量趋势手风琴 =================
   let expandedMainDeviceId = "";
   const mainHistoryRangeById = new Map();
-  const mainHistoryCache = new Map();
+  const mainHistoryCache = new Map(); // key: `${did}:${rangeHours}`
   let _mainChartSeq = 0;
+  let _lastPrefetchedHistoryRev = -2;
+  let _lastPrefetchedDeviceKey = "";
+  let _historyPrefetchTimer = null;
+  let _expandingCardUntil = 0;
 
   function _caretSvg() {
     return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
@@ -2828,21 +2840,33 @@
     });
 
     let hasDis = false, hasChg = false, hasGap = false;
-    let bodySvg = "";
+    const gapCount = Math.max(0, runs.length - 1);
+    const mergeGapPath = gapCount > 24;
+    const gapLineNodes = [];
+    const gapPathSegs = [];
+    const disAreaSegs = [];
+    const disLineSegs = [];
+    const chgAreaSegs = [];
+    const chgLineSegs = [];
+
     for (let rIdx = 0; rIdx < runs.length; rIdx++) {
       const run = runs[rIdx];
       if (rIdx > 0) {
         hasGap = true;
         const prevLast = runs[rIdx - 1][runs[rIdx - 1].length - 1];
         const nextFirst = run[0];
-        const gx1 = mapX(prevLast.ts).toFixed(1);
-        const gy1 = mapY(prevLast.pct).toFixed(1);
-        const gx2 = mapX(nextFirst.ts).toFixed(1);
-        const gy2 = mapY(nextFirst.pct).toFixed(1);
-        bodySvg += `<line x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}" stroke="${textColor}" stroke-width="1.4" stroke-dasharray="4 4" opacity="0.75"/>`;
+        const x1 = mapX(prevLast.ts);
+        const y1 = mapY(prevLast.pct);
+        const x2 = mapX(nextFirst.ts);
+        const y2 = mapY(nextFirst.pct);
+        if (!mergeGapPath) {
+          gapLineNodes.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${textColor}" stroke-width="1.4" stroke-dasharray="4 4" opacity="0.75"/>`);
+        } else if (Math.abs(x2 - x1) >= 0.8 || Math.abs(y2 - y1) >= 0.8) {
+          gapPathSegs.push(`M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`);
+        }
       }
 
-      // 将连续 run 切分为同色（放电=蓝 / 充电=绿）阶梯片段
+      // 将连续 run 切分为同色（放电=蓝 / 充电=绿）阶梯片段，并合并为单一 SVG path（消除数百个独立 gradient path 导致的展开掉帧）
       let spanStart = 0;
       while (spanStart < run.length) {
         const chgFlag = run[spanStart].chg;
@@ -2850,40 +2874,64 @@
         while (spanEnd + 1 < run.length && run[spanEnd + 1].chg === chgFlag) {
           spanEnd++;
         }
-        // 包含下一个状态切换点的 X 位置做平滑水平衔接
         const slicePts = run.slice(spanStart, spanEnd + 1);
         if (spanEnd + 1 < run.length) {
           slicePts.push({ ts: run[spanEnd + 1].ts, pct: run[spanEnd].pct, chg: chgFlag, bridgeNextY: run[spanEnd + 1].pct });
         }
         if (slicePts.length >= 1) {
           if (chgFlag) hasChg = true; else hasDis = true;
-          const strokeCol = chgFlag ? "#16A34A" : "#3B82F6";
-          const fillId = chgFlag ? `chgGrad_${gid}` : `disGrad_${gid}`;
           let prevX = mapX(slicePts[0].ts);
           let prevY = mapY(slicePts[0].pct);
-          let lineD = `M ${prevX.toFixed(1)} ${prevY.toFixed(1)}`;
-          let areaFirstX = prevX;
+          const areaFirstX = prevX;
           let areaLastX = prevX;
+          let lineD = `M${prevX.toFixed(1)} ${prevY.toFixed(1)}`;
           for (let i = 1; i < slicePts.length; i++) {
-            const nx = Math.max(prevX + (slicePts.length === 2 && Math.abs(mapX(slicePts[i].ts) - prevX) < 1.5 ? 1.5 : 0), mapX(slicePts[i].ts));
+            const rawNx = mapX(slicePts[i].ts);
+            const nx = Math.max(prevX + (slicePts.length === 2 && Math.abs(rawNx - prevX) < 1.5 ? 1.5 : 0), rawNx);
             const ny = mapY(slicePts[i].pct);
-            lineD += ` H ${nx.toFixed(1)} V ${ny.toFixed(1)}`;
+            if (i < slicePts.length - 1 && Math.abs(nx - prevX) < 0.7 && Math.abs(ny - prevY) < 0.1) {
+              continue;
+            }
+            lineD += `H${nx.toFixed(1)}V${ny.toFixed(1)}`;
             prevX = nx;
             prevY = ny;
             areaLastX = nx;
           }
-          const areaD = `${lineD} L ${areaLastX.toFixed(1)} ${pB} L ${areaFirstX.toFixed(1)} ${pB} Z`;
-          bodySvg += `<path d="${areaD}" fill="url(#${fillId})"/>`;
-          bodySvg += `<path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+          const areaD = `${lineD}L${areaLastX.toFixed(1)} ${pB}L${areaFirstX.toFixed(1)} ${pB}Z`;
+          let fullLineD = lineD;
           if (slicePts[slicePts.length - 1].bridgeNextY !== undefined) {
-            const bx = areaLastX.toFixed(1);
-            const by1 = prevY.toFixed(1);
-            const by2 = mapY(slicePts[slicePts.length - 1].bridgeNextY).toFixed(1);
-            bodySvg += `<line x1="${bx}" y1="${by1}" x2="${bx}" y2="${by2}" stroke="${strokeCol}" stroke-width="2"/>`;
+            const by2 = mapY(slicePts[slicePts.length - 1].bridgeNextY);
+            fullLineD += `V${by2.toFixed(1)}`;
+          }
+          if (chgFlag) {
+            if (areaLastX - areaFirstX >= 0.6) chgAreaSegs.push(areaD);
+            chgLineSegs.push(fullLineD);
+          } else {
+            if (areaLastX - areaFirstX >= 0.6) disAreaSegs.push(areaD);
+            disLineSegs.push(fullLineD);
           }
         }
         spanStart = spanEnd + 1;
       }
+    }
+
+    let bodySvg = "";
+    if (gapLineNodes.length) {
+      bodySvg += gapLineNodes.join("");
+    } else if (gapPathSegs.length) {
+      bodySvg += `<path d="${gapPathSegs.join(" ")}" fill="none" stroke="${textColor}" stroke-width="1.4" stroke-dasharray="4 4" opacity="0.75"/>`;
+    }
+    if (disAreaSegs.length) {
+      bodySvg += `<path d="${disAreaSegs.join(" ")}" fill="url(#disGrad_${gid})"/>`;
+    }
+    if (disLineSegs.length) {
+      bodySvg += `<path d="${disLineSegs.join(" ")}" fill="none" stroke="#3B82F6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+    if (chgAreaSegs.length) {
+      bodySvg += `<path d="${chgAreaSegs.join(" ")}" fill="url(#chgGrad_${gid})"/>`;
+    }
+    if (chgLineSegs.length) {
+      bodySvg += `<path d="${chgLineSegs.join(" ")}" fill="none" stroke="#16A34A" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
 
     const lastRun = runs[runs.length - 1];
@@ -2983,44 +3031,145 @@
     });
   }
 
+  function _historyCacheKey(did, rangeHours) {
+    return `${did}:${Number(rangeHours) > 24 ? 168 : 24}`;
+  }
+
+  function _historyPanelSig(dev, hist, rangeHours) {
+    const rh = Number(rangeHours) > 24 ? 168 : 24;
+    const rev = hist && hist.revision !== undefined ? hist.revision : -1;
+    const vc = hist && hist.valid_count !== undefined ? hist.valid_count : -1;
+    const lastTs = (hist && Array.isArray(hist.points) && hist.points.length)
+      ? hist.points[hist.points.length - 1].ts
+      : 0;
+    const lang = appState?.effective_language || "zh-CN";
+    return `${dev.device_id}|${rh}|${rev}|${vc}|${lastTs}|${dev.last_charged_pct ?? ""}|${dev.last_charged_time_text || hist?.last_charged_time_text || ""}|${lang}`;
+  }
+
   function renderMainHistoryPanel(cardEl, dev) {
     if (!cardEl || !dev) return;
     const panel = cardEl.querySelector(".main-history-panel");
     if (!panel) return;
     const rangeHours = mainHistoryRangeById.get(dev.device_id) || 24;
-    const cached = mainHistoryCache.get(dev.device_id);
-    const hist = (cached && cached.range_hours === rangeHours) ? cached.data : null;
+    const cached = mainHistoryCache.get(_historyCacheKey(dev.device_id, rangeHours));
+    const hist = cached ? cached.data : null;
+    const sig = _historyPanelSig(dev, hist, rangeHours);
+    if (panel.dataset.histSig === sig) return;
+    panel.dataset.histSig = sig;
     panel.innerHTML = _buildHistoryChartHtml(dev, hist, rangeHours);
     if (hist && Number(hist.valid_count || 0) >= 2) {
       _bindHistoryHover(panel, hist, rangeHours);
     }
   }
 
+  function _scheduleAfterExpand(fn) {
+    const remain = _expandingCardUntil - performance.now();
+    if (remain > 4) {
+      setTimeout(fn, Math.ceil(remain) + 12);
+    } else {
+      fn();
+    }
+  }
+
   function loadDeviceHistory(did, rangeHours) {
     const fn = window.pywebview?.api?.get_device_battery_history;
     if (typeof fn !== "function") return;
-    const rh = rangeHours || mainHistoryRangeById.get(did) || 24;
+    const rh = Number(rangeHours || mainHistoryRangeById.get(did) || 24) > 24 ? 168 : 24;
     Promise.resolve(fn(did, rh)).then((data) => {
-      mainHistoryCache.set(did, { range_hours: rh, data: data || {} });
-      const node = cardRegistry.get(did);
-      const dev = (appState?.devices || []).find((d) => d.device_id === did);
-      if (node && dev && expandedMainDeviceId === did) {
-        renderMainHistoryPanel(node, dev);
-      }
+      mainHistoryCache.set(_historyCacheKey(did, rh), { range_hours: rh, data: data || {} });
+      _scheduleAfterExpand(() => {
+        const node = cardRegistry.get(did);
+        const dev = (appState?.devices || []).find((d) => d.device_id === did);
+        if (node && dev && expandedMainDeviceId === did) {
+          renderMainHistoryPanel(node, dev);
+        }
+      });
     }).catch(() => {});
+  }
+
+  function _prewarmCollapsedHistoryPanels() {
+    const devs = (appState?.devices || []).slice(0, 6);
+    if (!devs.length) return;
+    const run = () => {
+      for (const dev of devs) {
+        if (!dev || !dev.device_id) continue;
+        const rh = mainHistoryRangeById.get(dev.device_id) || 24;
+        if (!mainHistoryCache.has(_historyCacheKey(dev.device_id, rh))) continue;
+        const node = cardRegistry.get(dev.device_id);
+        if (node) renderMainHistoryPanel(node, dev);
+      }
+    };
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(run, { timeout: 240 });
+    } else {
+      setTimeout(run, 60);
+    }
+  }
+
+  function prefetchDeviceHistories(force = false) {
+    const batchFn = window.pywebview?.api?.get_devices_battery_history_batch;
+    const devs = (appState?.devices || []).filter((d) => d && d.device_id);
+    if (typeof batchFn !== "function" || !devs.length) return;
+    const ids = devs.map((d) => d.device_id);
+    const devKey = ids.join(",");
+    const rev = Number(appState?.history_revision ?? -1);
+    if (!force && rev === _lastPrefetchedHistoryRev && devKey === _lastPrefetchedDeviceKey) {
+      return;
+    }
+    _lastPrefetchedHistoryRev = rev;
+    _lastPrefetchedDeviceKey = devKey;
+    Promise.resolve(batchFn(ids)).then((batch) => {
+      if (!batch || typeof batch !== "object") return;
+      for (const [did, perDev] of Object.entries(batch)) {
+        if (!perDev || typeof perDev !== "object") continue;
+        if (perDev["24"]) mainHistoryCache.set(_historyCacheKey(did, 24), { range_hours: 24, data: perDev["24"] });
+        if (perDev["168"]) mainHistoryCache.set(_historyCacheKey(did, 168), { range_hours: 168, data: perDev["168"] });
+      }
+      if (expandedMainDeviceId) {
+        _scheduleAfterExpand(() => {
+          const node = cardRegistry.get(expandedMainDeviceId);
+          const dev = (appState?.devices || []).find((d) => d.device_id === expandedMainDeviceId);
+          if (node && dev) renderMainHistoryPanel(node, dev);
+        });
+      }
+      // 空闲期预热折叠卡片内的超轻量合并 SVG，使首次点击展开做到零 DOM 构建与零掉帧
+      _prewarmCollapsedHistoryPanels();
+    }).catch(() => {});
+  }
+
+  function scheduleHistoryPrefetch(delayMs = 0) {
+    if (_historyPrefetchTimer) {
+      clearTimeout(_historyPrefetchTimer);
+      _historyPrefetchTimer = null;
+    }
+    const remain = _expandingCardUntil - performance.now();
+    const wait = Math.max(delayMs, remain > 4 ? Math.ceil(remain) + 20 : 0);
+    _historyPrefetchTimer = setTimeout(() => {
+      _historyPrefetchTimer = null;
+      prefetchDeviceHistories(false);
+    }, wait);
   }
 
   function toggleMainCard(did) {
     const nextDid = expandedMainDeviceId === did ? "" : did;
     expandedMainDeviceId = nextDid;
-    for (const [id, node] of cardRegistry.entries()) {
-      node.classList.toggle("expanded", id === expandedMainDeviceId);
-    }
     if (expandedMainDeviceId) {
+      _expandingCardUntil = performance.now() + 220;
+      const rh = mainHistoryRangeById.get(expandedMainDeviceId) || 24;
       const node = cardRegistry.get(expandedMainDeviceId);
       const dev = (appState?.devices || []).find((d) => d.device_id === expandedMainDeviceId);
+      // 先在切换展开类前完成本地缓存 DOM 填充（已预热命中签名时零 DOM 写入），避免动画中途二次重排
       if (node && dev) renderMainHistoryPanel(node, dev);
-      loadDeviceHistory(expandedMainDeviceId, mainHistoryRangeById.get(expandedMainDeviceId) || 24);
+      for (const [id, itemNode] of cardRegistry.entries()) {
+        itemNode.classList.toggle("expanded", id === expandedMainDeviceId);
+      }
+      if (!mainHistoryCache.has(_historyCacheKey(expandedMainDeviceId, rh))) {
+        loadDeviceHistory(nextDid, rh);
+      }
+    } else {
+      for (const itemNode of cardRegistry.values()) {
+        itemNode.classList.remove("expanded");
+      }
     }
   }
 
@@ -3030,7 +3179,9 @@
     const node = cardRegistry.get(did);
     const dev = (appState?.devices || []).find((d) => d.device_id === did);
     if (node && dev) renderMainHistoryPanel(node, dev);
-    loadDeviceHistory(did, rh);
+    if (!mainHistoryCache.has(_historyCacheKey(did, rh))) {
+      loadDeviceHistory(did, rh);
+    }
   }
 
   function patchCardElement(el, dev) {
@@ -3062,8 +3213,14 @@
     const isStale = Boolean((dev.stale || !dev.online) && !retainedBattery);
     const livePct = isStale ? null : (dev.live_percent !== undefined ? dev.live_percent : dev.percent);
     const hasPct = livePct !== null && livePct !== undefined;
-    const fullyCharged = !retainedBattery && (dev.full || (dev.charging && hasPct && livePct >= 100));
-    const isCharging = dev.connected && !dev.asleep && !isStale && !retainedBattery && dev.charging && !fullyCharged;
+    const chargingHeld = Boolean(dev.charging_held);
+    const fullyCharged = Boolean(
+      dev.connected
+      && ((!retainedBattery || chargingHeld) && (dev.full || (dev.charging && hasPct && livePct >= 100)))
+    );
+    const isCharging = Boolean(
+      dev.connected && !dev.asleep && dev.charging && !fullyCharged && ((!isStale && !retainedBattery) || chargingHeld)
+    );
     const chargeStatus = `<span class="chg-inline${isCharging ? " is-charging" : ""}">${ICONS.bolt}<span>${escHtml(fullyCharged ? T("status.full") : T("status.charging"))}</span></span>`;
 
     if (dev.sub_batteries) {
@@ -3077,7 +3234,7 @@
         if (tEl && tEl.textContent !== partTitles[pk]) tEl.textContent = partTitles[pk];
       });
       let subHtml = "";
-      if (isCharging || (!isStale && !retainedBattery && dev.connected && !dev.asleep && fullyCharged)) {
+      if (isCharging || (dev.connected && !dev.asleep && fullyCharged)) {
         subHtml = conn ? `<span>${conn}</span><span>·</span>${chargeStatus}` : chargeStatus;
       } else if (!dev.connected) {
         const disLbl = escHtml(T("status.disconnected"));
@@ -3124,11 +3281,11 @@
 
     let statePart = "";
     if (!dev.connected) statePart = `<span>${escHtml(T("status.disconnected"))}</span>`;
+    else if (fullyCharged || isCharging) statePart = chargeStatus;
     else if (dev.asleep) statePart = `<span>${escHtml(T("status.asleep"))}</span>`;
     else if (retainedBattery && (dev.stale || !dev.online)) statePart = "";
     else if (dev.battery_status_text) statePart = `<span>${escHtml(dev.battery_status_text)}</span>`;
     else if (isStale) statePart = `<span>${escHtml(dev.status_detail || T("status.read_failed"))}</span>`;
-    else if (fullyCharged || isCharging) statePart = chargeStatus;
     else if (!dev.online && !hasPct) statePart = `<span>${escHtml(T("status.disconnected"))}</span>`;
 
     if (isStale && !retainedBattery && dev.percent !== null && dev.percent !== undefined) {
@@ -3227,7 +3384,10 @@
         }
       });
       if (expandedMainDeviceId) {
-        loadDeviceHistory(expandedMainDeviceId, mainHistoryRangeById.get(expandedMainDeviceId) || 24);
+        const rh = mainHistoryRangeById.get(expandedMainDeviceId) || 24;
+        if (!mainHistoryCache.has(_historyCacheKey(expandedMainDeviceId, rh))) {
+          loadDeviceHistory(expandedMainDeviceId, rh);
+        }
       }
     }
 
@@ -3358,6 +3518,9 @@
     applyStaticI18n(state);
     renderMainView(state);
     applySettingsState(state);
+    if (_uiReadySent) {
+      scheduleHistoryPrefetch(60);
+    }
   }
   window.applyState = applyState;
 
@@ -4901,6 +5064,7 @@
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         window.pywebview?.api?.ui_ready();
+        scheduleHistoryPrefetch(0);
       });
     });
   }

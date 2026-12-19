@@ -125,6 +125,81 @@ def has_retained_sleep_battery(device: Any) -> bool:
     )
 
 
+WIRED_CONNECTION_TOKENS = ("usb", "wired", "有线", "cable")
+
+
+def is_wired_connection_mode(connection_mode: Any) -> bool:
+    """判断连接方式字符串是否代表 USB/有线直连通道。"""
+    mode = str(connection_mode or "").strip().lower()
+    return any(tok in mode for tok in WIRED_CONNECTION_TOKENS)
+
+
+def is_authoritative_battery_sample(device: Any) -> bool:
+    """判断快照是否为真实硬件返回的明确有效报文（严格排除超时、空包、休眠与缓存回退）。"""
+    if device is None:
+        return False
+    return bool(
+        getattr(device, "connected", False)
+        and getattr(device, "online", False)
+        and (not getattr(device, "stale", False))
+        and (not getattr(device, "from_cache", False))
+        and (not getattr(device, "asleep", False))
+        and (getattr(device, "percent", None) is not None or getattr(device, "sub_batteries", None) is not None)
+    )
+
+
+def is_wired_interface_mounted(device: Any) -> bool:
+    """判断该设备当前是否仍有已挂载的有线接口（含双模合卡后挂载的有线子通道）。"""
+    if device is None or not getattr(device, "connected", False):
+        return False
+    if is_wired_connection_mode(getattr(device, "connection_mode", "")):
+        return True
+    diag = getattr(device, "diagnostic", None)
+    return isinstance(diag, dict) and bool(diag.get("wired_mounted", False))
+
+
+def is_charging_held(device: Any) -> bool:
+    """判断设备是否处于由权威状态机维持的充电保持态（例如充电中静置超时/空包）。"""
+    if device is None or not getattr(device, "connected", False):
+        return False
+    diag = getattr(device, "diagnostic", None)
+    return isinstance(diag, dict) and bool(diag.get("charging_held", False))
+
+
+def has_effective_full(device: Any) -> bool:
+    """统一全端已充满展示判定：实时充满，或由权威状态机在静置超时期间维持的已充满态。"""
+    if device is None or not getattr(device, "connected", False):
+        return False
+    is_live = bool(
+        getattr(device, "online", False)
+        and (not getattr(device, "stale", False))
+        and (not getattr(device, "asleep", False))
+    )
+    if not is_live and not is_charging_held(device):
+        return False
+    pct = getattr(device, "percent", None)
+    return bool(
+        getattr(device, "full", False)
+        or (getattr(device, "charging", False) and pct is not None and int(pct) >= 100)
+    )
+
+
+def has_effective_charging(device: Any) -> bool:
+    """统一全端充电中展示判定：实时充电，或由权威状态机在静置超时期间维持的充电态。"""
+    if device is None or not getattr(device, "connected", False):
+        return False
+    if has_effective_full(device):
+        return False
+    is_live = bool(
+        getattr(device, "online", False)
+        and (not getattr(device, "stale", False))
+        and (not getattr(device, "asleep", False))
+    )
+    if not is_live and not is_charging_held(device):
+        return False
+    return bool(getattr(device, "charging", False))
+
+
 def has_retained_battery(device: Any) -> bool:
     """统一全端保底展示语义：物理在线设备只要此前已读到有效电量，休眠或偶发超时/失败一律保留展示与配色。"""
     return bool(

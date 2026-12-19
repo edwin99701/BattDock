@@ -47,7 +47,13 @@ from .floating_widget import (
     set_layered_window_alpha,
     set_window_topmost_noactivate,
 )
-from .providers.base import KIND_OTHER, has_retained_battery, has_retained_sleep_battery
+from .providers.base import (
+    KIND_OTHER,
+    has_effective_charging,
+    has_effective_full,
+    has_retained_battery,
+    has_retained_sleep_battery,
+)
 
 # 统一 Windows 原生紧凑状态面板视觉规范常量（逻辑 DIP）
 POPUP_MIN_WIDTH_DIP = 195
@@ -205,8 +211,8 @@ def build_tray_hover_rows(
             else (held_percents.get(did) if connected and live_pct is None else None)
         )
         pct = live_pct if live_pct is not None else held_pct
-        charging = live_pct is not None and bool(dev.charging)
-        full = live_pct is not None and bool(dev.full)
+        charging = has_effective_charging(dev)
+        full = has_effective_full(dev)
         low_tier = ""
 
         if pct is None:

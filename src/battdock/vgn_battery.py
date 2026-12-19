@@ -465,8 +465,9 @@ class VgnBatteryReader:
             if state.last_valid is not None:
                 prev = state.last_valid
                 last_ok = prev.last_success_ts if prev.last_success_ts is not None else prev.timestamp
+                kept_backoff_chg = bool(prev.charging)
                 diag = {
-                    "charging_state": False,
+                    "charging_state": kept_backoff_chg,
                     "previous_charging_state": bool(prev.charging),
                     "raw_percent": prev.percent,
                     "previous_raw_percent": prev.percent,
@@ -487,12 +488,12 @@ class VgnBatteryReader:
                     BatteryReading(
                         connected=True,
                         online=False,
-                        asleep=True,
+                        asleep=not kept_backoff_chg,
                         percent=prev.percent,
-                        charging=False,
+                        charging=kept_backoff_chg,
                         voltage_mv=prev.voltage_mv,
                         device_name=name,
-                        connection_mode="休眠",
+                        connection_mode=prev.connection_mode if kept_backoff_chg else "休眠",
                         timestamp=last_ok,
                         vid=vid,
                         pid=pid,
@@ -815,8 +816,8 @@ class VgnBatteryReader:
         if state.last_valid is not None:
             prev = state.last_valid
             last_ok = prev.last_success_ts if prev.last_success_ts is not None else prev.timestamp
-            # 读取失败时不错误翻转充电状态；已确认无线休眠时按非充电处理
-            kept_chg = False if is_asleep else bool(prev.charging)
+            # 读取失败/静置超时/空包绝不伪造非充电态，保持上次充电状态交由管理层权威状态机统一仲裁
+            kept_chg = bool(prev.charging)
             diag_fail = {
                 "charging_state": kept_chg,
                 "previous_charging_state": bool(prev.charging),
@@ -839,12 +840,12 @@ class VgnBatteryReader:
                 BatteryReading(
                     connected=True,
                     online=False,
-                    asleep=is_asleep,
+                    asleep=is_asleep and not kept_chg,
                     percent=prev.percent,
                     charging=kept_chg,
                     voltage_mv=prev.voltage_mv,
                     device_name=name,
-                    connection_mode="休眠" if is_asleep else prev.connection_mode,
+                    connection_mode=prev.connection_mode if kept_chg else ("休眠" if is_asleep else prev.connection_mode),
                     timestamp=last_ok,
                     vid=vid,
                     pid=pid,

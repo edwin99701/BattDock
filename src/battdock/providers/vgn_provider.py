@@ -156,7 +156,7 @@ class VgnCompxProvider(BatteryProvider):
             seen_vp_ids[base_id] = cnt + 1
             device_id = base_id if cnt == 0 else f"{base_id}:{r.instance_key or cnt}"
 
-            is_full = bool(r.online and r.charging and r.percent is not None and r.percent >= 100)
+            is_full = bool(r.charging and r.percent is not None and r.percent >= 100)
             detail = r.status_detail or ("" if r.online else ("休眠中" if r.asleep else "读取失败"))
             results.append(
                 DeviceBattery(

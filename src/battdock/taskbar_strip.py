@@ -50,7 +50,12 @@ from .floating_widget import (
     resolve_winforms_font_family,
     set_window_topmost_noactivate,
 )
-from .providers.base import KIND_OTHER, has_retained_sleep_battery
+from .providers.base import (
+    KIND_OTHER,
+    has_effective_charging,
+    has_effective_full,
+    has_retained_sleep_battery,
+)
 from .tray_hover_popup import get_tray_display_percent, get_tray_live_percent
 
 # 极简无电池框排版常量（逻辑 DIP）
@@ -490,8 +495,8 @@ def build_taskbar_strip_items(
         retained_sleep = has_retained_sleep_battery(dev)
         disp_pct = get_tray_display_percent(dev, held_map)
         asleep = bool(getattr(dev, "asleep", False))
-        charging = live_pct is not None and bool(getattr(dev, "charging", False))
-        full = live_pct is not None and bool(getattr(dev, "full", False))
+        charging = has_effective_charging(dev)
+        full = has_effective_full(dev)
         low_tier = ""
 
         if disp_pct is None:
